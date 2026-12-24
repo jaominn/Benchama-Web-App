@@ -588,9 +588,68 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    const previewImagePath =
+      '/assets/aistudio/__________675_20261224200041_ee4f4b83.png';
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    const cachedIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, 'utf8')
+      : '';
+
+    const escapeHtmlAttr = (value: string): string =>
+      value
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const resolvePublicOrigin = (req: Request): string => {
+      const envUrl = process.env.APP_URL?.trim();
+      if (envUrl && envUrl !== 'MY_APP_URL') {
+        try {
+          const parsed = new URL(envUrl);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.origin;
+          }
+        } catch {
+          // Fallback to request origin below
+        }
+      }
+      const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+        .split(',')[0]
+        .trim();
+      const proto = rawProto === 'http' ? 'http' : 'https';
+      const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+        .split(',')[0]
+        .trim();
+      if (!host) return '';
+      try {
+        return new URL(`${proto}://${host}`).origin;
+      } catch {
+        return '';
+      }
+    };
+
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
+      if (!cachedIndexHtml) {
+        res.sendFile(indexHtmlPath);
+        return;
+      }
+      const origin = resolvePublicOrigin(req);
+      if (!origin) {
+        res.type('html').send(cachedIndexHtml);
+        return;
+      }
+      const absoluteImageUrl = `${origin}${previewImagePath}`;
+      const safeImageAttr = escapeHtmlAttr(absoluteImageUrl);
+      const safeCanonicalUrl = escapeHtmlAttr(`${origin}${req.path || '/'}`);
+      const html = cachedIndexHtml
+        .replaceAll(previewImagePath, safeImageAttr)
+        .replace(
+          '</head>',
+          `    <meta property="og:url" content="${safeCanonicalUrl}" />\n    <link rel="canonical" href="${safeCanonicalUrl}" />\n  </head>`
+        );
+      res.type('html').send(html);
     });
   }
 
