@@ -7,4 +7,6 @@ export const DATA_EVENTS = {
   posts: 'benchama:posts-updated',
   attendance: 'benchama:attendance-updated',
   schedules: 'benchama:schedules-updated',
+  profileStars: 'benchama:profile-stars-updated',
+  directMessages: 'benchama:dm-updated',
 } as const;

@@ -757,84 +757,163 @@ export function getActiveScheduleDisplay(
   return null;
 }
 
-export function fileToBase64Payload(file: File): Promise<{
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+const IMAGE_EXTENSIONS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'heic',
+  'heif',
+  'gif',
+  'bmp',
+  'jfif',
+  'avif',
+]);
+
+function getFileExtension(fileName: string): string {
+  const idx = fileName.lastIndexOf('.');
+  if (idx < 0) return '';
+  return fileName.slice(idx + 1).trim().toLowerCase();
+}
+
+function classifyUploadFile(file: File): 'pdf' | 'image' | 'unsupported' {
+  const mime = (file.type || '').trim().toLowerCase();
+  const ext = getFileExtension(file.name || '');
+
+  if (mime === 'application/pdf' || ext === 'pdf') {
+    return 'pdf';
+  }
+  if (mime.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) {
+    return 'image';
+  }
+  // On some iOS/Android web app file pickers, type is empty and name may lack extension
+  if (!mime && !ext) {
+    return 'image';
+  }
+  return 'unsupported';
+}
+
+function drawResizedToJpeg(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  maxDim: number,
+  quality: number
+): { canvas: HTMLCanvasElement; dataUrl: string } {
+  const scale = Math.min(1, maxDim / Math.max(sourceWidth, sourceHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('เบราว์เซอร์ไม่รองรับการประมวลผลรูปภาพ');
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return {
+    canvas,
+    dataUrl: canvas.toDataURL('image/jpeg', quality),
+  };
+}
+
+function loadHtmlImage(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(
+        new Error(
+          'ไม่สามารถเปิดไฟล์รูปภาพนี้ได้ หากเป็นไฟล์ HEIC กรุณาแคปหน้าจอเป็น JPG/PNG แล้วลองใหม่'
+        )
+      );
+    };
+    img.src = objectUrl;
+  });
+}
+
+export async function fileToBase64Payload(
+  file: File,
+  kind: 'class' | 'exam' = 'class'
+): Promise<{
   base64: string;
   mimeType: string;
   previewDataUrl: string | null;
 }> {
-  return new Promise((resolve, reject) => {
-    const allowed = new Set([
-      'image/png',
-      'image/jpeg',
-      'image/webp',
-      'application/pdf',
-    ]);
-    const mimeType = file.type;
-    if (!allowed.has(mimeType)) {
-      reject(new Error('รองรับเฉพาะไฟล์รูปภาพ (PNG, JPG, WebP) หรือ PDF เท่านั้น'));
-      return;
-    }
+  const fileKind = classifyUploadFile(file);
+  if (fileKind === 'unsupported') {
+    throw new Error('รองรับเฉพาะไฟล์รูปภาพ (PNG, JPG, WebP, HEIC) หรือ PDF เท่านั้น');
+  }
 
-    if (mimeType === 'application/pdf') {
+  if (fileKind === 'pdf') {
+    if (file.size > MAX_PDF_BYTES) {
+      throw new Error('ไฟล์ PDF มีขนาดใหญ่เกิน 10 MB กรุณาลดขนาดไฟล์หรือแคปหน้าจอตารางแล้วลองใหม่');
+    }
+    const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ PDF ได้'));
       reader.onload = () => {
         const result = String(reader.result || '');
         const commaIdx = result.indexOf(',');
-        resolve({
-          base64: commaIdx >= 0 ? result.slice(commaIdx + 1) : result,
-          mimeType,
-          previewDataUrl: null,
-        });
+        resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
       };
       reader.readAsDataURL(file);
-      return;
+    });
+    return { base64, mimeType: 'application/pdf', previewDataUrl: null };
+  }
+
+  // Decode image once; use tighter resolution for class tables and sharper resolution for dense exam sheets
+  const ocrMaxDim = kind === 'exam' ? 1400 : 1152;
+  const ocrQuality = kind === 'exam' ? 0.8 : 0.76;
+
+  let bitmap: ImageBitmap | null = null;
+  let fallbackImg: HTMLImageElement | null = null;
+  try {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        bitmap = await createImageBitmap(file);
+      } catch {
+        fallbackImg = await loadHtmlImage(file);
+      }
+    } else {
+      fallbackImg = await loadHtmlImage(file);
     }
 
-    // Images: keep crisp size up to 1400px for accurate OCR, plus compact thumbnail preview
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('ไฟล์รูปภาพไม่ถูกต้อง'));
-      img.onload = () => {
-        // Balanced OCR canvas (crisp Thai codes, fast upload & scan)
-        const ocrScale = Math.min(1, 1280 / Math.max(img.width, img.height));
-        const ocrCanvas = document.createElement('canvas');
-        ocrCanvas.width = Math.max(1, Math.round(img.width * ocrScale));
-        ocrCanvas.height = Math.max(1, Math.round(img.height * ocrScale));
-        const ocrCtx = ocrCanvas.getContext('2d');
-        if (!ocrCtx) {
-          reject(new Error('เบราว์เซอร์ไม่รองรับการประมวลผลรูปภาพ'));
-          return;
-        }
-        ocrCtx.drawImage(img, 0, 0, ocrCanvas.width, ocrCanvas.height);
-        const ocrDataUrl = ocrCanvas.toDataURL('image/jpeg', 0.82);
-        const base64 = ocrDataUrl.slice(ocrDataUrl.indexOf(',') + 1);
+    const source: CanvasImageSource = bitmap ?? fallbackImg!;
+    const sourceW = bitmap ? bitmap.width : fallbackImg!.width;
+    const sourceH = bitmap ? bitmap.height : fallbackImg!.height;
 
-        // Compact preview canvas for localStorage
-        const previewScale = Math.min(1, 520 / Math.max(img.width, img.height));
-        const pCanvas = document.createElement('canvas');
-        pCanvas.width = Math.max(1, Math.round(img.width * previewScale));
-        pCanvas.height = Math.max(1, Math.round(img.height * previewScale));
-        const pCtx = pCanvas.getContext('2d');
-        const previewDataUrl = pCtx
-          ? (() => {
-              pCtx.drawImage(img, 0, 0, pCanvas.width, pCanvas.height);
-              return pCanvas.toDataURL('image/jpeg', 0.78);
-            })()
-          : null;
+    const ocr = drawResizedToJpeg(source, sourceW, sourceH, ocrMaxDim, ocrQuality);
+    const base64 = ocr.dataUrl.slice(ocr.dataUrl.indexOf(',') + 1);
 
-        resolve({
-          base64,
-          mimeType: 'image/jpeg',
-          previewDataUrl,
-        });
-      };
-      img.src = String(reader.result);
+    // Derive compact thumbnail directly from ocr.canvas instead of decoding/scaling the full photo twice
+    let previewDataUrl: string | null = null;
+    try {
+      previewDataUrl = drawResizedToJpeg(
+        ocr.canvas,
+        ocr.canvas.width,
+        ocr.canvas.height,
+        520,
+        0.74
+      ).dataUrl;
+    } catch {
+      previewDataUrl = null;
+    }
+
+    return {
+      base64,
+      mimeType: 'image/jpeg',
+      previewDataUrl,
     };
-    reader.readAsDataURL(file);
-  });
+  } finally {
+    bitmap?.close();
+  }
 }
 
 export async function scanScheduleFile<T extends 'class' | 'exam'>(
@@ -843,17 +922,39 @@ export async function scanScheduleFile<T extends 'class' | 'exam'>(
 ): Promise<
   StoredSchedule<T extends 'class' ? ClassScheduleEntry : ExamScheduleEntry>
 > {
-  const { base64, mimeType, previewDataUrl } = await fileToBase64Payload(file);
+  const { base64, mimeType, previewDataUrl } = await fileToBase64Payload(
+    file,
+    kind
+  );
 
-  const response = await fetch('/api/scan-schedule', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      kind,
-      mimeType,
-      dataBase64: base64,
-    }),
-  });
+  const controller = new AbortController();
+  const timeoutMs = kind === 'exam' ? 75_000 : 50_000;
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/scan-schedule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind,
+        mimeType,
+        dataBase64: base64,
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'การสแกนใช้เวลานานเกินไป กรุณาลองอัปโหลดภาพที่เล็กลงหรือสแกนใหม่อีกครั้ง'
+      );
+    }
+    throw new Error(
+      'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์สแกนได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
 
   let data: {
     error?: string;
@@ -861,10 +962,32 @@ export async function scanScheduleFile<T extends 'class' | 'exam'>(
     subjects?: string[];
     entries?: Array<ClassScheduleEntry | ExamScheduleEntry>;
   } = {};
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error('การตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง');
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('การตอบกลับจากเซิร์ฟเวอร์ไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+    }
+  } else {
+    if (response.status === 404 || response.status === 405) {
+      throw new Error(
+        'ไม่พบบริการสแกนบนเว็บแอปนี้ (เซิร์ฟเวอร์ไม่ได้เปิด API สแกน) กรุณาเพิ่มคาบเรียนด้วยตนเองหรือใช้งานผ่านลิงก์เว็บแอปหลัก'
+      );
+    }
+    if (response.status === 413) {
+      throw new Error(
+        'ไฟล์มีขนาดใหญ่เกินไป กรุณาลดขนาดไฟล์หรือแคปหน้าจอตารางแล้วลองใหม่'
+      );
+    }
+    if (response.status === 502 || response.status === 504) {
+      throw new Error(
+        'เซิร์ฟเวอร์สแกนตอบกลับช้าเกินไป กรุณาลองสแกนใหม่อีกครั้ง'
+      );
+    }
+    throw new Error(
+      'ไม่พบบริการสแกนตารางในขณะนี้ กรุณาลองใหม่อีกครั้งหรือเพิ่มคาบเรียนด้วยตนเอง'
+    );
   }
 
   if (!response.ok) {
@@ -872,7 +995,7 @@ export async function scanScheduleFile<T extends 'class' | 'exam'>(
   }
 
   return {
-    fileName: file.name,
+    fileName: file.name || (mimeType === 'application/pdf' ? 'schedule.pdf' : 'schedule.jpg'),
     mimeType,
     previewDataUrl,
     uploadedAt: new Date().toISOString(),

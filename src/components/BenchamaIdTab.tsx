@@ -77,6 +77,7 @@ interface BenchamaIdTabProps {
   onSchedulesChange: (next: AccountSchedules) => void;
   onAccountUpdate: (account: BenchamaAccount) => void;
   onTodayRecordChange?: (record: AttendanceRecord | null) => void;
+  onOpenDm?: (peerAccountId: string) => void;
   onSignOut: () => void;
 }
 
@@ -95,6 +96,7 @@ export function BenchamaIdTab({
   onSchedulesChange,
   onAccountUpdate,
   onTodayRecordChange,
+  onOpenDm,
   onSignOut,
 }: BenchamaIdTabProps) {
   const [view, setView] = useState<IdSubView>('card');
@@ -1739,6 +1741,7 @@ export function BenchamaIdTab({
           account={account}
           todayRecord={todayRecord}
           onClose={() => setShowShareCard(false)}
+          onOpenDm={onOpenDm}
         />
       )}
 

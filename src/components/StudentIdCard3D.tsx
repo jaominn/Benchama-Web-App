@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
-import { Cake, User } from 'lucide-react';
+import { Cake, Star, User } from 'lucide-react';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -19,6 +19,10 @@ import {
   formatThaiTime,
   type AttendanceRecord,
 } from '../lib/benchamaData';
+import {
+  formatStarCount,
+  useProfileStarCount,
+} from '../lib/benchamaStars';
 import {
   resolveCardStyle,
   resolveCardTexture,
@@ -35,6 +39,7 @@ interface StudentIdCard3DProps {
   foilId?: CardFoilId;
   textureId?: CardTextureId;
   cardStyle?: CardStyleId;
+  starCount?: number;
 }
 
 const STATUS_TEXT_CLASS: Record<AttendanceRecord['status'], string> = {
@@ -56,7 +61,10 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   foilId = 'aurora',
   textureId,
   cardStyle,
+  starCount,
 }: StudentIdCard3DProps) {
+  const liveStarCount = useProfileStarCount(account.id);
+  const displayStarCount = starCount ?? liveStarCount;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{
     active: boolean;
@@ -170,6 +178,31 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
     }, 2420);
   }, [applyRotation, clearSequenceTimers, scheduleSequenceTimer, updateFoilFromAngles]);
 
+  const playAutoFlip = useCallback(() => {
+    if (interactingRef.current || document.hidden) return;
+    clearSequenceTimers();
+    const baseFacing = Math.round(rotYRef.current / 180) * 180;
+    const flippedFacing = baseFacing + 180;
+    setIsAutoShimmer(true);
+
+    // Flip 180° with spring overshoot
+    setTransformTransition('transform 820ms cubic-bezier(0.22, 1.38, 0.36, 1)');
+    applyRotation(0, flippedFacing);
+    updateFoilFromAngles(0, flippedFacing);
+
+    // Hold 1.5s after finishing flip, then spring flip back to front
+    scheduleSequenceTimer(() => {
+      if (interactingRef.current || document.hidden) return;
+      setTransformTransition('transform 820ms cubic-bezier(0.22, 1.38, 0.36, 1)');
+      applyRotation(0, baseFacing);
+      updateFoilFromAngles(0, baseFacing);
+    }, 820 + 1500);
+
+    scheduleSequenceTimer(() => {
+      setIsAutoShimmer(false);
+    }, 820 + 1500 + 860);
+  }, [applyRotation, clearSequenceTimers, scheduleSequenceTimer, updateFoilFromAngles]);
+
   const rafMoveRef = useRef<number | null>(null);
   const pendingPointerRef = useRef<{
     clientX: number;
@@ -185,7 +218,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
     pendingPointerRef.current = null;
   }, []);
 
-  // Gentle idle tilt shimmer on open and every 12s (never auto-flips the card backwards)
+  // Gentle idle tilt shimmer shortly after open, then spring auto-flip every 20s (hold 1.5s, flip back)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const prefersReduced =
@@ -196,10 +229,10 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
       playGentleTilt();
     }, 500);
 
-    const cycleIntervalId = window.setInterval(() => {
+    const flipIntervalId = window.setInterval(() => {
       if (interactingRef.current || document.hidden) return;
-      playGentleTilt();
-    }, 12_000);
+      playAutoFlip();
+    }, 20_000);
 
     const onVisibilityChange = () => {
       if (document.hidden) {
@@ -217,12 +250,12 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
 
     return () => {
       window.clearTimeout(initialTiltId);
-      window.clearInterval(cycleIntervalId);
+      window.clearInterval(flipIntervalId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelPendingMoveRaf();
       clearSequenceTimers();
     };
-  }, [applyRotation, cancelPendingMoveRaf, clearSequenceTimers, playGentleTilt]);
+  }, [applyRotation, cancelPendingMoveRaf, clearSequenceTimers, playAutoFlip, playGentleTilt]);
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     clearSequenceTimers();
@@ -572,7 +605,18 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
           }`}
         >
           <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
-            {account.profile.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์'}
+            <span
+              aria-label={`${displayStarCount} ดาว`}
+              className="inline-flex items-center gap-1.5 align-middle mr-2.5 px-2.5 py-[3px] -translate-y-[1px] rounded-full bg-[#b9d4f7]/60 text-[#173056] font-bold text-[13.5px] leading-tight tabular-nums select-none"
+            >
+              <Star
+                className="w-[15px] h-[15px] shrink-0"
+                fill="#facc15"
+                stroke="none"
+              />
+              <span>{formatStarCount(displayStarCount)}</span>
+            </span>
+            <span>{account.profile.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์'}</span>
           </p>
           {birthdayLabel && (
             <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-[#4e6073] tabular-nums">

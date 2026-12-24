@@ -23,12 +23,7 @@ const CLASS_SCHEDULE_SCHEMA = {
   properties: {
     classLabel: {
       type: 'string',
-      description: 'Class/room header if shown, e.g. 4/12 from "ตารางเรียน ชั้น ม. 4/12". Empty string if not shown.',
-    },
-    subjects: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Unique list of subject codes/names found in the timetable.',
+      description: 'e.g. "4/12" from "ม. 4/12". Omit if absent.',
     },
     entries: {
       type: 'array',
@@ -37,48 +32,43 @@ const CLASS_SCHEDULE_SCHEMA = {
         properties: {
           dayOfWeek: {
             type: 'integer',
-            description: '0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday',
+            description: '0=Sun,1=Mon,2=Tue,3=Wed,4=Thu,5=Fri,6=Sat',
           },
           period: {
             type: 'integer',
-            description: 'Period number (คาบที่), e.g. 1..10 if shown.',
+            description: 'Period number (คาบที่) if shown.',
           },
           startTime: {
             type: 'string',
-            description: '24-hour start time in HH:MM format, e.g. 08:30',
+            description: 'HH:MM 24h',
           },
           endTime: {
             type: 'string',
-            description: '24-hour end time in HH:MM format, e.g. 09:20',
+            description: 'HH:MM 24h',
           },
           subject: {
             type: 'string',
-            description: 'Subject code or name without leading/trailing decorative dashes (e.g. ง30218 instead of --ง30218).',
+            description: 'Subject code/name without decorative dashes.',
           },
           room: {
             type: 'string',
-            description: 'Room or location shown on line 2 of the cell (e.g. 1224, สนามบาสฯ, นาฏศิลป์), otherwise empty string.',
+            description: 'Room/location line if present.',
           },
           teacher: {
             type: 'string',
-            description: 'Teacher name shown on line 3 of the cell if present, otherwise empty string.',
+            description: 'Teacher name line if present.',
           },
         },
         required: ['dayOfWeek', 'startTime', 'endTime', 'subject'],
       },
     },
   },
-  required: ['subjects', 'entries'],
+  required: ['entries'],
 };
 
 const EXAM_SCHEDULE_SCHEMA = {
   type: 'object',
   properties: {
-    subjects: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Unique list of exam subject codes/names found in the schedule.',
-    },
     entries: {
       type: 'array',
       items: {
@@ -86,48 +76,48 @@ const EXAM_SCHEDULE_SCHEMA = {
         properties: {
           date: {
             type: 'string',
-            description: 'Gregorian exam date in YYYY-MM-DD format (convert Thai Buddhist year BE by subtracting 543, e.g. 23 ธันวาคม พ.ศ. 2569 -> 2026-12-23).',
+            description: 'YYYY-MM-DD (BE - 543 = CE)',
           },
           startTime: {
             type: 'string',
-            description: '24-hour start time in HH:MM format, e.g. 08:30',
+            description: 'HH:MM 24h',
           },
           endTime: {
             type: 'string',
-            description: '24-hour end time in HH:MM format, e.g. 09:30',
+            description: 'HH:MM 24h',
           },
           durationMinutes: {
             type: 'integer',
-            description: 'Duration in minutes if shown (e.g. 60, 30).',
+            description: 'Minutes if shown.',
           },
           subject: {
             type: 'string',
-            description: 'Exam subject code/name only (e.g. ว30241, ค30202) without parenthetical room notes.',
+            description: 'Exam subject code/name without parenthetical notes.',
           },
           room: {
             type: 'string',
-            description: 'Exam room number if explicitly listed as a room number, otherwise empty string.',
+            description: 'Exam room number if shown.',
           },
           classGroups: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Grade/room groups this exam applies to, normalized cleanly like "2/1-2/10", "4/8-4/15", "4/7", "4/16", or "4/3,4,6". Use ["all"] if the exam applies to all classes.',
+            description: 'Normalized grade/room groups (e.g. "4/8-4/15", "4/7") or ["all"].',
           },
           excludeClasses: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Rooms explicitly excluded in parentheses, e.g. from "(เว้น2/5)" emit ["2/5"]. Empty array if none.',
+            description: 'Excluded rooms from "(เว้น2/5)" -> ["2/5"].',
           },
           note: {
             type: 'string',
-            description: 'Short parenthetical note if present in the cell (e.g. "4/3,4,6" or "เว้น2/5"), otherwise empty string.',
+            description: 'Short parenthetical note if present.',
           },
         },
         required: ['date', 'startTime', 'endTime', 'subject'],
       },
     },
   },
-  required: ['subjects', 'entries'],
+  required: ['entries'],
 };
 
 function getGeminiClient(): GoogleGenAI | null {
@@ -181,7 +171,9 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
   };
 
   const kind = body?.kind;
-  const mimeType = typeof body?.mimeType === 'string' ? body.mimeType.trim() : '';
+  const rawMimeType =
+    typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+  const mimeType = rawMimeType === 'image/jpg' ? 'image/jpeg' : rawMimeType;
   const dataBase64 =
     typeof body?.dataBase64 === 'string' ? body.dataBase64.trim() : '';
 
@@ -210,26 +202,29 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
 
   const prompt =
     kind === 'class'
-      ? `อ่านตารางเรียนโรงเรียนไทย (เช่น โรงเรียนเบญจมราชูทิศ) จากไฟล์นี้อย่างละเอียด
-- อ่านหัวตารางว่าคือชั้นไหน เช่น "ตารางเรียน ชั้น ม. 4/12" ให้ใส่ classLabel เป็น "4/12"
-- แถวบนสุดคือ "คาบที่" (1, 2, 3...) และ "เวลา" (เช่น 08.30-9.20 แปลงเป็น 08:30 และ 09:20)
-- แถววัน: จันทร์=1, อังคาร=2, พุธ=3, พฤหัสบดี=4, ศุกร์=5, เสาร์=6, อาทิตย์=0
-- ภายในแต่ละช่องจะมีรหัส/ชื่อวิชา (ตัดขีดประดับหน้าหลัง เช่น "--ง30218" -> "ง30218", "ง30277--" -> "ง30277" และรวมชื่อกิจกรรมหลายบรรทัด เช่น "กิจกรรม รักษาดินแดน"), ห้องเรียน/สถานที่, และชื่อครูผู้สอน
-- ข้ามช่องว่างหรือคาบพักกลางวัน ห้ามแต่งข้อมูลที่ไม่มีอยู่ในตาราง`
-      : `อ่านตารางสอบโรงเรียนไทย (เช่น ประกาศกำหนดการสอบโรงเรียนเบญจมราชูทิศ) จากไฟล์นี้อย่างละเอียด
-- อ่านทุกวันสอบแล้วแปลงวันที่จาก พ.ศ. เป็น ค.ศ. รูปแบบ YYYY-MM-DD (ลบ 543 เช่น 23 ธันวาคม พ.ศ. 2569 -> 2026-12-23, ปัจจุบันปี พ.ศ. ${currentThaiYear} = ค.ศ. ${currentYear})
-- อ่านทุกช่วงเวลาสอบ (เช่น 08.30 - 09.30 น. -> startTime="08:30", endTime="09:30") และเวลารวมเป็นนาที (durationMinutes)
-- ตารางอาจมีหลายคอลัมน์แบ่งตามกลุ่มระดับชั้น/ห้อง เช่น "2/1 - 2/10", "3/1 - 3/10", "4/1 - 4/6", "4/7, 4/16", "4/8 - 4/15" ให้แยกทุกรายการสอบของทุกคอลัมน์ออกมาให้ครบ และระบุ classGroups ให้ตรงกับหัวคอลัมน์ (เช่น ["4/8-4/15"], ["4/7","4/16"])
-- หากในช่องเดียวมีหลายวิชาแยกตามห้อง เช่น "ค30202 (4/3,4,6)" และ "ค30222 (4/1,2,5)" ให้แยกเป็นคนละรายการ และใส่ classGroups ตามห้องที่ระบุในวงเล็บ (เช่น ["4/3","4/4","4/6"]) พร้อมเก็บ note="4/3,4,6"
-- หากมีคำว่า "(เว้น2/5)" หรือ "(เว้น 3/5)" ให้ใส่ excludeClasses=["2/5"] และ note="เว้น2/5"
-- ข้ามช่องที่มีเครื่องหมาย "-" (ไม่มีสอบ) ห้ามแต่งข้อมูลที่ไม่มีอยู่ในตาราง`;
+      ? `สกัดตารางเรียนโรงเรียนไทยจากไฟล์นี้เป็น JSON ให้ครบทุกช่องที่มีข้อความ:
+- หัวตาราง: เช่น "ตารางเรียน ชั้น ม. 4/12" -> classLabel="4/12"
+- คอลัมน์: คาบที่ (period) และเวลาเริ่ม-เลิก (แปลง 08.30-9.20 -> "08:30", "09:20")
+- วัน: จันทร์=1, อังคาร=2, พุธ=3, พฤหัสบดี=4, ศุกร์=5, เสาร์=6, อาทิตย์=0
+- แต่ละช่อง: รหัส/ชื่อวิชา (ตัดขีดประดับเช่น "--ง30218"->"ง30218", "ง30277--"->"ง30277"; รวมชื่อหลายบรรทัดเช่น "กิจกรรม รักษาดินแดน"), ห้อง/สถานที่ (room), ครู (teacher) — ละฟิลด์ที่ไม่มี
+- ข้ามช่องว่างและคาบพัก ห้ามเดาข้อมูลที่ไม่มี`
+      : `สกัดตารางสอบโรงเรียนไทยจากไฟล์นี้เป็น JSON ให้ครบทุกคอลัมน์ระดับชั้น:
+- แปลงวันที่ พ.ศ. -> ค.ศ. YYYY-MM-DD (ลบ 543; ปีนี้ พ.ศ. ${currentThaiYear} = ค.ศ. ${currentYear})
+- แปลงเวลาเช่น 08.30-09.30 -> startTime="08:30", endTime="09:30" และ durationMinutes
+- ระบุ classGroups ตามหัวคอลัมน์เช่น ["4/8-4/15"], ["4/7","4/16"] หรือ ["all"]
+- ถ้าช่องเดียวมีหลายวิชาแยกห้อง เช่น "ค30202 (4/3,4,6)" ให้แยกเป็นคนละรายการและเก็บ note="4/3,4,6"
+- ถ้ามี "(เว้น2/5)" ให้ใส่ excludeClasses=["2/5"] และ note="เว้น2/5"
+- ข้ามช่อง "-" ห้ามเดาข้อมูลที่ไม่มี`;
 
   try {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       store: false,
+      generation_config: {
+        thinking_level: kind === 'class' ? 'minimal' : 'low',
+      },
       system_instruction:
-        'You are an expert Thai school timetable and multi-grade exam schedule OCR extractor (especially Benchamarachuthit School format). Extract every non-empty cell faithfully with exact Thai subject codes (e.g. ว30241, ค30202, อ31102, ส31104), times, dates converted from Buddhist Era (BE - 543 = CE), and room/grade groups. Return strictly valid JSON matching the schema.',
+        'Fast, accurate Thai school timetable and exam schedule OCR extractor. Preserve exact Thai subject codes, rooms, teachers, times, and BE-to-CE dates. Omit empty optional fields. Return valid JSON matching the schema.',
       input: [inputPart, { type: 'text', text: prompt }],
       response_format: {
         type: 'text',
@@ -411,6 +406,13 @@ const SHARED_CARD_FOILS = new Set([
 ]);
 const SHARED_CARD_TEXTURES = new Set(['dots', 'smooth', 'grid', 'waves']);
 const SHARED_CARD_STYLES = new Set(['classic', 'ticket', 'receipt']);
+const SHARED_BG_MODES = new Set([
+  'gradient',
+  'pastel',
+  'dark',
+  'transparent',
+  'custom',
+]);
 const SHARED_STATUSES = new Set(['present', 'absent', 'late', 'holiday', 'other']);
 const MAX_SHARED_CARDS = 500;
 
@@ -429,6 +431,8 @@ interface StoredSharedCard {
   cardFoil: string;
   cardTexture: string;
   cardStyle: string;
+  shareBgMode: string;
+  shareBgDataUrl: string | null;
   todayStatus: string | null;
   todayUpdatedAt: string | null;
   savedAt: string;
@@ -518,6 +522,12 @@ function sanitizeSharedCardPayload(raw: unknown): StoredSharedCard | null {
       typeof obj.cardStyle === 'string' && SHARED_CARD_STYLES.has(obj.cardStyle)
         ? obj.cardStyle
         : 'classic',
+    shareBgMode:
+      typeof obj.shareBgMode === 'string' && SHARED_BG_MODES.has(obj.shareBgMode)
+        ? obj.shareBgMode
+        : 'gradient',
+    shareBgDataUrl:
+      obj.shareBgMode === 'custom' ? safeDataUrl(obj.shareBgDataUrl, 950_000) : null,
     todayStatus,
     todayUpdatedAt:
       todayStatus && typeof obj.todayUpdatedAt === 'string'
@@ -531,6 +541,26 @@ async function startServer() {
   loadSharedCardsFromDisk();
   const app = express();
   app.use(express.json({ limit: '12mb' }));
+  app.use(
+    (
+      err: { status?: number; type?: string },
+      _req: Request,
+      res: Response,
+      next: express.NextFunction
+    ) => {
+      if (err?.type === 'entity.too.large' || err?.status === 413) {
+        res.status(413).json({
+          error: 'ไฟล์มีขนาดใหญ่เกินไป กรุณาลดขนาดไฟล์หรือแคปหน้าจอตารางแล้วลองใหม่',
+        });
+        return;
+      }
+      if (err instanceof SyntaxError && err?.status === 400) {
+        res.status(400).json({ error: 'รูปแบบข้อมูลที่ส่งไม่ถูกต้อง' });
+        return;
+      }
+      next(err);
+    }
+  );
 
   app.post('/api/scan-schedule', (req, res) => {
     void handleScanSchedule(req, res);
@@ -582,7 +612,8 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
+        hmr: false,
+        ws: false,
       },
       appType: 'spa',
     });

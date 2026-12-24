@@ -59,6 +59,10 @@ service cloud.firestore {
       return val in ['present', 'absent', 'late', 'holiday', 'other'];
     }
 
+    function isValidShareBgMode(val) {
+      return val in ['gradient', 'pastel', 'dark', 'transparent', 'custom'];
+    }
+
     function isBoundedListQuery(maxLimit) {
       return request.query.limit != null && request.query.limit <= maxLimit;
     }
@@ -232,6 +236,7 @@ service cloud.firestore {
           'handle', 'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
           'appTheme', 'cardFoil', 'cardTexture', 'cardStyle',
+          'shareBgMode', 'shareBgDataUrl',
           'todayStatus', 'todayUpdatedAt', 'savedAt'
         ])
         && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40
@@ -248,9 +253,108 @@ service cloud.firestore {
         && isValidCardFoil(data.cardFoil)
         && isValidCardTexture(data.cardTexture)
         && isValidCardStyle(data.cardStyle)
+        && (!('shareBgMode' in data) || isValidShareBgMode(data.shareBgMode))
+        && (!('shareBgDataUrl' in data) || isOptionalImageDataUrl(data.shareBgDataUrl, 320000))
         && (!('todayStatus' in data) || data.todayStatus == null || isValidAttendanceStatus(data.todayStatus))
         && (!('todayUpdatedAt' in data) || isOptionalIso(data.todayUpdatedAt))
         && isValidIso(data.savedAt);
+    }
+
+    function isValidProfileStar(data, docId) {
+      return data.keys().hasAll([
+          'id', 'targetAccountId', 'fromAccountId', 'createdAt', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'targetAccountId', 'fromAccountId', 'createdAt', 'createdAtMs'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidId(data.targetAccountId)
+        && isValidId(data.fromAccountId)
+        && data.targetAccountId != data.fromAccountId
+        && isValidIso(data.createdAt)
+        && data.createdAtMs is number && data.createdAtMs > 0;
+    }
+
+    function isValidVoiceAttachment(att) {
+      return att == null || (
+        att is map
+        && att.keys().hasAll(['mimeType', 'durationSec', 'dataUrl'])
+        && att.keys().hasOnly(['mimeType', 'durationSec', 'dataUrl'])
+        && att.mimeType is string && att.mimeType.size() <= 100
+        && att.durationSec is number && att.durationSec >= 0 && att.durationSec <= 120
+        && att.dataUrl is string && att.dataUrl.size() <= 720000 && att.dataUrl.matches('^data:audio/.*')
+      );
+    }
+
+    function isValidDmSharedCard(card) {
+      return card == null || (
+        card is map
+        && card.keys().hasAll(['kind', 'targetAccountId', 'displayName', 'handle'])
+        && isValidId(card.targetAccountId)
+        && card.displayName is string && card.displayName.size() <= 60
+        && card.handle is string && card.handle.size() <= 40
+        && (
+          (card.kind == 'attendance'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'dateKey', 'status', 'reason', 'updatedAt'])
+            && isValidDateKey(card.dateKey)
+            && (card.status in ['present', 'absent', 'late', 'holiday', 'other', 'unmarked'])
+            && card.reason is string && card.reason.size() <= 200
+            && isOptionalIso(card.updatedAt))
+          || (card.kind == 'profile'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'bio', 'starCount', 'cardFoil', 'cardTexture', 'cardStyle'])
+            && card.classroom is string && card.classroom.size() <= 40
+            && card.bio is string && card.bio.size() <= 180
+            && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
+            && isValidCardFoil(card.cardFoil)
+            && isValidCardTexture(card.cardTexture)
+            && isValidCardStyle(card.cardStyle))
+          || (card.kind == 'stars'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'starCount', 'cardFoil'])
+            && card.classroom is string && card.classroom.size() <= 40
+            && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
+            && isValidCardFoil(card.cardFoil))
+          || (card.kind == 'nextClass'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'state', 'kindLabel', 'subject', 'startTime', 'endTime', 'room', 'teacher', 'period', 'dayLabel'])
+            && (card.state in ['ongoing', 'upcoming', 'dismissed', 'empty'])
+            && card.kindLabel is string && card.kindLabel.size() <= 40
+            && card.subject is string && card.subject.size() <= 120
+            && card.startTime is string && card.startTime.size() <= 10
+            && card.endTime is string && card.endTime.size() <= 10
+            && card.room is string && card.room.size() <= 60
+            && card.teacher is string && card.teacher.size() <= 80
+            && (card.period == null || (card.period is number && card.period >= 0 && card.period <= 30))
+            && card.dayLabel is string && card.dayLabel.size() <= 40)
+        )
+      );
+    }
+
+    function isValidDirectMessage(data, docId) {
+      return data.keys().hasAll([
+          'id', 'threadId', 'senderAccountId', 'recipientAccountId', 'text',
+          'createdAt', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'threadId', 'senderAccountId', 'recipientAccountId', 'text',
+          'imageDataUrl', 'imageExpired', 'fileAttachment', 'voiceAttachment',
+          'sharedCard', 'reactions', 'readAtMs', 'createdAt', 'createdAtMs'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.threadId is string && data.threadId.size() >= 7 && data.threadId.size() <= 260
+        && isValidId(data.senderAccountId)
+        && isValidId(data.recipientAccountId)
+        && data.senderAccountId != data.recipientAccountId
+        && data.text is string && data.text.size() <= 2000
+        && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
+        && (!('imageExpired' in data) || data.imageExpired is bool)
+        && (!('fileAttachment' in data) || isValidFileAttachment(data.fileAttachment))
+        && (!('voiceAttachment' in data) || isValidVoiceAttachment(data.voiceAttachment))
+        && (!('sharedCard' in data) || isValidDmSharedCard(data.sharedCard))
+        && (!('reactions' in data) || (data.reactions is list && data.reactions.size() <= 50 && (data.reactions.size() == 0 || data.reactions[0] is map)))
+        && (!('readAtMs' in data) || data.readAtMs == null || (data.readAtMs is number && data.readAtMs > 0))
+        && isValidIso(data.createdAt)
+        && data.createdAtMs is number && data.createdAtMs > 0;
     }
 
     // ---------- Collection Rules ----------
@@ -353,6 +457,43 @@ service cloud.firestore {
         && code.size() >= 6 && code.size() <= 32
         && isValidSharedCard(incoming());
       allow delete: if false;
+    }
+
+    match /profileStars/{starId} {
+      allow get: if isValidId(starId);
+      allow list: if isBoundedListQuery(1000);
+      allow create: if isValidId(starId) && isValidProfileStar(incoming(), starId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /directMessages/{messageId} {
+      allow get: if isValidId(messageId);
+      allow list: if isBoundedListQuery(500);
+      allow create: if isValidId(messageId) && isValidDirectMessage(incoming(), messageId);
+      allow update: if isValidId(messageId)
+        && isValidDirectMessage(incoming(), messageId)
+        && incoming().id == existing().id
+        && incoming().threadId == existing().threadId
+        && incoming().senderAccountId == existing().senderAccountId
+        && incoming().recipientAccountId == existing().recipientAccountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['readAtMs'])
+            && incoming().readAtMs is number
+            && incoming().readAtMs > 0
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['imageDataUrl', 'imageExpired'])
+            && incoming().imageDataUrl == null
+            && incoming().imageExpired == true
+            && request.time.toMillis() - existing().createdAtMs >= 259200000
+          )
+        );
+      allow delete: if isValidId(messageId);
     }
   }
 }

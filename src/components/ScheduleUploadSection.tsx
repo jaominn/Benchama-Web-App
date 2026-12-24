@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   FileText,
+  LayoutGrid,
+  List,
   Loader2,
   Pencil,
   Plus,
@@ -69,11 +71,18 @@ export function ScheduleUploadSection({
     scanErrors?.exam ??
     (localErrorKind?.kind === 'exam' ? localErrorKind.message : null);
   const [expandClass, setExpandClass] = useState(false);
+  const [classViewMode, setClassViewMode] = useState<'table' | 'list'>('table');
   const [expandExam, setExpandExam] = useState(false);
   const [showAllExamGrades, setShowAllExamGrades] = useState(false);
   const [editingClassEntry, setEditingClassEntry] = useState<
     ClassScheduleEntry | 'new' | null
   >(null);
+  const [newEntrySlot, setNewEntrySlot] = useState<{
+    dayOfWeek: number;
+    period?: number;
+    startTime: string;
+    endTime: string;
+  } | null>(null);
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false);
   const [mobileModalKind, setMobileModalKind] = useState<'class' | 'exam' | null>(null);
 
@@ -86,7 +95,14 @@ export function ScheduleUploadSection({
   );
 
   const updateClassEntries = (nextEntries: ClassScheduleEntry[]) => {
-    if (!schedules.classSchedule) return;
+    const base = schedules.classSchedule ?? {
+      fileName: 'ตารางเรียนที่เพิ่มเอง',
+      mimeType: 'manual',
+      previewDataUrl: null,
+      uploadedAt: new Date().toISOString(),
+      subjects: [],
+      entries: [],
+    };
     const sorted = [...nextEntries].sort((a, b) =>
       a.dayOfWeek !== b.dayOfWeek
         ? a.dayOfWeek - b.dayOfWeek
@@ -98,7 +114,7 @@ export function ScheduleUploadSection({
     onSchedulesChange({
       ...schedules,
       classSchedule: {
-        ...schedules.classSchedule,
+        ...base,
         subjects: uniqueSubjects,
         entries: sorted,
       },
@@ -106,17 +122,17 @@ export function ScheduleUploadSection({
   };
 
   const handleSaveClassEntry = (saved: ClassScheduleEntry) => {
-    if (!schedules.classSchedule) return;
+    const currentEntries = schedules.classSchedule?.entries ?? [];
     if (editingClassEntry === 'new') {
-      updateClassEntries([...schedules.classSchedule.entries, saved]);
+      updateClassEntries([...currentEntries, saved]);
+      setExpandClass(true);
     } else {
       updateClassEntries(
-        schedules.classSchedule.entries.map((item) =>
-          item.id === saved.id ? saved : item
-        )
+        currentEntries.map((item) => (item.id === saved.id ? saved : item))
       );
     }
     setEditingClassEntry(null);
+    setNewEntrySlot(null);
   };
 
   const handleDeleteClassEntry = (entryId: string) => {
@@ -125,6 +141,15 @@ export function ScheduleUploadSection({
       schedules.classSchedule.entries.filter((item) => item.id !== entryId)
     );
     setEditingClassEntry(null);
+    setNewEntrySlot(null);
+  };
+
+  const openFilePicker = (kind: 'class' | 'exam') => {
+    const input = kind === 'class' ? classInputRef.current : examInputRef.current;
+    if (!input) return;
+    // Reset before opening picker (safer than clearing synchronously inside onChange on iOS WebKit PWAs)
+    input.value = '';
+    input.click();
   };
 
   const handleUpload = async (
@@ -132,7 +157,6 @@ export function ScheduleUploadSection({
     e: ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
-    e.target.value = '';
     if (!file) return;
 
     if (onUploadSchedule) {
@@ -208,11 +232,19 @@ export function ScheduleUploadSection({
       ? `${examCountForLabel} รอบสอบ`
       : 'อัปโหลด';
 
-  const renderClassContent = (onCloseModal?: () => void) => (
+  const renderClassContent = (onCloseModal?: () => void) => {
+    const isWideTableModal = Boolean(
+      onCloseModal && classSch && !isScanningClass && expandClass && classViewMode === 'table'
+    );
+    return (
     <div
       className={
         onCloseModal
-          ? 'benchama-card animate-benchama-modal my-auto w-full max-w-[440px] h-[540px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col p-5 sm:p-6'
+          ? `benchama-card animate-benchama-modal my-auto w-full ${
+              isWideTableModal
+                ? 'max-w-[960px] h-[min(640px,calc(100dvh-2rem))] sm:h-[min(640px,calc(100dvh-3rem))]'
+                : 'max-w-[440px] h-[540px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)]'
+            } flex flex-col p-5 sm:p-6 transition-[max-width,height] duration-200`
           : 'benchama-card p-5 sm:p-6'
       }
       onClick={onCloseModal ? (e) => e.stopPropagation() : undefined}
@@ -281,16 +313,29 @@ export function ScheduleUploadSection({
             <span>กำลังสแกนรายวิชาจากตารางเรียน...</span>
           </div>
         ) : !classSch ? (
-          <button
-            type="button"
-            onClick={() => classInputRef.current?.click()}
-            className={`${
-              onCloseModal ? 'flex-1 min-h-[140px] flex-col' : 'h-[52px]'
-            } w-full rounded-2xl border border-dashed border-[var(--app-accent-soft)] bg-[var(--app-accent-tint)] hover:brightness-95 text-[var(--app-accent)] text-[14.5px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer`}
-          >
-            <Upload className={onCloseModal ? 'w-6 h-6' : 'w-4 h-4'} strokeWidth={2.2} />
-            <span>อัปโหลดตารางเรียน</span>
-          </button>
+          <div className={onCloseModal ? 'flex-1 flex flex-col gap-2.5' : 'flex flex-col gap-2.5'}>
+            <button
+              type="button"
+              onClick={() => openFilePicker('class')}
+              className={`${
+                onCloseModal ? 'flex-1 min-h-[140px] flex-col' : 'h-[52px]'
+              } w-full rounded-2xl border border-dashed border-[var(--app-accent-soft)] bg-[var(--app-accent-tint)] hover:brightness-95 text-[var(--app-accent)] text-[14.5px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer`}
+            >
+              <Upload className={onCloseModal ? 'w-6 h-6' : 'w-4 h-4'} strokeWidth={2.2} />
+              <span>อัปโหลดตารางเรียน</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNewEntrySlot(null);
+                setEditingClassEntry('new');
+              }}
+              className="h-[42px] w-full rounded-2xl border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[13.5px] font-medium text-[#313538] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.2} />
+              <span>หรือเพิ่มคาบเรียนด้วยตนเอง</span>
+            </button>
+          </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-3 rounded-2xl bg-[#f4f7fb] p-3">
@@ -311,7 +356,7 @@ export function ScheduleUploadSection({
                 </p>
                 <button
                   type="button"
-                  onClick={() => classInputRef.current?.click()}
+                  onClick={() => openFilePicker('class')}
                   className="text-[12.5px] font-medium text-[var(--app-accent)] hover:underline cursor-pointer"
                 >
                   เปลี่ยนไฟล์ใหม่
@@ -334,7 +379,7 @@ export function ScheduleUploadSection({
               >
                 <span>
                   {expandClass
-                    ? 'ซ่อนรายการคาบเรียน'
+                    ? 'ซ่อนตารางเรียน'
                     : `ดู/แก้ไขตารางเรียน (${classSch.entries.length} คาบ)`}
                 </span>
                 {expandClass ? (
@@ -344,26 +389,86 @@ export function ScheduleUploadSection({
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setExpandClass(true);
-                  setEditingClassEntry('new');
-                }}
-                className="ml-auto h-8 px-3 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[12.5px] font-medium text-[#313538] inline-flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-                <span>เพิ่มคาบ</span>
-              </button>
+              <div className="ml-auto flex items-center gap-2">
+                <div
+                  className="inline-flex items-center rounded-full bg-[#eef2f7] p-0.5"
+                  role="tablist"
+                  aria-label="รูปแบบการแสดงตารางเรียน"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={classViewMode === 'table'}
+                    onClick={() => {
+                      setClassViewMode('table');
+                      setExpandClass(true);
+                    }}
+                    className={`h-7 px-2.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1 transition-all cursor-pointer ${
+                      classViewMode === 'table'
+                        ? 'bg-white text-[#2b3036] shadow-[0_1px_4px_rgba(15,23,42,0.08)]'
+                        : 'text-[#5f7690] hover:text-[#2b3036]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>ตาราง</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={classViewMode === 'list'}
+                    onClick={() => {
+                      setClassViewMode('list');
+                      setExpandClass(true);
+                    }}
+                    className={`h-7 px-2.5 rounded-full text-[12px] font-medium inline-flex items-center gap-1 transition-all cursor-pointer ${
+                      classViewMode === 'list'
+                        ? 'bg-white text-[#2b3036] shadow-[0_1px_4px_rgba(15,23,42,0.08)]'
+                        : 'text-[#5f7690] hover:text-[#2b3036]'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>รายการ</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandClass(true);
+                    setNewEntrySlot(null);
+                    setEditingClassEntry('new');
+                  }}
+                  className="h-8 px-3 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[12.5px] font-medium text-[#313538] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+                  <span>เพิ่มคาบ</span>
+                </button>
+              </div>
             </div>
 
-            {expandClass && (
-              <ClassEntriesList
-                entries={classSch.entries}
-                onEdit={(entry) => setEditingClassEntry(entry)}
-                onDelete={(entryId) => handleDeleteClassEntry(entryId)}
-              />
-            )}
+            {expandClass &&
+              (classViewMode === 'table' ? (
+                <ClassScheduleTable
+                  entries={classSch.entries}
+                  onEdit={(entry) => {
+                    setNewEntrySlot(null);
+                    setEditingClassEntry(entry);
+                  }}
+                  onAddSlot={(slot) => {
+                    setNewEntrySlot(slot);
+                    setEditingClassEntry('new');
+                  }}
+                />
+              ) : (
+                <ClassEntriesList
+                  entries={classSch.entries}
+                  onEdit={(entry) => {
+                    setNewEntrySlot(null);
+                    setEditingClassEntry(entry);
+                  }}
+                  onDelete={(entryId) => handleDeleteClassEntry(entryId)}
+                />
+              ))}
           </div>
         )}
       </div>
@@ -380,7 +485,8 @@ export function ScheduleUploadSection({
         </div>
       )}
     </div>
-  );
+    );
+  };
 
   const renderExamContent = (onCloseModal?: () => void) => (
     <div
@@ -458,7 +564,7 @@ export function ScheduleUploadSection({
         ) : !examSch ? (
           <button
             type="button"
-            onClick={() => examInputRef.current?.click()}
+            onClick={() => openFilePicker('exam')}
             className={`${
               onCloseModal ? 'flex-1 min-h-[140px] flex-col' : 'h-[52px]'
             } w-full rounded-2xl border border-dashed border-[#f5d07a] bg-[#fffbeb] hover:bg-[#fef3c7] text-[#92400e] text-[14.5px] font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer`}
@@ -486,7 +592,7 @@ export function ScheduleUploadSection({
                 </p>
                 <button
                   type="button"
-                  onClick={() => examInputRef.current?.click()}
+                  onClick={() => openFilePicker('exam')}
                   className="text-[12.5px] font-medium text-[var(--app-accent)] hover:underline cursor-pointer"
                 >
                   เปลี่ยนไฟล์ใหม่
@@ -577,20 +683,22 @@ export function ScheduleUploadSection({
 
   return (
     <section className={className} aria-label="ตารางเรียนและตารางสอบ">
-      {/* Shared hidden file inputs */}
+      {/* Shared file inputs (sr-only instead of display:none for reliable iOS/Android standalone PWA pickers) */}
       <input
         ref={classInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,application/pdf"
+        accept="image/*,application/pdf,.pdf,.heic,.heif,.jpg,.jpeg,.png,.webp"
         onChange={(e) => void handleUpload('class', e)}
-        className="hidden"
+        className="sr-only"
+        tabIndex={-1}
       />
       <input
         ref={examInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,application/pdf"
+        accept="image/*,application/pdf,.pdf,.heic,.heif,.jpg,.jpeg,.png,.webp"
         onChange={(e) => void handleUpload('exam', e)}
-        className="hidden"
+        className="sr-only"
+        tabIndex={-1}
       />
 
       {/* Two compact capsules side by side (mobile, iPad & desktop when compactMobile is enabled) */}
@@ -715,7 +823,11 @@ export function ScheduleUploadSection({
       {editingClassEntry && (
         <ClassEntryEditModal
           entry={editingClassEntry === 'new' ? null : editingClassEntry}
-          onClose={() => setEditingClassEntry(null)}
+          initialSlot={editingClassEntry === 'new' ? newEntrySlot : null}
+          onClose={() => {
+            setEditingClassEntry(null);
+            setNewEntrySlot(null);
+          }}
           onSave={handleSaveClassEntry}
           onDelete={
             editingClassEntry === 'new'
@@ -787,21 +899,258 @@ function ClassEntriesList({
   );
 }
 
+const DAY_CELL_STYLE: Record<number, { label: string; bg: string; text: string }> = {
+  1: { label: 'จันทร์', bg: 'bg-[#fef9c3]', text: 'text-[#854d0e]' },
+  2: { label: 'อังคาร', bg: 'bg-[#fce7f3]', text: 'text-[#9d174d]' },
+  3: { label: 'พุธ', bg: 'bg-[#dcfce7]', text: 'text-[#166534]' },
+  4: { label: 'พฤหัสบดี', bg: 'bg-[#ffedd5]', text: 'text-[#9a3412]' },
+  5: { label: 'ศุกร์', bg: 'bg-[#e0f2fe]', text: 'text-[#075985]' },
+  6: { label: 'เสาร์', bg: 'bg-[#f3e8ff]', text: 'text-[#6b21a8]' },
+  0: { label: 'อาทิตย์', bg: 'bg-[#fee2e2]', text: 'text-[#991b1b]' },
+};
+
+function hhmmToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return h * 60 + m;
+}
+
+interface TimetableColumn {
+  key: string;
+  period?: number;
+  startTime: string;
+  endTime: string;
+}
+
+function ClassScheduleTable({
+  entries,
+  onEdit,
+  onAddSlot,
+}: {
+  entries: ClassScheduleEntry[];
+  onEdit: (entry: ClassScheduleEntry) => void;
+  onAddSlot: (slot: {
+    dayOfWeek: number;
+    period?: number;
+    startTime: string;
+    endTime: string;
+  }) => void;
+}) {
+  const { columns, days, cellMap } = useMemo(() => {
+    const colMap = new Map<string, TimetableColumn>();
+    const presentDays = new Set<number>([1, 2, 3, 4, 5]);
+    const map = new Map<string, ClassScheduleEntry[]>();
+
+    for (const entry of entries) {
+      presentDays.add(entry.dayOfWeek);
+      const colKey =
+        entry.period !== undefined && Number.isInteger(entry.period) && entry.period > 0
+          ? `p:${entry.period}`
+          : `t:${entry.startTime}-${entry.endTime}`;
+
+      if (!colMap.has(colKey)) {
+        colMap.set(colKey, {
+          key: colKey,
+          period: entry.period,
+          startTime: entry.startTime,
+          endTime: entry.endTime,
+        });
+      }
+
+      const cellKey = `${entry.dayOfWeek}|${colKey}`;
+      const existing = map.get(cellKey);
+      if (existing) {
+        existing.push(entry);
+      } else {
+        map.set(cellKey, [entry]);
+      }
+    }
+
+    const sortedCols = Array.from(colMap.values()).sort((a, b) => {
+      if (a.period !== undefined && b.period !== undefined && a.period !== b.period) {
+        return a.period - b.period;
+      }
+      return hhmmToMinutes(a.startTime) - hhmmToMinutes(b.startTime);
+    });
+
+    const orderedDays = [1, 2, 3, 4, 5, 6, 0].filter((d) => presentDays.has(d));
+    return { columns: sortedCols, days: orderedDays, cellMap: map };
+  }, [entries]);
+
+  if (entries.length === 0 || columns.length === 0) {
+    return (
+      <p className="mt-2 rounded-2xl bg-[#f8fafc] px-4 py-6 text-center text-[13px] text-[#6d7e91]">
+        ยังไม่มีคาบเรียน กด “เพิ่มคาบ” ด้านบนเพื่อเริ่มสร้างตารางเรียน
+      </p>
+    );
+  }
+
+  const now = new Date();
+  const todayDow = now.getDay();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  return (
+    <div className="mt-1 space-y-1.5">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <table className="w-full border-collapse text-center">
+          <thead>
+            <tr className="bg-[#f8fafc] border-b border-slate-200/80">
+              <th className="sticky left-0 z-10 bg-[#f8fafc] border-r border-slate-200/80 px-2.5 py-2 text-[11.5px] font-bold text-[#334155] whitespace-nowrap min-w-[74px]">
+                คาบที่
+              </th>
+              {columns.map((col, idx) => (
+                <th
+                  key={col.key}
+                  className="border-r last:border-r-0 border-slate-200/70 px-1.5 py-1.5 text-[12px] font-bold text-[#2b3036] tabular-nums min-w-[82px]"
+                >
+                  {col.period ?? idx + 1}
+                </th>
+              ))}
+            </tr>
+            <tr className="bg-[#fefce8]/70 border-b border-slate-200/80">
+              <th className="sticky left-0 z-10 bg-[#fefce8] border-r border-slate-200/80 px-2.5 py-1.5 text-[11px] font-semibold text-[#64748b] whitespace-nowrap">
+                เวลา
+              </th>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  className="border-r last:border-r-0 border-slate-200/70 px-1 py-1.5 text-[10px] font-medium text-[#64748b] whitespace-nowrap tabular-nums"
+                >
+                  {col.startTime}–{col.endTime}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => {
+              const style = DAY_CELL_STYLE[day] ?? DAY_CELL_STYLE[1];
+              const isToday = day === todayDow;
+              return (
+                <tr key={day} className="border-b last:border-b-0 border-slate-100">
+                  <th
+                    scope="row"
+                    className={`sticky left-0 z-10 border-r border-slate-200/80 px-2 py-2.5 text-[12px] font-bold whitespace-nowrap ${style.bg} ${style.text} ${
+                      isToday ? 'shadow-[inset_3px_0_0_var(--app-accent)]' : ''
+                    }`}
+                  >
+                    {style.label}
+                  </th>
+                  {columns.map((col) => {
+                    const slotEntries = cellMap.get(`${day}|${col.key}`) ?? [];
+                    if (slotEntries.length === 0) {
+                      return (
+                        <td
+                          key={col.key}
+                          className="border-r last:border-r-0 border-slate-100 p-0.5 align-middle"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddSlot({
+                                dayOfWeek: day,
+                                period: col.period,
+                                startTime: col.startTime,
+                                endTime: col.endTime,
+                              })
+                            }
+                            aria-label={`เพิ่มคาบ${style.label} ${col.startTime}-${col.endTime}`}
+                            className="group w-full min-h-[58px] rounded-xl flex items-center justify-center hover:bg-[var(--app-accent-tint)] transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5 text-slate-300 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-hover:text-[var(--app-accent)] transition-opacity" />
+                          </button>
+                        </td>
+                      );
+                    }
+
+                    return (
+                      <td
+                        key={col.key}
+                        className="border-r last:border-r-0 border-slate-100 p-0.5 align-top"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          {slotEntries.map((entry) => {
+                            const isOngoing =
+                              isToday &&
+                              nowMinutes >= hhmmToMinutes(entry.startTime) &&
+                              nowMinutes < hhmmToMinutes(entry.endTime);
+                            return (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                onClick={() => onEdit(entry)}
+                                className={`w-full min-h-[58px] rounded-xl px-1.5 py-1.5 flex flex-col items-center justify-center gap-0.5 text-center transition-colors cursor-pointer ${
+                                  isOngoing
+                                    ? 'bg-[var(--app-accent-tint)] ring-1 ring-inset ring-[var(--app-accent)]'
+                                    : 'hover:bg-[#f4f7fb]'
+                                }`}
+                              >
+                                <span className="text-[11.5px] font-bold text-[#2b3036] leading-tight break-words max-w-[92px]">
+                                  {entry.subject}
+                                </span>
+                                {entry.room && (
+                                  <span className="text-[10px] font-medium text-[#5f7690] leading-tight truncate max-w-[86px]">
+                                    {entry.room}
+                                  </span>
+                                )}
+                                {entry.teacher && (
+                                  <span className="text-[10px] text-[#7c8c9e] leading-tight truncate max-w-[86px]">
+                                    {entry.teacher}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[11.5px] text-[#7c8c9e] px-1">
+        แตะช่องวิชาเพื่อแก้ไข หรือแตะช่องว่างเพื่อเพิ่มคาบเรียน
+      </p>
+    </div>
+  );
+}
+
 export function ClassEntryEditModal({
   entry,
+  initialSlot,
   onClose,
   onSave,
   onDelete,
 }: {
   entry: ClassScheduleEntry | null;
+  initialSlot?: {
+    dayOfWeek: number;
+    period?: number;
+    startTime: string;
+    endTime: string;
+  } | null;
   onClose: () => void;
   onSave: (saved: ClassScheduleEntry) => void;
   onDelete?: () => void;
 }) {
-  const [dayOfWeek, setDayOfWeek] = useState(entry?.dayOfWeek ?? 1);
-  const [period, setPeriod] = useState(entry?.period ? String(entry.period) : '');
-  const [startTime, setStartTime] = useState(entry?.startTime ?? '08:30');
-  const [endTime, setEndTime] = useState(entry?.endTime ?? '09:20');
+  const [dayOfWeek, setDayOfWeek] = useState(
+    entry?.dayOfWeek ?? initialSlot?.dayOfWeek ?? 1
+  );
+  const [period, setPeriod] = useState(
+    entry?.period
+      ? String(entry.period)
+      : initialSlot?.period
+        ? String(initialSlot.period)
+        : ''
+  );
+  const [startTime, setStartTime] = useState(
+    entry?.startTime ?? initialSlot?.startTime ?? '08:30'
+  );
+  const [endTime, setEndTime] = useState(
+    entry?.endTime ?? initialSlot?.endTime ?? '09:20'
+  );
   const [subject, setSubject] = useState(entry?.subject ?? '');
   const [room, setRoom] = useState(entry?.room ?? '');
   const [teacher, setTeacher] = useState(entry?.teacher ?? '');

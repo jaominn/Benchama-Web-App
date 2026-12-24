@@ -13,6 +13,7 @@ import {
   FOIL_PALETTES,
   decodeInlineCardPayload,
   fetchSharedCard,
+  resolveShareBgMode,
   snapshotToAccount,
   type PublicCardSnapshot,
 } from '../lib/benchamaShare';
@@ -70,6 +71,24 @@ export function PublicCardView({
 
   const foilId = resolveCardFoil(snapshot?.cardFoil);
   const palette = FOIL_PALETTES[foilId];
+  const rawBgMode = resolveShareBgMode(snapshot?.shareBgMode);
+  const customBgDataUrl =
+    rawBgMode === 'custom' && snapshot?.shareBgDataUrl
+      ? snapshot.shareBgDataUrl
+      : null;
+  const bgMode =
+    rawBgMode === 'custom' && !customBgDataUrl ? 'gradient' : rawBgMode;
+  const isDarkUi = bgMode === 'dark' || (bgMode === 'custom' && !!customBgDataUrl);
+  const containerBgClass =
+    bgMode === 'pastel'
+      ? 'benchama-share-screen--pastel'
+      : bgMode === 'dark'
+        ? 'benchama-share-screen--dark'
+        : bgMode === 'transparent'
+          ? 'benchama-share-checkerboard'
+          : bgMode === 'custom' && customBgDataUrl
+            ? 'bg-[#0f172a]'
+            : 'benchama-share-screen';
   const bgStyle = {
     '--share-c1': palette.bgStops[0],
     '--share-c2': palette.bgStops[1],
@@ -123,24 +142,52 @@ export function PublicCardView({
 
   return (
     <main
-      className="benchama-share-screen relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 py-6 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y"
+      className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 py-6 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
       style={bgStyle}
     >
-      <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--a" />
-      <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--b" />
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 bg-white/22" />
+      {(bgMode === 'gradient' || bgMode === 'pastel') && (
+        <>
+          <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--a" />
+          <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--b" />
+        </>
+      )}
+      {bgMode === 'gradient' && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 bg-white/18" />
+      )}
+      {bgMode === 'custom' && customBgDataUrl && (
+        <>
+          <img
+            src={customBgDataUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 w-full h-full object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 bg-gradient-to-b from-slate-950/32 via-transparent to-slate-950/36"
+          />
+        </>
+      )}
 
       <div className="relative z-10 w-full max-w-[440px] flex items-center justify-between">
         <button
           type="button"
           onClick={onExit}
-          className="h-10 pl-3 pr-4 rounded-full bg-white/85 hover:bg-white backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#222831] transition-all active:scale-[0.96] cursor-pointer"
+          className={`h-10 pl-3 pr-4 rounded-full backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] inline-flex items-center gap-1.5 text-[14px] font-semibold transition-all active:scale-[0.96] cursor-pointer ${
+            isDarkUi
+              ? 'bg-white/20 hover:bg-white/30 text-white ring-1 ring-white/25'
+              : 'bg-white/85 hover:bg-white text-[#222831]'
+          }`}
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={2.4} />
           <span>{isSignedIn ? 'กลับสู่แอป' : 'เข้าสู่ระบบ'}</span>
         </button>
 
-        <span className="text-[14px] font-bold text-[#1f262e]/85 tracking-[-0.01em]">
+        <span
+          className={`text-[14px] font-bold tracking-[-0.01em] ${
+            isDarkUi ? 'text-white/90' : 'text-[#1f262e]/85'
+          }`}
+        >
           BenchamaID
         </span>
       </div>

@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  Send,
   X,
 } from 'lucide-react';
 import {
@@ -19,6 +20,7 @@ import {
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
+import { buildProfileDmCard } from '../lib/benchamaDm';
 import {
   FOIL_PALETTES,
   copyTextToClipboard,
@@ -31,6 +33,7 @@ import {
   resolveCardStyle,
   resolveCardTexture,
 } from '../lib/benchamaTheme';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -38,6 +41,7 @@ interface ShareCardViewProps {
   account: BenchamaAccount;
   todayRecord?: AttendanceRecord | null;
   onClose: () => void;
+  onOpenDm?: (peerAccountId: string) => void;
 }
 
 const BG_OPTIONS: ReadonlyArray<{ id: ShareBgMode; label: string }> = [
@@ -52,6 +56,7 @@ export function ShareCardView({
   account,
   todayRecord,
   onClose,
+  onOpenDm,
 }: ShareCardViewProps) {
   const foilId = resolveCardFoil(account.profile.cardFoil);
   const textureId = resolveCardTexture(account.profile.cardTexture);
@@ -65,6 +70,8 @@ export function ShareCardView({
   const [savingImage, setSavingImage] = useState(false);
   const [sharingLink, setSharingLink] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [hasSharedLink, setHasSharedLink] = useState(false);
+  const [showDmPicker, setShowDmPicker] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
@@ -87,6 +94,20 @@ export function ShareCardView({
     const t = window.setTimeout(() => setErrorToast(null), 2800);
     return () => window.clearTimeout(t);
   }, [errorToast]);
+
+  // If user already generated a share link, keep its background synced whenever they change it
+  useEffect(() => {
+    if (!hasSharedLink) return;
+    const timer = window.setTimeout(() => {
+      void createShareLink(account, todayRecord, {
+        mode: bgMode,
+        customBgDataUrl,
+      }).catch(() => {
+        // Silent background sync
+      });
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [hasSharedLink, bgMode, customBgDataUrl, account, todayRecord]);
 
   const handleCustomBgSelect = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -143,7 +164,11 @@ export function ShareCardView({
     setSharingLink(true);
     setErrorToast(null);
     try {
-      const shareUrl = await createShareLink(account, todayRecord);
+      const shareUrl = await createShareLink(account, todayRecord, {
+        mode: bgMode,
+        customBgDataUrl,
+      });
+      setHasSharedLink(true);
       const copied = await copyTextToClipboard(shareUrl);
       if (copied) {
         setLinkCopied(true);
@@ -388,6 +413,15 @@ export function ShareCardView({
               <span>{linkCopied ? 'คัดลอกแล้ว' : 'แชร์ลิงก์'}</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowDmPicker(true)}
+            className="mt-3 w-full h-[50px] px-5 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[15px] font-semibold shadow-[0_12px_30px_rgba(20,119,255,0.28)] inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
+          >
+            <Send className="w-[17px] h-[17px] shrink-0 -translate-x-[0.5px]" strokeWidth={2.3} />
+            <span>ส่งเข้า DM</span>
+          </button>
         </div>
 
         {/* Bottom safe spacer */}
@@ -412,6 +446,25 @@ export function ShareCardView({
               <span>{errorToast ?? toast}</span>
             </div>
           </div>
+        )}
+
+        {showDmPicker && (
+          <ShareToDmPickerModal
+            currentAccount={account}
+            sharedCard={buildProfileDmCard(account)}
+            title="ส่งการ์ดโปรไฟล์เข้า DM"
+            onClose={() => setShowDmPicker(false)}
+            onSent={(peer) => {
+              const peerName = peer.profile.displayName || peer.handle;
+              setShowDmPicker(false);
+              if (onOpenDm) {
+                onClose();
+                onOpenDm(peer.id);
+              } else {
+                setToast(`ส่งการ์ดให้ ${peerName} แล้ว`);
+              }
+            }}
+          />
         )}
       </div>
     </ViewportPortal>

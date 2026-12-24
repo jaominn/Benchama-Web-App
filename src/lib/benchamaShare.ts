@@ -41,8 +41,24 @@ export interface PublicCardSnapshot {
   cardFoil: CardFoilId;
   cardTexture: CardTextureId;
   cardStyle: CardStyleId;
+  shareBgMode?: ShareBgMode;
+  shareBgDataUrl?: string | null;
   todayStatus: AttendanceStatus | null;
   todayUpdatedAt: string | null;
+}
+
+const VALID_SHARE_BG_MODES = new Set<ShareBgMode>([
+  'gradient',
+  'pastel',
+  'dark',
+  'transparent',
+  'custom',
+]);
+
+export function resolveShareBgMode(value?: string | null): ShareBgMode {
+  return value && VALID_SHARE_BG_MODES.has(value as ShareBgMode)
+    ? (value as ShareBgMode)
+    : 'gradient';
 }
 
 export interface FoilPalette {
@@ -139,8 +155,12 @@ export const FOIL_PALETTES: Record<CardFoilId, FoilPalette> = {
 
 export function buildPublicCardSnapshot(
   account: BenchamaAccount,
-  todayRecord?: AttendanceRecord | null
+  todayRecord?: AttendanceRecord | null,
+  shareBg?: ShareBgOptions
 ): PublicCardSnapshot {
+  const mode = resolveShareBgMode(shareBg?.mode);
+  const customUrl =
+    mode === 'custom' && shareBg?.customBgDataUrl ? shareBg.customBgDataUrl : null;
   return {
     handle: account.handle,
     displayName: account.profile.displayName || account.handle,
@@ -156,6 +176,8 @@ export function buildPublicCardSnapshot(
     cardFoil: resolveCardFoil(account.profile.cardFoil),
     cardTexture: resolveCardTexture(account.profile.cardTexture),
     cardStyle: resolveCardStyle(account.profile.cardStyle),
+    shareBgMode: mode,
+    shareBgDataUrl: customUrl,
     todayStatus: todayRecord?.status ?? null,
     todayUpdatedAt: todayRecord?.updatedAt ?? null,
   };
@@ -278,6 +300,11 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
     cardStyle: resolveCardStyle(
       typeof obj.cardStyle === 'string' ? obj.cardStyle : null
     ),
+    shareBgMode: resolveShareBgMode(
+      typeof obj.shareBgMode === 'string' ? obj.shareBgMode : null
+    ),
+    shareBgDataUrl:
+      obj.shareBgMode === 'custom' ? safeDataUrl(obj.shareBgDataUrl, 950_000) : null,
     todayStatus,
     todayUpdatedAt:
       todayStatus && typeof obj.todayUpdatedAt === 'string'
@@ -338,11 +365,52 @@ async function deriveShareCode(handle: string): Promise<string> {
   return `bm${(hash >>> 0).toString(36).padStart(8, '0')}`.slice(0, 10);
 }
 
+async function compactDataUrlForCloud(
+  dataUrl: string | null | undefined,
+  maxChars = 190_000
+): Promise<string | null> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+  if (dataUrl.length <= maxChars) return dataUrl;
+  try {
+    const img = await loadImage(dataUrl);
+    if (!img) return null;
+    for (const [maxDim, quality] of [
+      [760, 0.72],
+      [620, 0.64],
+      [480, 0.56],
+    ] as const) {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = canvas.toDataURL('image/jpeg', quality);
+      if (out.length <= maxChars) return out;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createShareLink(
   account: BenchamaAccount,
-  todayRecord?: AttendanceRecord | null
+  todayRecord?: AttendanceRecord | null,
+  shareBg?: ShareBgOptions
 ): Promise<string> {
-  const snapshot = buildPublicCardSnapshot(account, todayRecord);
+  const rawSnapshot = buildPublicCardSnapshot(account, todayRecord, shareBg);
+  const compactShareBg =
+    rawSnapshot.shareBgMode === 'custom' && rawSnapshot.shareBgDataUrl
+      ? await compactDataUrlForCloud(rawSnapshot.shareBgDataUrl)
+      : null;
+  const snapshot: PublicCardSnapshot = {
+    ...rawSnapshot,
+    shareBgDataUrl: compactShareBg,
+  };
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
 
   try {
@@ -373,7 +441,7 @@ export async function createShareLink(
 
   const compactSnapshot: Omit<
     PublicCardSnapshot,
-    'avatarDataUrl' | 'cardBgDataUrl' | 'cardBackBgDataUrl'
+    'avatarDataUrl' | 'cardBgDataUrl' | 'cardBackBgDataUrl' | 'shareBgDataUrl'
   > = {
     handle: snapshot.handle,
     displayName: snapshot.displayName,
@@ -386,6 +454,7 @@ export async function createShareLink(
     cardFoil: snapshot.cardFoil,
     cardTexture: snapshot.cardTexture,
     cardStyle: snapshot.cardStyle,
+    shareBgMode: snapshot.shareBgMode === 'custom' ? 'gradient' : snapshot.shareBgMode,
     todayStatus: snapshot.todayStatus,
     todayUpdatedAt: snapshot.todayUpdatedAt,
   };

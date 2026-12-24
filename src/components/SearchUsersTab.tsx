@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, User, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, ChevronRight, Send, Share2, Star, User, X } from 'lucide-react';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -9,12 +9,24 @@ import {
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
 import {
+  buildProfileDmCard,
+  buildStarsDmCard,
+  type DmSharedCard,
+} from '../lib/benchamaDm';
+import { DATA_EVENTS } from '../lib/benchamaEvents';
+import {
+  formatStarCooldown,
+  getStarCooldownRemainingMs,
+  giveProfileStar,
+} from '../lib/benchamaStars';
+import {
   resolveCardFoil,
   resolveCardStyle,
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
 import { PullToRefresh } from './PullToRefresh';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
 import { UserPostsSection } from './UserPostsSection';
@@ -24,22 +36,32 @@ interface SearchUsersTabProps {
   account: BenchamaAccount;
   todayRecord: AttendanceRecord | null;
   onTodayRecordChange?: (record: AttendanceRecord | null) => void;
+  onOpenDm?: (peerAccountId: string) => void;
 }
 
 export function SearchUsersTab({
   account,
   todayRecord,
   onTodayRecordChange,
+  onOpenDm,
 }: SearchUsersTabProps) {
   const [query, setQuery] = useState('');
   const [selectedUser, setSelectedUser] = useState<BenchamaAccount | null>(null);
   const [accountsVersion, setAccountsVersion] = useState(0);
+  const [sharePickerCard, setSharePickerCard] = useState<DmSharedCard | null>(null);
+  const [shareToast, setShareToast] = useState<{ text: string; peerId: string } | null>(null);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => {
       setAccountsVersion((v) => v + 1);
     });
   }, []);
+
+  useEffect(() => {
+    if (!shareToast) return;
+    const t = window.setTimeout(() => setShareToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [shareToast]);
 
   const allUsers = useMemo(() => {
     const list = listAllAccounts();
@@ -208,6 +230,68 @@ export function SearchUsersTab({
                     textureId={resolveCardTexture(selectedUser.profile.cardTexture)}
                     cardStyle={resolveCardStyle(selectedUser.profile.cardStyle)}
                   />
+                  {selectedUser.id !== account.id ? (
+                    <div className="mt-3 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <GiveStarBar
+                          fromAccountId={account.id}
+                          targetAccountId={selectedUser.id}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = selectedUser.id;
+                            setSelectedUser(null);
+                            onOpenDm?.(targetId);
+                          }}
+                          className="w-full h-[50px] px-4 rounded-[22px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[15px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                        >
+                          <Send
+                            className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                            strokeWidth={2.2}
+                          />
+                          <span>ส่งข้อความ</span>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
+                        className="w-full h-[46px] px-4 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        <Share2
+                          className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                          strokeWidth={2.2}
+                        />
+                        <span>แชร์การ์ดเข้า DM</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
+                        className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        <Share2
+                          className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                          strokeWidth={2.2}
+                        />
+                        <span>แชร์การ์ดเข้า DM</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSharePickerCard(buildStarsDmCard(selectedUser))}
+                        className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#fffdf0] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        <Star
+                          className="w-[17px] h-[17px] shrink-0"
+                          fill="#facc15"
+                          stroke="none"
+                        />
+                        <span>แชร์ค่าดาวเข้า DM</span>
+                      </button>
+                    </div>
+                  )}
                   <ActivityOverviewCard
                     account={selectedUser}
                     isOwner={selectedUser.id === account.id}
@@ -227,7 +311,131 @@ export function SearchUsersTab({
             </div>
           </ViewportPortal>
         )}
+
+        {sharePickerCard && (
+          <ShareToDmPickerModal
+            currentAccount={account}
+            sharedCard={sharePickerCard}
+            onClose={() => setSharePickerCard(null)}
+            onSent={(peer) => {
+              const peerName = peer.profile.displayName || peer.handle;
+              setSharePickerCard(null);
+              setShareToast({
+                text: `แชร์ให้ ${peerName} แล้ว`,
+                peerId: peer.id,
+              });
+            }}
+          />
+        )}
+
+        {shareToast && (
+          <ViewportPortal>
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed left-1/2 -translate-x-1/2 z-[95] px-4 max-w-[calc(100vw-2rem)]"
+              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
+            >
+              <div className="animate-benchama-modal rounded-full bg-[#166534] text-white pl-4 pr-2.5 py-2 shadow-[0_14px_34px_rgba(22,101,52,0.34)] flex items-center gap-2.5 text-[14px] font-semibold whitespace-nowrap">
+                <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={2.5} />
+                <span>{shareToast.text}</span>
+                {onOpenDm && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = shareToast.peerId;
+                      setShareToast(null);
+                      setSelectedUser(null);
+                      onOpenDm(targetId);
+                    }}
+                    className="h-7 px-3 rounded-full bg-white/20 hover:bg-white/30 text-[12.5px] font-bold transition-colors cursor-pointer"
+                  >
+                    เปิดแชต
+                  </button>
+                )}
+              </div>
+            </div>
+          </ViewportPortal>
+        )}
       </div>
     </PullToRefresh>
+  );
+}
+
+function GiveStarBar({
+  fromAccountId,
+  targetAccountId,
+}: {
+  fromAccountId: string;
+  targetAccountId: string;
+}) {
+  const [remainingMs, setRemainingMs] = useState<number>(() =>
+    getStarCooldownRemainingMs(fromAccountId, targetAccountId)
+  );
+  const [popping, setPopping] = useState(false);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setRemainingMs(getStarCooldownRemainingMs(fromAccountId, targetAccountId));
+    };
+    sync();
+    window.addEventListener(DATA_EVENTS.profileStars, sync);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.profileStars, sync);
+    };
+  }, [fromAccountId, targetAccountId]);
+
+  useEffect(() => {
+    if (remainingMs <= 0) return;
+    const timer = window.setInterval(() => {
+      const next = getStarCooldownRemainingMs(fromAccountId, targetAccountId);
+      setRemainingMs(next);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [remainingMs > 0, fromAccountId, targetAccountId]);
+
+  const isCoolingDown = remainingMs > 0;
+
+  const handleGiveStar = async () => {
+    if (busyRef.current || isCoolingDown) return;
+    busyRef.current = true;
+    try {
+      const res = await giveProfileStar(fromAccountId, targetAccountId);
+      setRemainingMs(res.remainingMs);
+      if (res.ok) {
+        setPopping(true);
+        window.setTimeout(() => setPopping(false), 380);
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleGiveStar()}
+      disabled={isCoolingDown}
+      className={`w-full h-[50px] px-4 rounded-[22px] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[15px] font-bold transition-all ${
+        isCoolingDown
+          ? 'bg-white/75 text-[#7c8c9e] cursor-not-allowed'
+          : 'bg-white hover:bg-[#fffdf0] text-[#1f2937] active:scale-[0.97] cursor-pointer'
+      }`}
+    >
+      <Star
+        className={`w-[19px] h-[19px] shrink-0 transition-transform duration-300 ${
+          popping ? 'scale-125' : 'scale-100'
+        } ${isCoolingDown ? 'opacity-45' : ''}`}
+        fill="#facc15"
+        stroke="none"
+      />
+      <span>ให้ดาว</span>
+      {isCoolingDown && (
+        <span className="text-[12px] font-semibold text-[#8492a2] tabular-nums">
+          {formatStarCooldown(remainingMs)}
+        </span>
+      )}
+    </button>
   );
 }

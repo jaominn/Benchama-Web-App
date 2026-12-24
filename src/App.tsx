@@ -38,6 +38,8 @@ import {
   getAccountSchedules,
   replaceSchedulesFromCloud,
 } from './lib/benchamaSchedule';
+import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
+import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
 import { getShareParamFromLocation } from './lib/benchamaShare';
 import {
   applyAppThemeToDocument,
@@ -126,6 +128,12 @@ function AppContent() {
       },
       onPosts: (cloudPosts) => {
         replacePostsFromCloud(cloudPosts);
+      },
+      onProfileStars: (cloudStars) => {
+        replaceProfileStarsFromCloud(cloudStars);
+      },
+      onDirectMessages: (cloudMessages) => {
+        replaceDirectMessagesFromCloud(cloudMessages);
       },
     });
   }, []);

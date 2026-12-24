@@ -21,6 +21,8 @@ import type {
 import type { EmojiReaction, UserReactionPrefs } from './benchamaReactions';
 import type { AccountSchedules, StoredSchedule } from './benchamaSchedule';
 import type { PublicCardSnapshot } from './benchamaShare';
+import type { DirectMessage } from './benchamaDm';
+import type { ProfileStarEvent } from './benchamaStars';
 import { db, logFirestoreError, OperationType, testFirestoreConnection } from './firebase';
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
@@ -546,6 +548,17 @@ export async function pushSharedCardToCloud(
     cardStyle: VALID_CARD_STYLES.has(snapshot.cardStyle)
       ? snapshot.cardStyle
       : 'classic',
+    shareBgMode:
+      snapshot.shareBgMode &&
+      ['gradient', 'pastel', 'dark', 'transparent', 'custom'].includes(
+        snapshot.shareBgMode
+      )
+        ? snapshot.shareBgMode
+        : 'gradient',
+    shareBgDataUrl:
+      snapshot.shareBgMode === 'custom'
+        ? safeImageDataUrl(snapshot.shareBgDataUrl, 320_000)
+        : null,
     todayStatus:
       snapshot.todayStatus && VALID_ATTENDANCE_STATUSES.has(snapshot.todayStatus)
         ? snapshot.todayStatus
@@ -576,6 +589,270 @@ export async function fetchSharedCardFromCloud(
   }
 }
 
+/* -------------------- Profile Stars Cloud API -------------------- */
+
+export async function pushProfileStarToCloud(
+  event: ProfileStarEvent
+): Promise<boolean> {
+  if (
+    !VALID_ID_RE.test(event.id) ||
+    !VALID_ID_RE.test(event.targetAccountId) ||
+    !VALID_ID_RE.test(event.fromAccountId) ||
+    event.targetAccountId === event.fromAccountId
+  ) {
+    return false;
+  }
+  const payload = {
+    id: event.id,
+    targetAccountId: event.targetAccountId,
+    fromAccountId: event.fromAccountId,
+    createdAt: safeIso(event.createdAt),
+    createdAtMs: Math.round(event.createdAtMs),
+  };
+  try {
+    await setDoc(doc(db, 'profileStars', event.id), payload);
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `profileStars/${event.id}`);
+    return false;
+  }
+}
+
+/* -------------------- Direct Messages Cloud API -------------------- */
+
+const VALID_DM_CARD_ATTENDANCE = new Set([
+  'present',
+  'absent',
+  'late',
+  'holiday',
+  'other',
+  'unmarked',
+]);
+
+const VALID_DM_NEXT_CLASS_STATES = new Set([
+  'ongoing',
+  'upcoming',
+  'dismissed',
+  'empty',
+]);
+
+function sanitizeDmSharedCard(
+  card: DirectMessage['sharedCard']
+): Record<string, unknown> | null {
+  if (!card || typeof card !== 'object') return null;
+  if (!VALID_ID_RE.test(card.targetAccountId)) return null;
+
+  if (card.kind === 'attendance') {
+    const status = VALID_DM_CARD_ATTENDANCE.has(card.status)
+      ? card.status
+      : 'unmarked';
+    return {
+      kind: 'attendance',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      dateKey: safeDateKey(card.dateKey, false),
+      status,
+      reason: safeStr(card.reason, 200),
+      updatedAt: card.updatedAt ? safeIso(card.updatedAt) : null,
+    };
+  }
+
+  if (card.kind === 'profile') {
+    return {
+      kind: 'profile',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      classroom: safeStr(card.classroom, 40),
+      bio: safeStr(card.bio, 180),
+      starCount: Math.min(1_000_000, Math.max(0, Math.round(card.starCount || 0))),
+      cardFoil: VALID_CARD_FOILS.has(card.cardFoil) ? card.cardFoil : 'aurora',
+      cardTexture: VALID_CARD_TEXTURES.has(card.cardTexture)
+        ? card.cardTexture
+        : 'dots',
+      cardStyle: VALID_CARD_STYLES.has(card.cardStyle)
+        ? card.cardStyle
+        : 'classic',
+    };
+  }
+
+  if (card.kind === 'stars') {
+    return {
+      kind: 'stars',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      classroom: safeStr(card.classroom, 40),
+      starCount: Math.min(1_000_000, Math.max(0, Math.round(card.starCount || 0))),
+      cardFoil: VALID_CARD_FOILS.has(card.cardFoil) ? card.cardFoil : 'aurora',
+    };
+  }
+
+  if (card.kind === 'nextClass') {
+    const state = VALID_DM_NEXT_CLASS_STATES.has(card.state)
+      ? card.state
+      : 'empty';
+    const period =
+      typeof card.period === 'number' && Number.isFinite(card.period)
+        ? Math.min(30, Math.max(0, Math.round(card.period)))
+        : null;
+    return {
+      kind: 'nextClass',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      state,
+      kindLabel: safeStr(card.kindLabel, 40),
+      subject: safeStr(card.subject, 120),
+      startTime: safeStr(card.startTime, 10),
+      endTime: safeStr(card.endTime, 10),
+      room: safeStr(card.room, 60),
+      teacher: safeStr(card.teacher, 80),
+      period,
+      dayLabel: safeStr(card.dayLabel, 40),
+    };
+  }
+
+  return null;
+}
+
+export async function pushDirectMessageToCloud(
+  msg: DirectMessage
+): Promise<boolean> {
+  if (
+    !VALID_ID_RE.test(msg.id) ||
+    !VALID_ID_RE.test(msg.senderAccountId) ||
+    !VALID_ID_RE.test(msg.recipientAccountId) ||
+    msg.senderAccountId === msg.recipientAccountId
+  ) {
+    return false;
+  }
+
+  const imageDataUrl = safeImageDataUrl(msg.imageDataUrl, 700_000);
+  const fileAttachment =
+    msg.fileAttachment &&
+    typeof msg.fileAttachment.name === 'string' &&
+    typeof msg.fileAttachment.dataUrl === 'string' &&
+    msg.fileAttachment.dataUrl.startsWith('data:') &&
+    msg.fileAttachment.dataUrl.length <= 720_000
+      ? {
+          name: safeStr(msg.fileAttachment.name, 200),
+          mimeType: safeStr(msg.fileAttachment.mimeType, 120) || 'application/octet-stream',
+          size: Math.min(600_000, Math.max(0, Math.round(msg.fileAttachment.size || 0))),
+          dataUrl: msg.fileAttachment.dataUrl,
+        }
+      : null;
+
+  const voiceAttachment =
+    msg.voiceAttachment &&
+    typeof msg.voiceAttachment.dataUrl === 'string' &&
+    msg.voiceAttachment.dataUrl.startsWith('data:audio/') &&
+    msg.voiceAttachment.dataUrl.length <= 720_000
+      ? {
+          mimeType: safeStr(msg.voiceAttachment.mimeType, 100) || 'audio/webm',
+          durationSec: Math.min(
+            120,
+            Math.max(0, Math.round(msg.voiceAttachment.durationSec || 0))
+          ),
+          dataUrl: msg.voiceAttachment.dataUrl,
+        }
+      : null;
+
+  const sharedCard = sanitizeDmSharedCard(msg.sharedCard);
+
+  const payload = {
+    id: msg.id,
+    threadId: safeStr(msg.threadId, 260),
+    senderAccountId: msg.senderAccountId,
+    recipientAccountId: msg.recipientAccountId,
+    text: safeStr(msg.text, 2000),
+    imageDataUrl,
+    imageExpired: Boolean(msg.imageExpired),
+    fileAttachment,
+    voiceAttachment,
+    sharedCard,
+    reactions: sanitizeReactions(msg.reactions).slice(0, 50),
+    readAtMs:
+      typeof msg.readAtMs === 'number' && msg.readAtMs > 0
+        ? Math.round(msg.readAtMs)
+        : null,
+    createdAt: safeIso(msg.createdAt),
+    createdAtMs: Math.round(msg.createdAtMs),
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
+
+  let timeoutId: number | null = null;
+  try {
+    const writePromise = setDoc(doc(db, 'directMessages', msg.id), payload).then(
+      () => true
+    );
+    const timeoutPromise = new Promise<boolean>((resolve) => {
+      timeoutId = window.setTimeout(() => resolve(false), 8000);
+    });
+    const ok = await Promise.race([writePromise, timeoutPromise]);
+    return ok;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `directMessages/${msg.id}`);
+    return false;
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
+  }
+}
+
+export async function markDirectMessagesReadInCloud(
+  messageIds: string[],
+  readAtMs: number
+): Promise<void> {
+  if (!Array.isArray(messageIds) || messageIds.length === 0) return;
+  const safeMs = Math.round(readAtMs);
+  if (!(safeMs > 0)) return;
+  await Promise.all(
+    messageIds
+      .filter((id) => VALID_ID_RE.test(id))
+      .map(async (messageId) => {
+        try {
+          await updateDoc(doc(db, 'directMessages', messageId), {
+            readAtMs: safeMs,
+          });
+        } catch {
+          // Non-fatal: will sync next time the user opens the thread online
+        }
+      })
+  );
+}
+
+export async function updateDirectMessageReactionsInCloud(
+  messageId: string,
+  reactions: EmojiReaction[]
+): Promise<void> {
+  if (!VALID_ID_RE.test(messageId)) return;
+  try {
+    await updateDoc(doc(db, 'directMessages', messageId), {
+      reactions: sanitizeReactions(reactions).slice(0, 50),
+    });
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `directMessages/${messageId}`);
+  }
+}
+
+export async function expireDirectMessageImageInCloud(
+  messageId: string
+): Promise<void> {
+  if (!VALID_ID_RE.test(messageId)) return;
+  try {
+    await updateDoc(doc(db, 'directMessages', messageId), {
+      imageDataUrl: null,
+      imageExpired: true,
+    });
+  } catch {
+    // Server rules enforce the 3-day window; ignore if not yet expired or offline
+  }
+}
+
 /* -------------------- Real-Time Sync Subscriptions -------------------- */
 
 export interface GlobalSyncHandlers {
@@ -583,6 +860,8 @@ export interface GlobalSyncHandlers {
   onAttendance: (records: AttendanceRecord[]) => void;
   onTasks: (tasks: TaskItem[]) => void;
   onPosts: (posts: DiscussionPost[]) => void;
+  onProfileStars?: (stars: ProfileStarEvent[]) => void;
+  onDirectMessages?: (messages: DirectMessage[]) => void;
 }
 
 export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => void {
@@ -624,11 +903,35 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
     (err) => logFirestoreError(err, OperationType.LIST, 'posts')
   );
 
+  const unsubStars = handlers.onProfileStars
+    ? onSnapshot(
+        query(collection(db, 'profileStars'), limit(1000)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as ProfileStarEvent);
+          handlers.onProfileStars?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'profileStars')
+      )
+    : () => {};
+
+  const unsubDms = handlers.onDirectMessages
+    ? onSnapshot(
+        query(collection(db, 'directMessages'), limit(500)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as DirectMessage);
+          handlers.onDirectMessages?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'directMessages')
+      )
+    : () => {};
+
   return () => {
     unsubAccounts();
     unsubAttendance();
     unsubTasks();
     unsubPosts();
+    unsubStars();
+    unsubDms();
   };
 }
 

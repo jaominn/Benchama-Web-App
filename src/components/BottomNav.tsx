@@ -1,11 +1,13 @@
 import { memo } from 'react';
+import { Send } from 'lucide-react';
 import { SearchUicon } from './Uicons';
 
-export type AppTab = 'home' | 'feed' | 'search' | 'id';
+export type AppTab = 'home' | 'feed' | 'dm' | 'search' | 'id';
 
 interface BottomNavProps {
   activeTab: AppTab;
   onChange: (tab: AppTab) => void;
+  unreadDmCount?: number;
 }
 
 const NAV_ITEMS: Array<{
@@ -15,6 +17,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'home', label: 'หน้าหลัก', spriteClass: 'benchama-nav-sprite--home' },
   { id: 'feed', label: 'ฟีดงาน', spriteClass: 'benchama-nav-sprite--feed' },
+  { id: 'dm', label: 'DM' },
   { id: 'search', label: 'ค้นหาผู้ใช้' },
   { id: 'id', label: 'BenchamaID', spriteClass: 'benchama-nav-sprite--id' },
 ];
@@ -22,6 +25,7 @@ const NAV_ITEMS: Array<{
 export const BottomNav = memo(function BottomNav({
   activeTab,
   onChange,
+  unreadDmCount = 0,
 }: BottomNavProps) {
   const activeIndex = Math.max(
     0,
@@ -30,20 +34,20 @@ export const BottomNav = memo(function BottomNav({
 
   return (
     <div
-      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-[344px]"
+      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-[392px]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <nav
         aria-label="เมนูหลัก"
         className="benchama-dock relative p-1.5"
       >
-        {/* Sliding capsule track aligned 1:1 with the 4-column grid (pure % transform for reliable Safari/Chrome spring animation) */}
+        {/* Sliding capsule track aligned 1:1 with the 5-column grid */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-1.5"
         >
           <span
-            className="block h-full w-1/4 rounded-full bg-[#eff1f4]"
+            className="block h-full w-1/5 rounded-full bg-[#eff1f4]"
             style={{
               transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
               transition: 'transform 440ms cubic-bezier(0.22, 1.28, 0.36, 1)',
@@ -52,7 +56,7 @@ export const BottomNav = memo(function BottomNav({
           />
         </div>
 
-        <div className="relative z-10 grid grid-cols-4 items-center">
+        <div className="relative z-10 grid grid-cols-5 items-center">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
             return (
@@ -67,7 +71,22 @@ export const BottomNav = memo(function BottomNav({
                   isActive ? 'opacity-100' : 'opacity-[0.45] hover:opacity-75'
                 }`}
               >
-                {item.id === 'search' ? (
+                {item.id === 'dm' ? (
+                  <span className="relative inline-flex items-center justify-center">
+                    <Send
+                      strokeWidth={2.25}
+                      className="w-[20px] h-[20px] -translate-x-[1px] translate-y-[0.5px]"
+                    />
+                    {unreadDmCount > 0 && (
+                      <span
+                        aria-label={`${unreadDmCount} ข้อความยังไม่อ่าน`}
+                        className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white tabular-nums"
+                      >
+                        {unreadDmCount > 9 ? '9+' : unreadDmCount}
+                      </span>
+                    )}
+                  </span>
+                ) : item.id === 'search' ? (
                   <SearchUicon
                     strokeWidth={2.55}
                     className="w-[21px] h-[21px]"

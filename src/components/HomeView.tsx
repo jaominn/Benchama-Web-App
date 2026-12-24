@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import { User, X } from 'lucide-react';
+import { listAllAccounts, type BenchamaAccount } from '../lib/benchamaAuth';
 import { getTodayAttendance, type AttendanceRecord } from '../lib/benchamaData';
 import {
   getAccountSchedules,
@@ -8,12 +9,57 @@ import {
   type AccountSchedules,
 } from '../lib/benchamaSchedule';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import {
+  getDmPreviewText,
+  listAllDirectMessages,
+  purgeExpiredDmImages,
+  useDmUnreadCount,
+} from '../lib/benchamaDm';
 import type { AppThemeId } from '../lib/benchamaTheme';
 import { BenchamaIdTab } from './BenchamaIdTab';
 import { BottomNav, type AppTab } from './BottomNav';
+import { DmTab } from './DmTab';
 import { HomeTab } from './HomeTab';
 import { SearchUsersTab } from './SearchUsersTab';
 import { TaskFeedTab } from './TaskFeedTab';
+import { ViewportPortal } from './ViewportPortal';
+
+interface IncomingDmToast {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string | null;
+  preview: string;
+}
+
+function playIncomingDmChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.07, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.26);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 400);
+  } catch {
+    // Ignore audio autoplay restrictions
+  }
+}
 
 interface HomeViewProps {
   account: BenchamaAccount;
@@ -29,6 +75,8 @@ export function HomeView({
   onSignOut,
 }: HomeViewProps) {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [dmPeerAccountId, setDmPeerAccountId] = useState<string | null>(null);
+  const unreadDmCount = useDmUnreadCount(account.id);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(() =>
     getTodayAttendance(account.id)
   );
@@ -44,9 +92,96 @@ export function HomeView({
     exam: string | null;
   }>({ class: null, exam: null });
   const accountIdRef = useRef(account.id);
+  const activeTabRef = useRef<AppTab>(activeTab);
+  const dmPeerRef = useRef<string | null>(dmPeerAccountId);
+  const seenDmIdsRef = useRef<Set<string> | null>(null);
+  const hydratedAtRef = useRef<number>(Date.now());
+  const [incomingDmToast, setIncomingDmToast] = useState<IncomingDmToast | null>(
+    null
+  );
 
   useEffect(() => {
     accountIdRef.current = account.id;
+  }, [account.id]);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    dmPeerRef.current = dmPeerAccountId;
+  }, [dmPeerAccountId]);
+
+  useEffect(() => {
+    if (!incomingDmToast) return;
+    const t = window.setTimeout(() => setIncomingDmToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [incomingDmToast]);
+
+  // Periodically purge DM images older than 3 days
+  useEffect(() => {
+    purgeExpiredDmImages();
+    const timer = window.setInterval(() => {
+      purgeExpiredDmImages();
+    }, 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Watch for newly arrived incoming DMs across all tabs
+  useEffect(() => {
+    hydratedAtRef.current = Date.now();
+    seenDmIdsRef.current = new Set(
+      listAllDirectMessages().map((m) => m.id)
+    );
+
+    const onDirectMessages = () => {
+      const all = listAllDirectMessages();
+      const seen = seenDmIdsRef.current;
+      if (!seen) {
+        seenDmIdsRef.current = new Set(all.map((m) => m.id));
+        return;
+      }
+
+      // On the very first cloud hydration window (first 2.5s when starting empty),
+      // seed IDs silently so old messages don't spam notifications on load.
+      const isInitialBurst =
+        seen.size === 0 && Date.now() - hydratedAtRef.current < 2500;
+      const freshIncoming = all.filter((m) => !seen.has(m.id));
+      for (const m of all) seen.add(m.id);
+
+      if (isInitialBurst || freshIncoming.length === 0) return;
+
+      const latest = freshIncoming
+        .filter((m) => m.recipientAccountId === account.id)
+        .filter(
+          (m) =>
+            !(
+              activeTabRef.current === 'dm' &&
+              dmPeerRef.current === m.senderAccountId
+            )
+        )
+        .filter((m) => Date.now() - m.createdAtMs < 2 * 60 * 1000)
+        .sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
+
+      if (!latest) return;
+
+      const sender = listAllAccounts().find(
+        (u) => u.id === latest.senderAccountId
+      );
+      setIncomingDmToast({
+        id: latest.id,
+        senderId: latest.senderAccountId,
+        senderName: sender?.profile.displayName || sender?.handle || 'ข้อความใหม่',
+        senderAvatar: sender?.profile.avatarDataUrl ?? null,
+        preview: getDmPreviewText(latest) || 'ส่งข้อความถึงคุณ',
+      });
+      playIncomingDmChime();
+    };
+
+    window.addEventListener(DATA_EVENTS.directMessages, onDirectMessages);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.directMessages, onDirectMessages);
+    };
   }, [account.id]);
 
   useEffect(() => {
@@ -143,6 +278,11 @@ export function HomeView({
     setSchedules(getAccountSchedules(account.id));
   }, [account.id]);
 
+  const handleOpenDm = useCallback((peerAccountId: string) => {
+    setDmPeerAccountId(peerAccountId);
+    setActiveTab('dm');
+  }, []);
+
   return (
     <div className="min-h-dvh w-full benchama-backdrop flex flex-col">
       <main key={activeTab} className="flex-1 w-full animate-benchama-page">
@@ -160,11 +300,24 @@ export function HomeView({
 
         {activeTab === 'feed' && <TaskFeedTab account={account} />}
 
+        {activeTab === 'dm' && (
+          <DmTab
+            account={account}
+            initialPeerAccountId={dmPeerAccountId}
+            onPeerChange={setDmPeerAccountId}
+            onGoToSearch={() => {
+              setDmPeerAccountId(null);
+              setActiveTab('search');
+            }}
+          />
+        )}
+
         {activeTab === 'search' && (
           <SearchUsersTab
             account={account}
             todayRecord={todayRecord}
             onTodayRecordChange={setTodayRecord}
+            onOpenDm={handleOpenDm}
           />
         )}
 
@@ -181,12 +334,71 @@ export function HomeView({
             onSchedulesChange={handleSchedulesChange}
             onAccountUpdate={onAccountUpdate}
             onTodayRecordChange={setTodayRecord}
+            onOpenDm={handleOpenDm}
             onSignOut={onSignOut}
           />
         )}
       </main>
 
-      <BottomNav activeTab={activeTab} onChange={setActiveTab} />
+      <BottomNav
+        activeTab={activeTab}
+        onChange={(tab) => {
+          if (tab !== 'dm') setDmPeerAccountId(null);
+          setActiveTab(tab);
+        }}
+        unreadDmCount={unreadDmCount}
+      />
+
+      {incomingDmToast && (
+        <ViewportPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-2rem)] max-w-[390px] pointer-events-auto"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          >
+            <div className="animate-benchama-modal rounded-[24px] bg-white/95 backdrop-blur-xl shadow-[0_16px_42px_rgba(15,23,42,0.18),0_2px_10px_rgba(20,119,255,0.12)] ring-1 ring-slate-200/70 p-2.5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const senderId = incomingDmToast.senderId;
+                  setIncomingDmToast(null);
+                  handleOpenDm(senderId);
+                }}
+                className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+              >
+                <div className="w-11 h-11 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+                  {incomingDmToast.senderAvatar ? (
+                    <img
+                      src={incomingDmToast.senderAvatar}
+                      alt={incomingDmToast.senderName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-5 h-5 text-[#5a9fff]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14.5px] font-bold text-[#1e293b] truncate leading-snug">
+                    {incomingDmToast.senderName}
+                  </p>
+                  <p className="text-[13px] text-[#475569] truncate leading-snug">
+                    {incomingDmToast.preview}
+                  </p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIncomingDmToast(null)}
+                aria-label="ปิดการแจ้งเตือน"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
     </div>
   );
 }
