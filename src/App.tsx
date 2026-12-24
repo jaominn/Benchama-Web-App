@@ -1,0 +1,276 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AuthCard, type AuthMode } from './components/AuthCard';
+import { BenchamaHeader } from './components/BenchamaHeader';
+import { CreateProfileCard } from './components/CreateProfileCard';
+import { HomeView } from './components/HomeView';
+import { PublicCardView } from './components/PublicCardView';
+import { WelcomeSplash } from './components/WelcomeSplash';
+import {
+  type BenchamaAccount,
+  getSessionAccount,
+  listAllAccounts,
+  replaceAccountsFromCloud,
+  setSessionAccountId,
+  subscribeAccountsUpdated,
+} from './lib/benchamaAuth';
+import {
+  pushAccountToCloud,
+  pushAttendanceToCloud,
+  pushPostToCloud,
+  pushReactionPrefsToCloud,
+  pushSchedulesToCloud,
+  pushTaskToCloud,
+  subscribeAccountCloudSync,
+  subscribeGlobalCloudSync,
+} from './lib/benchamaCloudSync';
+import {
+  listAllAttendanceLocal,
+  listTasks,
+  replaceAttendanceFromCloud,
+  replaceTasksFromCloud,
+} from './lib/benchamaData';
+import { listPosts, replacePostsFromCloud } from './lib/benchamaDiscussion';
+import {
+  getUserReactionPrefs,
+  replaceReactionPrefsFromCloud,
+} from './lib/benchamaReactions';
+import {
+  getAccountSchedules,
+  replaceSchedulesFromCloud,
+} from './lib/benchamaSchedule';
+import { getShareParamFromLocation } from './lib/benchamaShare';
+import {
+  applyAppThemeToDocument,
+  resolveAppTheme,
+  type AppThemeId,
+} from './lib/benchamaTheme';
+
+const CLOUD_MIGRATED_KEY = 'benchamaid_cloud_migrated_v1';
+
+type Screen = 'auth' | 'create-profile' | 'welcome' | 'home';
+
+function getInitialState(): { screen: Screen; account: BenchamaAccount | null } {
+  const existing = getSessionAccount();
+  if (!existing) {
+    return { screen: 'auth', account: null };
+  }
+  if (!existing.profileCompleted) {
+    return { screen: 'create-profile', account: existing };
+  }
+  return { screen: 'home', account: existing };
+}
+
+export default function App() {
+  return <AppContent />;
+}
+
+function AppContent() {
+  const initial = getInitialState();
+  const [sharedLink, setSharedLink] = useState<{
+    code: string | null;
+    inlinePayload: string | null;
+  }>(() => getShareParamFromLocation());
+  const [screen, setScreen] = useState<Screen>(initial.screen);
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [account, setAccount] = useState<BenchamaAccount | null>(initial.account);
+  const [previewAppTheme, setPreviewAppTheme] = useState<AppThemeId | null>(null);
+
+  const activeAppTheme =
+    previewAppTheme ??
+    (account ? resolveAppTheme(account.profile.appTheme) : 'sky');
+
+  useEffect(() => {
+    applyAppThemeToDocument(activeAppTheme);
+  }, [activeAppTheme]);
+
+  // One-time migration of pre-existing localStorage data to Firestore, then live sync
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(CLOUD_MIGRATED_KEY)) {
+        localStorage.setItem(CLOUD_MIGRATED_KEY, '1');
+        const localAccounts = listAllAccounts();
+        for (const acc of localAccounts) {
+          void pushAccountToCloud(acc);
+          const sched = getAccountSchedules(acc.id);
+          if (sched.classSchedule || sched.examSchedule) {
+            void pushSchedulesToCloud(acc.id, sched);
+          }
+          const prefs = getUserReactionPrefs(acc.id);
+          void pushReactionPrefsToCloud(acc.id, prefs);
+        }
+        for (const rec of listAllAttendanceLocal()) {
+          void pushAttendanceToCloud(rec);
+        }
+        for (const task of listTasks()) {
+          void pushTaskToCloud(task);
+        }
+        for (const post of listPosts()) {
+          void pushPostToCloud(post);
+        }
+      }
+    } catch {
+      // Ignore storage errors during one-time migration check
+    }
+
+    return subscribeGlobalCloudSync({
+      onAccounts: (cloudAccounts) => {
+        if (cloudAccounts.length > 0) {
+          replaceAccountsFromCloud(cloudAccounts);
+        }
+      },
+      onAttendance: (cloudRecords) => {
+        replaceAttendanceFromCloud(cloudRecords);
+      },
+      onTasks: (cloudTasks) => {
+        replaceTasksFromCloud(cloudTasks);
+      },
+      onPosts: (cloudPosts) => {
+        replacePostsFromCloud(cloudPosts);
+      },
+    });
+  }, []);
+
+  const currentAccountId = account?.id ?? null;
+
+  useEffect(() => {
+    if (!currentAccountId) return;
+    return subscribeAccountCloudSync(currentAccountId, {
+      onSchedules: (schedules) => {
+        replaceSchedulesFromCloud(currentAccountId, schedules);
+      },
+      onReactionPrefs: (prefs) => {
+        replaceReactionPrefsFromCloud(currentAccountId, prefs);
+      },
+    });
+  }, [currentAccountId]);
+
+  useEffect(() => {
+    return subscribeAccountsUpdated(() => {
+      const latest = getSessionAccount();
+      if (!latest) return;
+      setAccount((prev) => {
+        if (!prev || prev.id !== latest.id) return prev;
+        if (
+          prev.updatedAt === latest.updatedAt &&
+          prev.profileCompleted === latest.profileCompleted
+        ) {
+          return prev;
+        }
+        return latest;
+      });
+    });
+  }, []);
+
+  const handleAccountUpdate = useCallback((updated: BenchamaAccount) => {
+    setAccount(updated);
+    setPreviewAppTheme(null);
+  }, []);
+
+  const handleLoginSuccess = useCallback((loggedIn: BenchamaAccount) => {
+    setPreviewAppTheme(null);
+    setAccount(loggedIn);
+    if (loggedIn.profileCompleted) {
+      setScreen('welcome');
+    } else {
+      setScreen('create-profile');
+    }
+  }, []);
+
+  const handleRegisterSuccess = useCallback((created: BenchamaAccount) => {
+    setPreviewAppTheme(null);
+    setAccount(created);
+    setScreen('create-profile');
+  }, []);
+
+  const handleProfileComplete = useCallback((updated: BenchamaAccount) => {
+    setPreviewAppTheme(null);
+    setAccount(updated);
+    setScreen('welcome');
+  }, []);
+
+  const handleWelcomeDone = useCallback(() => {
+    setScreen('home');
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    setSessionAccountId(null);
+    setPreviewAppTheme(null);
+    setAccount(null);
+    setAuthMode('login');
+    setScreen('auth');
+  }, []);
+
+  const handleExitSharedCard = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+    setSharedLink({ code: null, inlinePayload: null });
+  }, []);
+
+  if (sharedLink.code || sharedLink.inlinePayload) {
+    return (
+      <PublicCardView
+        code={sharedLink.code}
+        inlinePayload={sharedLink.inlinePayload}
+        isSignedIn={Boolean(account)}
+        onExit={handleExitSharedCard}
+      />
+    );
+  }
+
+  if (screen === 'welcome') {
+    return <WelcomeSplash durationMs={3000} onComplete={handleWelcomeDone} />;
+  }
+
+  if (screen === 'home' && account) {
+    return (
+      <HomeView
+        account={account}
+        onPreviewAppTheme={setPreviewAppTheme}
+        onAccountUpdate={handleAccountUpdate}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  const isCreateProfile = screen === 'create-profile' && Boolean(account);
+
+  return (
+    <main className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 sm:px-8 py-8 sm:py-10 md:py-12">
+      {isCreateProfile && account ? (
+        <div
+          key="create-profile"
+          className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[980px] flex flex-col"
+        >
+          <div className="mb-6 md:mb-8">
+            <BenchamaHeader size="auth" compact />
+          </div>
+          <CreateProfileCard
+            account={account}
+            onComplete={handleProfileComplete}
+            onBack={handleSignOut}
+          />
+        </div>
+      ) : (
+        <div
+          key={`${screen}-${authMode}`}
+          className="animate-benchama-page w-full max-w-[440px] md:max-w-[840px] lg:max-w-[980px] flex flex-col items-center md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:grid-cols-[minmax(0,1.08fr)_minmax(0,440px)] md:items-center md:gap-10 lg:gap-16"
+        >
+          <div className="mb-8 sm:mb-9 md:mb-0 md:pr-2">
+            <BenchamaHeader size="auth" align="responsive" />
+          </div>
+
+          <div className="w-full flex justify-center md:justify-end">
+            <AuthCard
+              mode={authMode}
+              onModeChange={setAuthMode}
+              onLoginSuccess={handleLoginSuccess}
+              onRegisterSuccess={handleRegisterSuccess}
+            />
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

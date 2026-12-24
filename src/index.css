@@ -1,0 +1,983 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Google Sans", "Google Sans Display", "Noto Sans Thai", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --color-benchama-blue: #1477ff;
+  --color-benchama-blue-hover: #0a63e0;
+  --color-benchama-blue-soft: #eef5ff;
+  --color-benchama-sky-top: #74bcff;
+  --color-benchama-sky-mid: #cbe5ff;
+  --color-benchama-sky-soft: #eef6ff;
+  --color-benchama-input: #e8edf2;
+  --color-benchama-ink: #303438;
+  --color-benchama-muted: #607286;
+}
+
+/* Dynamic App Color Themes */
+:root,
+:root[data-app-theme="sky"] {
+  --app-bg-1: #74bcff;
+  --app-bg-2: #a8d4ff;
+  --app-bg-3: #d7ecff;
+  --app-bg-4: #f1f7ff;
+  --app-accent: #4298ff;
+  --app-accent-hover: #2d86f2;
+  --app-accent-soft: #85c5ff;
+  --app-accent-tint: #eff5ff;
+  --app-accent-ring: rgba(66, 152, 255, 0.32);
+  --app-accent-shadow: rgba(66, 152, 255, 0.22);
+  --app-card-shadow: rgba(34, 102, 184, 0.09);
+}
+
+:root[data-app-theme="mint"] {
+  --app-bg-1: #79dfb9;
+  --app-bg-2: #acead2;
+  --app-bg-3: #d9f5ea;
+  --app-bg-4: #f2fbf8;
+  --app-accent: #38ba93;
+  --app-accent-hover: #29a580;
+  --app-accent-soft: #78dcc0;
+  --app-accent-tint: #ebfaf4;
+  --app-accent-ring: rgba(56, 186, 147, 0.3);
+  --app-accent-shadow: rgba(56, 186, 147, 0.22);
+  --app-card-shadow: rgba(15, 118, 90, 0.09);
+}
+
+:root[data-app-theme="lavender"] {
+  --app-bg-1: #b7a9ff;
+  --app-bg-2: #d0c7ff;
+  --app-bg-3: #e7e3ff;
+  --app-bg-4: #f6f4ff;
+  --app-accent: #8e74ff;
+  --app-accent-hover: #7a5ef5;
+  --app-accent-soft: #b3a4ff;
+  --app-accent-tint: #f2efff;
+  --app-accent-ring: rgba(142, 116, 255, 0.3);
+  --app-accent-shadow: rgba(142, 116, 255, 0.22);
+  --app-card-shadow: rgba(91, 61, 189, 0.1);
+}
+
+:root[data-app-theme="peach"] {
+  --app-bg-1: #ffaec6;
+  --app-bg-2: #ffc8d9;
+  --app-bg-3: #ffe3ec;
+  --app-bg-4: #fff4f7;
+  --app-accent: #ef749d;
+  --app-accent-hover: #e25d89;
+  --app-accent-soft: #f7a2be;
+  --app-accent-tint: #fff0f5;
+  --app-accent-ring: rgba(239, 116, 157, 0.3);
+  --app-accent-shadow: rgba(239, 116, 157, 0.22);
+  --app-card-shadow: rgba(185, 62, 102, 0.1);
+}
+
+:root[data-app-theme="butter"] {
+  --app-bg-1: #ffd978;
+  --app-bg-2: #ffe5a3;
+  --app-bg-3: #fff1cc;
+  --app-bg-4: #fffaf0;
+  --app-accent: #e5a329;
+  --app-accent-hover: #d19018;
+  --app-accent-soft: #f5c86b;
+  --app-accent-tint: #fff8e8;
+  --app-accent-ring: rgba(229, 163, 41, 0.3);
+  --app-accent-shadow: rgba(229, 163, 41, 0.22);
+  --app-card-shadow: rgba(168, 107, 0, 0.1);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-benchama-ink);
+    background-color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  input,
+  textarea {
+    font-family: inherit;
+  }
+
+  button,
+  a,
+  [role="tab"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Signature Benchamarachuthit themed backdrop */
+.benchama-backdrop {
+  background: linear-gradient(
+    180deg,
+    var(--app-bg-1) 0%,
+    var(--app-bg-2) 18%,
+    var(--app-bg-3) 38%,
+    var(--app-bg-4) 56%,
+    #ffffff 74%,
+    #ffffff 100%
+  );
+  transition: background 280ms ease;
+}
+
+.benchama-card {
+  background: #ffffff;
+  border-radius: 32px;
+  contain: layout style;
+  box-shadow:
+    0 18px 50px var(--app-card-shadow),
+    0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.benchama-input {
+  background-color: #e8edf2;
+  border-radius: 9999px;
+  color: #24292f;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.benchama-input::placeholder {
+  color: #8492a2;
+}
+
+.benchama-input:focus {
+  outline: none;
+  background-color: #eef3f7;
+  box-shadow: 0 0 0 2.5px var(--app-accent-ring);
+}
+
+.benchama-primary-btn {
+  background-color: var(--app-accent);
+  color: #ffffff;
+  border-radius: 9999px;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 14px var(--app-accent-shadow);
+}
+
+.benchama-primary-btn:hover:not(:disabled) {
+  background-color: var(--app-accent-hover);
+  box-shadow: 0 6px 18px var(--app-accent-shadow);
+}
+
+.benchama-primary-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.benchama-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.benchama-primary-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--app-accent-ring);
+}
+
+/* Smooth, subtle app-wide animations */
+@keyframes benchama-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes benchama-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes benchama-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes benchama-welcome-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes benchama-progress-3s {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-benchama-card {
+  animation: benchama-fade-up 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-benchama-page {
+  animation: benchama-page-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-benchama-modal {
+  animation: benchama-modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-benchama-welcome {
+  animation: benchama-welcome-in 500ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-benchama-progress {
+  transform-origin: left center;
+  animation: benchama-progress-3s 3000ms linear forwards;
+}
+
+/* Custom upload icon tinted cleanly */
+.benchama-upload-icon {
+  background-color: #6f8092;
+  -webkit-mask-image: url("/assets/aistudio/image_e0cf906d.png");
+  mask-image: url("/assets/aistudio/image_e0cf906d.png");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .benchama-upload-icon {
+  background-color: #4b5b6c;
+}
+
+/* Floating bottom navigation dock */
+.benchama-dock {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-radius: 9999px;
+  box-shadow:
+    0 12px 36px var(--app-card-shadow),
+    0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+/* Sprite crop from user-provided /assets/aistudio/__________801_20261224133110_0d83d5d8.png (538x78) rendered as currentColor mask so all 4 icons share the exact same color */
+.benchama-nav-sprite {
+  background-color: currentColor;
+  -webkit-mask-image: url("/assets/aistudio/__________801_20261224133110_0d83d5d8.png");
+  mask-image: url("/assets/aistudio/__________801_20261224133110_0d83d5d8.png");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 162.09px 23.5px;
+  mask-size: 162.09px 23.5px;
+  height: 23.5px;
+  display: block;
+}
+
+.benchama-nav-sprite--home {
+  width: 23.5px;
+  -webkit-mask-position: 0px 0px;
+  mask-position: 0px 0px;
+}
+
+.benchama-nav-sprite--feed {
+  width: 20px;
+  -webkit-mask-position: -72.61px 0px;
+  mask-position: -72.61px 0px;
+}
+
+.benchama-nav-sprite--id {
+  width: 23.5px;
+  -webkit-mask-position: -138.59px 0px;
+  mask-position: -138.59px 0px;
+}
+
+/* Interactive 3D Holographic BenchamaID Card + Foil Color Presets */
+.student-id-stage {
+  perspective: 1150px;
+  touch-action: pan-y;
+}
+
+.student-id-body {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Foil palettes (front & back share vivid iridescent base) */
+.student-id-body[data-foil="aurora"] {
+  --foil-base-a: #d2e8ff;
+  --foil-base-b: #f4e6ff;
+  --foil-base-c: #e7fff8;
+  --foil-c1: rgba(94, 189, 255, 0.56);
+  --foil-c2: rgba(244, 146, 224, 0.52);
+  --foil-c3: rgba(255, 228, 128, 0.5);
+  --foil-c4: rgba(92, 232, 188, 0.54);
+  --foil-c5: rgba(132, 168, 255, 0.56);
+  --foil-rim-1: #6dc8ff;
+  --foil-rim-2: #f49be6;
+  --foil-rim-3: #ffe480;
+  --foil-rim-4: #79f2cc;
+}
+
+.student-id-body[data-foil="ocean"] {
+  --foil-base-a: #cceeff;
+  --foil-base-b: #e2efff;
+  --foil-base-c: #d9faff;
+  --foil-c1: rgba(45, 178, 255, 0.58);
+  --foil-c2: rgba(125, 211, 252, 0.52);
+  --foil-c3: rgba(165, 243, 252, 0.56);
+  --foil-c4: rgba(96, 165, 250, 0.54);
+  --foil-c5: rgba(56, 189, 248, 0.58);
+  --foil-rim-1: #38bdf8;
+  --foil-rim-2: #93c5fd;
+  --foil-rim-3: #e0f2fe;
+  --foil-rim-4: #22d3ee;
+}
+
+.student-id-body[data-foil="sakura"] {
+  --foil-base-a: #ffe0ec;
+  --foil-base-b: #f3e4ff;
+  --foil-base-c: #fff1f5;
+  --foil-c1: rgba(251, 146, 178, 0.56);
+  --foil-c2: rgba(244, 152, 214, 0.54);
+  --foil-c3: rgba(216, 180, 254, 0.52);
+  --foil-c4: rgba(254, 205, 211, 0.55);
+  --foil-c5: rgba(249, 168, 212, 0.56);
+  --foil-rim-1: #fb7185;
+  --foil-rim-2: #f472b6;
+  --foil-rim-3: #d8b4fe;
+  --foil-rim-4: #fda4af;
+}
+
+.student-id-body[data-foil="gold"] {
+  --foil-base-a: #fff0be;
+  --foil-base-b: #fff7dc;
+  --foil-base-c: #ffe8b0;
+  --foil-c1: rgba(245, 185, 55, 0.52);
+  --foil-c2: rgba(255, 226, 128, 0.58);
+  --foil-c3: rgba(255, 247, 214, 0.62);
+  --foil-c4: rgba(235, 160, 48, 0.5);
+  --foil-c5: rgba(251, 207, 96, 0.54);
+  --foil-rim-1: #f59e0b;
+  --foil-rim-2: #fde68a;
+  --foil-rim-3: #fff7ed;
+  --foil-rim-4: #fbbf24;
+}
+
+.student-id-body[data-foil="emerald"] {
+  --foil-base-a: #cbf7e6;
+  --foil-base-b: #dcfbf4;
+  --foil-base-c: #d0f4ff;
+  --foil-c1: rgba(38, 206, 150, 0.54);
+  --foil-c2: rgba(110, 231, 183, 0.52);
+  --foil-c3: rgba(153, 246, 228, 0.54);
+  --foil-c4: rgba(56, 189, 200, 0.52);
+  --foil-c5: rgba(52, 211, 153, 0.56);
+  --foil-rim-1: #10b981;
+  --foil-rim-2: #6ee7b7;
+  --foil-rim-3: #99f6e4;
+  --foil-rim-4: #2dd4bf;
+}
+
+.student-id-body[data-foil="lavender"] {
+  --foil-base-a: #e7e0ff;
+  --foil-base-b: #f6e7ff;
+  --foil-base-c: #dff1ff;
+  --foil-c1: rgba(167, 139, 250, 0.56);
+  --foil-c2: rgba(196, 181, 253, 0.52);
+  --foil-c3: rgba(245, 208, 254, 0.56);
+  --foil-c4: rgba(147, 197, 253, 0.52);
+  --foil-c5: rgba(192, 132, 252, 0.54);
+  --foil-rim-1: #a78bfa;
+  --foil-rim-2: #f0abfc;
+  --foil-rim-3: #bae6fd;
+  --foil-rim-4: #c4b5fd;
+}
+
+.student-id-body[data-foil="sunset"] {
+  --foil-base-a: #ffedd5;
+  --foil-base-b: #ffe4ec;
+  --foil-base-c: #fff5cc;
+  --foil-c1: rgba(251, 146, 60, 0.48);
+  --foil-c2: rgba(251, 113, 133, 0.48);
+  --foil-c3: rgba(253, 224, 71, 0.5);
+  --foil-c4: rgba(249, 168, 212, 0.5);
+  --foil-c5: rgba(253, 186, 116, 0.52);
+  --foil-rim-1: #fb923c;
+  --foil-rim-2: #fb7185;
+  --foil-rim-3: #fde68a;
+  --foil-rim-4: #f9a8d4;
+}
+
+.student-id-body[data-foil="silver"] {
+  --foil-base-a: #e8eef5;
+  --foil-base-b: #f8fafc;
+  --foil-base-c: #e2ecf9;
+  --foil-c1: rgba(148, 163, 184, 0.46);
+  --foil-c2: rgba(226, 232, 240, 0.62);
+  --foil-c3: rgba(191, 219, 254, 0.52);
+  --foil-c4: rgba(255, 255, 255, 0.68);
+  --foil-c5: rgba(165, 180, 202, 0.46);
+  --foil-rim-1: #94a3b8;
+  --foil-rim-2: #f8fafc;
+  --foil-rim-3: #bfdbfe;
+  --foil-rim-4: #cbd5e1;
+}
+
+.student-id-body[data-foil="teal"] {
+  --foil-base-a: #cffaf5;
+  --foil-base-b: #dcf6ff;
+  --foil-base-c: #e0fff8;
+  --foil-c1: rgba(45, 212, 191, 0.56);
+  --foil-c2: rgba(103, 232, 249, 0.52);
+  --foil-c3: rgba(153, 246, 228, 0.56);
+  --foil-c4: rgba(56, 189, 248, 0.5);
+  --foil-c5: rgba(94, 234, 212, 0.54);
+  --foil-rim-1: #14b8a6;
+  --foil-rim-2: #67e8f9;
+  --foil-rim-3: #ccfbf1;
+  --foil-rim-4: #38bdf8;
+}
+
+.student-id-body[data-foil="coral"] {
+  --foil-base-a: #ffe1e6;
+  --foil-base-b: #ffebde;
+  --foil-base-c: #ffe4f1;
+  --foil-c1: rgba(251, 113, 133, 0.54);
+  --foil-c2: rgba(253, 186, 116, 0.5);
+  --foil-c3: rgba(255, 228, 230, 0.58);
+  --foil-c4: rgba(244, 114, 182, 0.5);
+  --foil-c5: rgba(253, 164, 175, 0.56);
+  --foil-rim-1: #f43f5e;
+  --foil-rim-2: #fdba74;
+  --foil-rim-3: #ffe4e6;
+  --foil-rim-4: #ec4899;
+}
+
+.student-id-face {
+  position: relative;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: flat;
+  box-shadow: none;
+  isolation: isolate;
+}
+
+.student-id-face--front {
+  transform: rotateY(0deg) translateZ(1.5px);
+  z-index: 2;
+}
+
+.student-id-face--back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg) translateZ(1.5px);
+  z-index: 1;
+}
+
+.student-id-surface,
+.student-id-foil-grid {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+/* Dedicated 2D ambient ground shadow beneath the 3D card (never warps/glitches on flip) */
+.student-id-ground-shadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -10px;
+  height: 54px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(30, 58, 95, 0.22) 0%,
+    rgba(30, 58, 95, 0.1) 46%,
+    transparent 78%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
+}
+
+/* Flattened crisp layers prevent preserve-3d + overflow:hidden backface glitches */
+.student-id-depth-sm,
+.student-id-depth-md {
+  transform: none;
+}
+
+/* Luminous prismatic rim */
+.student-id-rim {
+  background: conic-gradient(
+    from var(--rim-angle, 130deg) at 50% 50%,
+    rgba(255, 255, 255, 0.98),
+    var(--foil-rim-1, #6dc8ff),
+    var(--foil-rim-2, #f49be6),
+    var(--foil-rim-3, #ffe480),
+    var(--foil-rim-4, #79f2cc),
+    rgba(255, 255, 255, 0.98)
+  );
+  padding: 2.25px;
+}
+
+.student-id-surface {
+  background: linear-gradient(
+    135deg,
+    var(--foil-base-a, #d2e8ff) 0%,
+    var(--foil-base-b, #f4e6ff) 52%,
+    var(--foil-base-c, #e7fff8) 100%
+  );
+}
+
+/* Softer pearlescent front face (keeps back face vivid as-is) */
+.student-id-surface--front::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+  z-index: 0;
+}
+
+@keyframes benchama-foil-drift {
+  0% {
+    background-position: 50% 50%, 6% 14%;
+  }
+  50% {
+    background-position: 50% 50%, 94% 84%;
+  }
+  100% {
+    background-position: 50% 50%, 6% 14%;
+  }
+}
+
+@keyframes benchama-beam-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.78;
+  }
+  44% {
+    opacity: 0.62;
+  }
+  64% {
+    transform: translateX(230%) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(230%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+/* Vivid front & back iridescent holographic foil */
+.student-id-holo {
+  background:
+    radial-gradient(
+      circle at var(--glare-x, 50%) var(--glare-y, 35%),
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0.45) 18%,
+      rgba(255, 255, 255, 0.08) 40%,
+      transparent 66%
+    ),
+    linear-gradient(
+      118deg,
+      var(--foil-c1, rgba(94, 189, 255, 0.56)) 0%,
+      var(--foil-c2, rgba(244, 146, 224, 0.52)) 22%,
+      var(--foil-c3, rgba(255, 228, 128, 0.5)) 44%,
+      var(--foil-c4, rgba(92, 232, 188, 0.54)) 68%,
+      var(--foil-c5, rgba(132, 168, 255, 0.56)) 88%,
+      var(--foil-c2, rgba(244, 146, 224, 0.52)) 100%
+    );
+  background-size: 100% 100%, 240% 240%;
+  background-position: 50% 50%, var(--foil-x, 45%) var(--foil-y, 45%);
+  opacity: var(--glare-opacity, 0.62);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.student-id-holo--front {
+  opacity: calc(var(--glare-opacity, 0.62) * 0.62);
+}
+
+.student-id-holo--idle {
+  animation: benchama-foil-drift 7s ease-in-out infinite;
+}
+
+/* Crisp satin sheen + sparkle dots */
+.student-id-sheen {
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.95) 0.9px, transparent 1.3px),
+    radial-gradient(rgba(255, 255, 255, 0.85) 0.75px, transparent 1.2px),
+    linear-gradient(
+      125deg,
+      transparent 12%,
+      rgba(255, 255, 255, 0.88) 40%,
+      rgba(255, 240, 255, 0.42) 49%,
+      rgba(255, 255, 255, 0.28) 57%,
+      transparent 78%
+    );
+  background-size: 26px 26px, 37px 37px, 240% 240%;
+  background-position: 0 0, 13px 17px, var(--foil-x, 30%) var(--foil-y, 30%);
+  opacity: var(--sheen-opacity, 0.64);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.student-id-sheen--front {
+  opacity: calc(var(--sheen-opacity, 0.64) * 0.68);
+}
+
+/* Sweeping diagonal glossy light beam */
+.student-id-beam {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 22%,
+    rgba(255, 255, 255, 0.86) 50%,
+    rgba(255, 255, 255, 0.28) 76%,
+    transparent 100%
+  );
+  animation: benchama-beam-sweep 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+.student-id-foil-grid {
+  background-image:
+    radial-gradient(rgba(20, 119, 255, 0.11) 1px, transparent 1px),
+    radial-gradient(rgba(255, 255, 255, 0.88) 0.85px, transparent 1.25px),
+    linear-gradient(
+      135deg,
+      var(--foil-base-a, #d2e8ff) 0%,
+      var(--foil-base-b, #f4e6ff) 52%,
+      var(--foil-base-c, #e7fff8) 100%
+    );
+  background-size: 16px 16px, 28px 28px, 100% 100%;
+  background-position: 0 0, 8px 12px, 0 0;
+}
+
+/* Tactile cardstock textures for BenchamaID (dots | smooth | grid | waves) */
+.student-id-texture {
+  pointer-events: none;
+}
+
+.student-id-texture--dots {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.72) 1.15px, transparent 1.45px),
+    radial-gradient(rgba(100, 116, 139, 0.085) 0.8px, transparent 1.2px),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.09) 0px,
+      rgba(255, 255, 255, 0.09) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(15, 23, 42, 0.018) 0px,
+      rgba(15, 23, 42, 0.018) 1px,
+      transparent 1px,
+      transparent 9px
+    );
+  background-size: 22px 22px, 22px 22px, 18px 18px, 18px 18px;
+  background-position: 0 0, 11px 11px, 0 0, 0 0;
+}
+
+.student-id-texture--smooth {
+  background-image: none;
+}
+
+.student-id-texture--grid {
+  background-image:
+    linear-gradient(to right, rgba(71, 85, 105, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(71, 85, 105, 0.075) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.4) 1px, transparent 1px);
+  background-size: 18px 18px, 18px 18px, 36px 36px;
+}
+
+.student-id-texture--waves {
+  background-image:
+    repeating-radial-gradient(
+      circle at 0% 50%,
+      rgba(255, 255, 255, 0.24) 0px,
+      rgba(255, 255, 255, 0.24) 1.2px,
+      transparent 1.2px,
+      transparent 9px
+    ),
+    repeating-radial-gradient(
+      circle at 100% 50%,
+      rgba(100, 116, 139, 0.05) 0px,
+      rgba(100, 116, 139, 0.05) 1px,
+      transparent 1px,
+      transparent 12px
+    );
+}
+
+/* Shaped card faces (ticket & receipt): disable rectangular box-shadow and keep 3D culling spotless */
+.student-id-face--shaped {
+  box-shadow: none;
+  background: transparent;
+  overflow: visible;
+  transform-style: flat;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.student-id-shaped-wrap {
+  filter: drop-shadow(0 6px 12px rgba(30, 58, 95, 0.14))
+    drop-shadow(0 2px 4px rgba(15, 23, 42, 0.06));
+}
+
+/* Ticket style: crisp symmetrical 45deg zigzag left & right edges (fixed pixel pitch, fitted cleanly with round) */
+.student-id-shape--ticket {
+  border-radius: 0;
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from 45deg at 0% 50%, #000 0deg 90deg, transparent 90deg),
+    conic-gradient(from 225deg at 100% 50%, #000 0deg 90deg, transparent 90deg);
+  -webkit-mask-position: center, left top, right top;
+  -webkit-mask-size: calc(100% - 13px) 100%, 7px 14px, 7px 14px;
+  -webkit-mask-repeat: no-repeat, no-repeat round, no-repeat round;
+  mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from 45deg at 0% 50%, #000 0deg 90deg, transparent 90deg),
+    conic-gradient(from 225deg at 100% 50%, #000 0deg 90deg, transparent 90deg);
+  mask-position: center, left top, right top;
+  mask-size: calc(100% - 13px) 100%, 7px 14px, 7px 14px;
+  mask-repeat: no-repeat, no-repeat round, no-repeat round;
+}
+
+.student-id-shape--ticket-sm {
+  border-radius: 0;
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from 45deg at 0% 50%, #000 0deg 90deg, transparent 90deg),
+    conic-gradient(from 225deg at 100% 50%, #000 0deg 90deg, transparent 90deg);
+  -webkit-mask-position: center, left top, right top;
+  -webkit-mask-size: calc(100% - 7px) 100%, 4px 8px, 4px 8px;
+  -webkit-mask-repeat: no-repeat, no-repeat round, no-repeat round;
+  mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from 45deg at 0% 50%, #000 0deg 90deg, transparent 90deg),
+    conic-gradient(from 225deg at 100% 50%, #000 0deg 90deg, transparent 90deg);
+  mask-position: center, left top, right top;
+  mask-size: calc(100% - 7px) 100%, 4px 8px, 4px 8px;
+  mask-repeat: no-repeat, no-repeat round, no-repeat round;
+}
+
+/* Receipt / Bill style: rounded top edge + crisp symmetrical zigzag bottom tear edge */
+.student-id-shape--receipt {
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from -45deg at 50% 100%, #000 0deg 90deg, transparent 90deg);
+  -webkit-mask-position: top, left bottom;
+  -webkit-mask-size: 100% calc(100% - 6.5px), 14px 7px;
+  -webkit-mask-repeat: no-repeat, round no-repeat;
+  mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from -45deg at 50% 100%, #000 0deg 90deg, transparent 90deg);
+  mask-position: top, left bottom;
+  mask-size: 100% calc(100% - 6.5px), 14px 7px;
+  mask-repeat: no-repeat, round no-repeat;
+}
+
+.student-id-shape--receipt-sm {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  -webkit-mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from -45deg at 50% 100%, #000 0deg 90deg, transparent 90deg);
+  -webkit-mask-position: top, left bottom;
+  -webkit-mask-size: 100% calc(100% - 3.5px), 8px 4px;
+  -webkit-mask-repeat: no-repeat, round no-repeat;
+  mask-image:
+    linear-gradient(#000 0 0),
+    conic-gradient(from -45deg at 50% 100%, #000 0deg 90deg, transparent 90deg);
+  mask-position: top, left bottom;
+  mask-size: 100% calc(100% - 3.5px), 8px 4px;
+  mask-repeat: no-repeat, round no-repeat;
+}
+
+/* Vertical room sync code running upward along the right card edge (e.g. BJM4R12C) */
+.student-id-code-vertical {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  letter-spacing: 0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Animated shifting gradient backdrop for Share Card & Public Card views */
+@keyframes benchama-share-shift {
+  0% {
+    background-position: 0% 25%;
+  }
+  50% {
+    background-position: 100% 75%;
+  }
+  100% {
+    background-position: 0% 25%;
+  }
+}
+
+@keyframes benchama-orb-float-a {
+  0% {
+    transform: translate3d(-10%, -8%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18%, 14%, 0) scale(1.14);
+  }
+  100% {
+    transform: translate3d(-10%, -8%, 0) scale(1);
+  }
+}
+
+@keyframes benchama-orb-float-b {
+  0% {
+    transform: translate3d(12%, 10%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-16%, -12%, 0) scale(0.94);
+  }
+  100% {
+    transform: translate3d(12%, 10%, 0) scale(1.06);
+  }
+}
+
+.benchama-share-screen {
+  background: linear-gradient(
+    135deg,
+    var(--share-c1, #6ec4ff) 0%,
+    var(--share-c2, #d6a4ff) 34%,
+    var(--share-c3, #ffe29a) 68%,
+    var(--share-c4, #8cf0d2) 100%
+  );
+  background-size: 280% 280%;
+  animation: benchama-share-shift 12s ease-in-out infinite;
+}
+
+.benchama-share-screen--pastel {
+  background: linear-gradient(
+    145deg,
+    #fffaf5 0%,
+    color-mix(in srgb, var(--share-c1, #6ec4ff) 22%, #ffffff) 35%,
+    color-mix(in srgb, var(--share-c2, #d6a4ff) 20%, #fffdf9) 68%,
+    color-mix(in srgb, var(--share-c4, #8cf0d2) 22%, #ffffff) 100%
+  );
+  background-size: 240% 240%;
+  animation: benchama-share-shift 14s ease-in-out infinite;
+}
+
+.benchama-share-screen--dark {
+  background:
+    radial-gradient(
+      ellipse 78% 50% at 50% 42%,
+      color-mix(in srgb, var(--share-c1, #6ec4ff) 28%, transparent) 0%,
+      color-mix(in srgb, var(--share-c2, #d6a4ff) 14%, transparent) 42%,
+      transparent 74%
+    ),
+    linear-gradient(160deg, #0b1120 0%, #162033 50%, #0d1526 100%);
+}
+
+.benchama-share-checkerboard {
+  background-color: #f8fafc;
+  background-image:
+    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+.benchama-share-checkerboard-sm {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+    linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+    linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+}
+
+.benchama-share-orb {
+  position: fixed;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(60px);
+  will-change: transform;
+}
+
+.benchama-share-orb--a {
+  width: 340px;
+  height: 340px;
+  top: -80px;
+  left: -90px;
+  background: rgba(255, 255, 255, 0.56);
+  animation: benchama-orb-float-a 11s ease-in-out infinite;
+}
+
+.benchama-share-orb--b {
+  width: 380px;
+  height: 380px;
+  bottom: -100px;
+  right: -100px;
+  background: rgba(255, 255, 255, 0.48);
+  animation: benchama-orb-float-b 13s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-benchama-card,
+  .animate-benchama-page,
+  .animate-benchama-modal,
+  .animate-benchama-welcome,
+  .student-id-holo--idle,
+  .student-id-beam,
+  .benchama-share-screen,
+  .benchama-share-orb--a,
+  .benchama-share-orb--b {
+    animation: none !important;
+  }
+  .student-id-body {
+    transition: none !important;
+  }
+  .animate-benchama-progress {
+    animation: none;
+    transform: scaleX(1);
+  }
+}

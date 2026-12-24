@@ -1,0 +1,443 @@
+import { toggleEmojiInList, type EmojiReaction } from './benchamaReactions';
+import { DATA_EVENTS } from './benchamaEvents';
+import {
+  deletePostFromCloud,
+  pushPostToCloud,
+  updatePostCommentsInCloud,
+  updatePostReactionsInCloud,
+  updatePostTextInCloud,
+} from './benchamaCloudSync';
+
+export type ReactionType = 'like' | 'love' | 'wow' | 'haha' | 'support';
+
+export const LEGACY_REACTION_EMOJI: Record<ReactionType, string> = {
+  like: '👍',
+  love: '❤️',
+  wow: '🤩',
+  haha: '😂',
+  support: '🙌',
+};
+
+export interface PostFileAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+}
+
+export type PostReaction = EmojiReaction;
+
+export interface PostComment {
+  id: string;
+  accountId: string;
+  text: string;
+  createdAt: string;
+  editedAt?: string;
+  hidden?: boolean;
+  reactions?: EmojiReaction[];
+}
+
+export interface DiscussionPost {
+  id: string;
+  createdByAccountId: string;
+  text: string;
+  imageDataUrl: string | null;
+  fileAttachment: PostFileAttachment | null;
+  attachedTaskId: string | null;
+  reactions: PostReaction[];
+  comments: PostComment[];
+  createdAt: string;
+  editedAt?: string;
+}
+
+const POSTS_STORAGE_KEY = 'benchamaid_discussion_posts_v1';
+const MAX_FILE_BYTES = 500 * 1024; // 500 KB limit for cross-device Firestore sync
+
+let cachedPostsRaw: string | null = null;
+let cachedPostsList: DiscussionPost[] = [];
+
+function readPosts(): DiscussionPost[] {
+  try {
+    const raw = localStorage.getItem(POSTS_STORAGE_KEY);
+    if (!raw) {
+      cachedPostsRaw = null;
+      cachedPostsList = [];
+      return [];
+    }
+    if (raw === cachedPostsRaw) {
+      return cachedPostsList;
+    }
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? (parsed as DiscussionPost[]) : [];
+    cachedPostsRaw = raw;
+    cachedPostsList = list;
+    return list;
+  } catch {
+    return [];
+  }
+}
+
+function writePosts(posts: DiscussionPost[]): void {
+  const raw = JSON.stringify(posts);
+  localStorage.setItem(POSTS_STORAGE_KEY, raw);
+  cachedPostsRaw = raw;
+  cachedPostsList = posts;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(DATA_EVENTS.posts));
+  }
+}
+
+export function replacePostsFromCloud(posts: DiscussionPost[]): void {
+  const raw = JSON.stringify(posts);
+  if (raw === cachedPostsRaw) return;
+  try {
+    localStorage.setItem(POSTS_STORAGE_KEY, raw);
+  } catch {
+    // Keep in-memory cache if localStorage is full
+  }
+  cachedPostsRaw = raw;
+  cachedPostsList = posts;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(DATA_EVENTS.posts));
+  }
+}
+
+function normalizeReactionArray(raw: unknown): EmojiReaction[] {
+  if (!Array.isArray(raw)) return [];
+  const out: EmojiReaction[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as {
+      accountId?: string;
+      emoji?: string;
+      type?: ReactionType;
+      createdAt?: string;
+    };
+    if (!obj.accountId) continue;
+    const emoji =
+      typeof obj.emoji === 'string' && obj.emoji.trim()
+        ? obj.emoji.trim()
+        : obj.type && LEGACY_REACTION_EMOJI[obj.type]
+          ? LEGACY_REACTION_EMOJI[obj.type]
+          : null;
+    if (!emoji) continue;
+    out.push({
+      accountId: obj.accountId,
+      emoji,
+      createdAt: obj.createdAt || new Date().toISOString(),
+    });
+  }
+  return out;
+}
+
+function normalizePost(raw: DiscussionPost): DiscussionPost {
+  return {
+    ...raw,
+    text: raw.text ?? '',
+    imageDataUrl: raw.imageDataUrl ?? null,
+    fileAttachment: raw.fileAttachment ?? null,
+    attachedTaskId: raw.attachedTaskId ?? null,
+    reactions: normalizeReactionArray(raw.reactions),
+    comments: Array.isArray(raw.comments)
+      ? raw.comments.map((c) => ({
+          ...c,
+          reactions: normalizeReactionArray(c.reactions),
+        }))
+      : [],
+  };
+}
+
+export function listPosts(): DiscussionPost[] {
+  return readPosts()
+    .map(normalizePost)
+    .sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+}
+
+export function createPost(params: {
+  createdByAccountId: string;
+  text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+}): { ok: true; post: DiscussionPost } | { ok: false; error: string } {
+  const text = params.text.trim();
+  const hasAttachment =
+    Boolean(params.imageDataUrl) ||
+    Boolean(params.fileAttachment) ||
+    Boolean(params.attachedTaskId);
+
+  if (!text && !hasAttachment) {
+    return {
+      ok: false,
+      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ หรือชิ้นงานอย่างน้อย 1 อย่าง',
+    };
+  }
+
+  const post: DiscussionPost = {
+    id: `pst_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    createdByAccountId: params.createdByAccountId,
+    text: text.slice(0, 1200),
+    imageDataUrl: params.imageDataUrl ?? null,
+    fileAttachment: params.fileAttachment ?? null,
+    attachedTaskId: params.attachedTaskId ?? null,
+    reactions: [],
+    comments: [],
+    createdAt: new Date().toISOString(),
+  };
+
+  const posts = readPosts();
+  try {
+    writePosts([post, ...posts]);
+  } catch {
+    return {
+      ok: false,
+      error: 'พื้นที่จัดเก็บเต็ม กรุณาลองใช้รูปภาพหรือไฟล์ที่มีขนาดเล็กลง',
+    };
+  }
+  void pushPostToCloud(post);
+  return { ok: true, post };
+}
+
+export function deletePost(postId: string, accountId: string): DiscussionPost[] {
+  const existing = readPosts();
+  const canDelete = existing.some(
+    (p) => p.id === postId && p.createdByAccountId === accountId
+  );
+  const next = existing.filter(
+    (p) => !(p.id === postId && p.createdByAccountId === accountId)
+  );
+  writePosts(next);
+  if (canDelete) {
+    void deletePostFromCloud(postId);
+  }
+  return listPosts();
+}
+
+export function togglePostReaction(
+  postId: string,
+  accountId: string,
+  emoji: string
+): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === postId);
+  if (idx === -1) return listPosts();
+
+  const post = normalizePost(posts[idx]);
+  const nextReactions = toggleEmojiInList(post.reactions, accountId, emoji);
+  posts[idx] = {
+    ...post,
+    reactions: nextReactions,
+  };
+  writePosts(posts);
+  void updatePostReactionsInCloud(postId, nextReactions);
+  return listPosts();
+}
+
+export function toggleCommentReaction(
+  postId: string,
+  commentId: string,
+  accountId: string,
+  emoji: string
+): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === postId);
+  if (idx === -1) return listPosts();
+
+  const post = normalizePost(posts[idx]);
+  const nextComments = post.comments.map((comment) =>
+    comment.id === commentId
+      ? {
+          ...comment,
+          reactions: toggleEmojiInList(comment.reactions, accountId, emoji),
+        }
+      : comment
+  );
+  posts[idx] = {
+    ...post,
+    comments: nextComments,
+  };
+  writePosts(posts);
+  void updatePostCommentsInCloud(postId, nextComments);
+  return listPosts();
+}
+
+export function addPostComment(params: {
+  postId: string;
+  accountId: string;
+  text: string;
+}): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
+  const text = params.text.trim();
+  if (!text) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  }
+
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === params.postId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบโพสต์นี้' };
+  }
+
+  const post = normalizePost(posts[idx]);
+  const comment: PostComment = {
+    id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    accountId: params.accountId,
+    text: text.slice(0, 500),
+    createdAt: new Date().toISOString(),
+    reactions: [],
+  };
+
+  const nextComments = [...post.comments, comment];
+  posts[idx] = { ...post, comments: nextComments };
+  writePosts(posts);
+  void updatePostCommentsInCloud(params.postId, nextComments);
+  return { ok: true, posts: listPosts() };
+}
+
+export function updatePost(params: {
+  postId: string;
+  accountId: string;
+  text: string;
+}): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
+  const text = params.text.trim();
+  const posts = readPosts();
+  const idx = posts.findIndex(
+    (p) => p.id === params.postId && p.createdByAccountId === params.accountId
+  );
+  if (idx === -1) {
+    return { ok: false, error: 'คุณไม่มีสิทธิ์แก้ไขโพสต์นี้' };
+  }
+  const existing = normalizePost(posts[idx]);
+  const hasAttachment =
+    Boolean(existing.imageDataUrl) ||
+    Boolean(existing.fileAttachment) ||
+    Boolean(existing.attachedTaskId);
+  if (!text && !hasAttachment) {
+    return { ok: false, error: 'กรุณาเขียนข้อความอย่างน้อย 1 ตัวอักษร' };
+  }
+  const nextText = text.slice(0, 1200);
+  const editedAt = new Date().toISOString();
+  posts[idx] = {
+    ...existing,
+    text: nextText,
+    editedAt,
+  };
+  writePosts(posts);
+  void updatePostTextInCloud(params.postId, nextText, editedAt);
+  return { ok: true, posts: listPosts() };
+}
+
+export function updatePostComment(params: {
+  postId: string;
+  commentId: string;
+  accountId: string;
+  text: string;
+}): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
+  const text = params.text.trim();
+  if (!text) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  }
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === params.postId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบโพสต์นี้' };
+  }
+  const post = normalizePost(posts[idx]);
+  let found = false;
+  const nextComments = post.comments.map((c) => {
+    if (c.id === params.commentId && c.accountId === params.accountId) {
+      found = true;
+      return {
+        ...c,
+        text: text.slice(0, 500),
+        editedAt: new Date().toISOString(),
+      };
+    }
+    return c;
+  });
+  if (!found) {
+    return { ok: false, error: 'แก้ไขได้เฉพาะความคิดเห็นของตัวเองเท่านั้น' };
+  }
+  posts[idx] = {
+    ...post,
+    comments: nextComments,
+  };
+  writePosts(posts);
+  void updatePostCommentsInCloud(params.postId, nextComments);
+  return { ok: true, posts: listPosts() };
+}
+
+export function toggleHidePostComment(params: {
+  postId: string;
+  commentId: string;
+  accountId: string;
+}): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex(
+    (p) => p.id === params.postId && p.createdByAccountId === params.accountId
+  );
+  if (idx === -1) return listPosts();
+
+  const post = normalizePost(posts[idx]);
+  const nextComments = post.comments.map((c) =>
+    c.id === params.commentId && c.accountId !== params.accountId
+      ? { ...c, hidden: !c.hidden }
+      : c
+  );
+  posts[idx] = {
+    ...post,
+    comments: nextComments,
+  };
+  writePosts(posts);
+  void updatePostCommentsInCloud(params.postId, nextComments);
+  return listPosts();
+}
+
+export function deletePostComment(
+  postId: string,
+  commentId: string,
+  accountId: string
+): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === postId);
+  if (idx === -1) return listPosts();
+
+  const post = normalizePost(posts[idx]);
+  const nextComments = post.comments.filter(
+    (c) => !(c.id === commentId && c.accountId === accountId)
+  );
+  posts[idx] = {
+    ...post,
+    comments: nextComments,
+  };
+  writePosts(posts);
+  void updatePostCommentsInCloud(postId, nextComments);
+  return listPosts();
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function fileToPostAttachment(file: File): Promise<PostFileAttachment> {
+  return new Promise((resolve, reject) => {
+    if (file.size > MAX_FILE_BYTES) {
+      reject(new Error('ไฟล์มีขนาดใหญ่เกินไป (รองรับไม่เกิน 500 KB)'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
+    reader.onload = () => {
+      resolve({
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        dataUrl: String(reader.result),
+      });
+    };
+    reader.readAsDataURL(file);
+  });
+}

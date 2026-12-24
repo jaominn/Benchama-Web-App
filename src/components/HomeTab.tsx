@@ -1,0 +1,861 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  ChevronRight,
+  History,
+  Pencil,
+  X,
+} from 'lucide-react';
+import type { BenchamaAccount } from '../lib/benchamaAuth';
+import {
+  ATTENDANCE_META,
+  ATTENDANCE_ORDER,
+  type AttendanceRecord,
+  type AttendanceStatus,
+  formatThaiDate,
+  formatThaiTime,
+  saveTodayAttendance,
+} from '../lib/benchamaData';
+import {
+  filterExamsForStudent,
+  getActiveScheduleDisplay,
+  getDayTimelineSlots,
+  getNextExam,
+  getTodayExams,
+  THAI_DAY_NAMES,
+  type AccountSchedules,
+  type ClassScheduleEntry,
+} from '../lib/benchamaSchedule';
+import { ActivityHistoryModal } from './ActivityOverviewCard';
+import { BenchamaEmblem } from './BenchamaHeader';
+import { PullToRefresh } from './PullToRefresh';
+import { ClassEntryEditModal } from './ScheduleUploadSection';
+import { ViewportPortal } from './ViewportPortal';
+
+function formatTeacherLabel(teacher?: string): string {
+  const clean = (teacher ?? '').trim();
+  if (!clean) return '';
+  if (/^(ครู|อ\.|อาจารย์|ดร\.|ผศ\.|รศ\.|ศ\.)/.test(clean)) {
+    return clean;
+  }
+  return `ครู${clean}`;
+}
+
+function getTimeGreeting(now: Date): string {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  // 05:30 (330) - 08:30 (510)
+  if (minutes >= 330 && minutes <= 510) return 'สวัสดีตอนเช้าอันสดใส!';
+  // 08:31 (511) - 12:00 (720)
+  if (minutes >= 511 && minutes <= 720) return 'สวัสดี! เรียนให้สนุกนะ!';
+  // 12:01 (721) - 17:29 (1049) (covers 12:01 - 15:00 and seamlessly bridges until evening)
+  if (minutes >= 721 && minutes < 1050) return 'สวัสดีตอนบ่าย!';
+  // 17:30 (1050) - 18:30 (1110)
+  if (minutes >= 1050 && minutes <= 1110) return 'สวัสดีตอนเย็น!';
+  // 18:31 - 05:29
+  return 'ฝันดีนะ!';
+}
+
+interface HomeTabProps {
+  account: BenchamaAccount;
+  todayRecord: AttendanceRecord | null;
+  schedules: AccountSchedules;
+  onRecordChange: (record: AttendanceRecord | null) => void;
+  onSchedulesChange?: (next: AccountSchedules) => void;
+  onRefresh?: () => void | Promise<void>;
+  onGoToBenchamaId?: () => void;
+}
+
+export function HomeTab({
+  account,
+  todayRecord,
+  schedules,
+  onRecordChange,
+  onSchedulesChange,
+  onRefresh,
+  onGoToBenchamaId,
+}: HomeTabProps) {
+  const [pendingStatus, setPendingStatus] = useState<AttendanceStatus | null>(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showClassDetailModal, setShowClassDetailModal] = useState(false);
+  const [showExamDetailModal, setShowExamDetailModal] = useState(false);
+  const [editingClassEntry, setEditingClassEntry] =
+    useState<ClassScheduleEntry | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const filteredExamData = useMemo(
+    () =>
+      schedules.examSchedule
+        ? filterExamsForStudent(schedules.examSchedule.entries, account.profile)
+        : null,
+    [schedules.examSchedule, account.profile]
+  );
+
+  const todayExams = useMemo(
+    () =>
+      filteredExamData ? getTodayExams(filteredExamData.entries, now) : [],
+    [filteredExamData, now]
+  );
+
+  const isExamDay = todayExams.length > 0;
+
+  const scheduleDisplay = useMemo(
+    () =>
+      schedules.classSchedule
+        ? getActiveScheduleDisplay(schedules.classSchedule.entries, now)
+        : null,
+    [schedules.classSchedule, now]
+  );
+
+  const modalTimelineSlots = useMemo(
+    () =>
+      scheduleDisplay && schedules.classSchedule
+        ? getDayTimelineSlots(
+            schedules.classSchedule.entries,
+            scheduleDisplay.dayOfWeek,
+            { isToday: scheduleDisplay.dayOffset === 0, now }
+          )
+        : [],
+    [scheduleDisplay, schedules.classSchedule, now]
+  );
+
+  const nextExam = useMemo(
+    () =>
+      filteredExamData ? getNextExam(filteredExamData.entries, now) : null,
+    [filteredExamData, now]
+  );
+
+  const handleSaveEditedClass = (saved: ClassScheduleEntry) => {
+    if (!schedules.classSchedule || !onSchedulesChange) {
+      setEditingClassEntry(null);
+      return;
+    }
+    const nextEntries = schedules.classSchedule.entries
+      .map((item) => (item.id === saved.id ? saved : item))
+      .sort((a, b) =>
+        a.dayOfWeek !== b.dayOfWeek
+          ? a.dayOfWeek - b.dayOfWeek
+          : a.startTime.localeCompare(b.startTime)
+      );
+    const uniqueSubjects = Array.from(
+      new Set(nextEntries.map((item) => item.subject.trim()).filter(Boolean))
+    );
+    onSchedulesChange({
+      ...schedules,
+      classSchedule: {
+        ...schedules.classSchedule,
+        subjects: uniqueSubjects,
+        entries: nextEntries,
+      },
+    });
+    setEditingClassEntry(null);
+  };
+
+  const handleDeleteEditedClass = (entryId: string) => {
+    if (!schedules.classSchedule || !onSchedulesChange) {
+      setEditingClassEntry(null);
+      return;
+    }
+    const nextEntries = schedules.classSchedule.entries.filter(
+      (item) => item.id !== entryId
+    );
+    const uniqueSubjects = Array.from(
+      new Set(nextEntries.map((item) => item.subject.trim()).filter(Boolean))
+    );
+    onSchedulesChange({
+      ...schedules,
+      classSchedule: {
+        ...schedules.classSchedule,
+        subjects: uniqueSubjects,
+        entries: nextEntries,
+      },
+    });
+    setEditingClassEntry(null);
+  };
+
+  const displayName = account.profile.displayName || account.handle;
+  const activeStatus = pendingStatus ?? todayRecord?.status ?? null;
+
+  const handleSelectStatus = (status: AttendanceStatus) => {
+    setError(null);
+    const meta = ATTENDANCE_META[status];
+
+    if (!meta.requiresReason) {
+      const res = saveTodayAttendance({
+        accountId: account.id,
+        status,
+        reason: '',
+      });
+      if (res.ok) {
+        setPendingStatus(null);
+        setReason('');
+        onRecordChange(res.record);
+      }
+      return;
+    }
+
+    // Status requires a reason (ขาด/ลา, มาสาย/บ่าย, อื่นๆ)
+    setPendingStatus(status);
+    if (todayRecord && todayRecord.status === status) {
+      setReason(todayRecord.reason);
+    } else {
+      setReason('');
+    }
+  };
+
+  const handleReasonSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!pendingStatus) return;
+    setError(null);
+
+    const res = saveTodayAttendance({
+      accountId: account.id,
+      status: pendingStatus,
+      reason,
+    });
+
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+
+    onRecordChange(res.record);
+    setPendingStatus(null);
+    setReason('');
+  };
+
+  const handleCancelReason = () => {
+    setPendingStatus(null);
+    setReason('');
+    setError(null);
+  };
+
+  const handlePullRefresh = () => {
+    setNow(new Date());
+    return onRefresh?.();
+  };
+
+  return (
+    <PullToRefresh onRefresh={handlePullRefresh}>
+      <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-12 sm:pt-14 md:pt-16 pb-28">
+      {/* Greeting header */}
+      <header className="mb-7 sm:mb-8">
+        <BenchamaEmblem className="h-[68px] sm:h-[76px] w-auto mb-2.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
+        <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words">
+          {getTimeGreeting(now)} {displayName}
+        </h1>
+        <p className="mt-1 text-[16px] sm:text-[17px] text-[#5c6d80]">
+          เกียรติเลื่องลือ คือผลงาน การฝึกฝน
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start">
+        {/* Attendance card */}
+        <section className="benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
+        <div className="flex items-baseline justify-between gap-3 mb-4">
+          <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
+            วันนี้มาเรียนไหม?
+          </h2>
+          <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
+            {formatThaiDate()}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2.5">
+          {ATTENDANCE_ORDER.map((status) => {
+            const meta = ATTENDANCE_META[status];
+            const isSelected = activeStatus === status;
+            const isConfirmed =
+              todayRecord?.status === status && pendingStatus === null;
+
+            const pastelStyles: Record<
+              AttendanceStatus,
+              { base: string; selected: string }
+            > = {
+              present: {
+                base: 'bg-[#dcfce7] hover:bg-[#c8f7d8] text-[#166534] focus-visible:ring-[#4ade80]/55',
+                selected:
+                  'bg-[#bbf7d0] text-[#14532d] ring-2 ring-[#4ade80] ring-offset-2 shadow-[0_4px_12px_rgba(74,222,128,0.28)]',
+              },
+              absent: {
+                base: 'bg-[#ffe4e6] hover:bg-[#ffd2d7] text-[#9f1239] focus-visible:ring-[#fb7185]/55',
+                selected:
+                  'bg-[#fecdd3] text-[#881337] ring-2 ring-[#fb7185] ring-offset-2 shadow-[0_4px_12px_rgba(251,113,133,0.26)]',
+              },
+              late: {
+                base: 'bg-[#fef3c7] hover:bg-[#fde89f] text-[#92400e] focus-visible:ring-[#fbbf24]/55',
+                selected:
+                  'bg-[#fde68a] text-[#78350f] ring-2 ring-[#fbbf24] ring-offset-2 shadow-[0_4px_12px_rgba(251,191,36,0.28)]',
+              },
+              holiday: {
+                base: 'bg-[#e0f2fe] hover:bg-[#cae9fd] text-[#075985] focus-visible:ring-[#38bdf8]/55',
+                selected:
+                  'bg-[#bae6fd] text-[#0c4a6e] ring-2 ring-[#38bdf8] ring-offset-2 shadow-[0_4px_12px_rgba(56,189,248,0.28)]',
+              },
+              other: {
+                base: 'bg-[#ede9fe] hover:bg-[#e1d9fe] text-[#5b21b6] focus-visible:ring-[#a78bfa]/55',
+                selected:
+                  'bg-[#ddd6fe] text-[#4c1d95] ring-2 ring-[#a78bfa] ring-offset-2 shadow-[0_4px_12px_rgba(167,139,250,0.28)]',
+              },
+            };
+
+            const baseClasses =
+              'h-[42px] px-5 rounded-full text-[15px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 cursor-pointer';
+
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => handleSelectStatus(status)}
+                className={`${baseClasses} ${
+                  isSelected
+                    ? pastelStyles[status].selected
+                    : pastelStyles[status].base
+                }`}
+              >
+                {isConfirmed && <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />}
+                <span>{meta.buttonLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Reason input box when selecting ขาด/ลา, มาสาย/บ่าย, or อื่นๆ */}
+        {pendingStatus && ATTENDANCE_META[pendingStatus].requiresReason && (
+          <form
+            onSubmit={handleReasonSubmit}
+            className="mt-5 pt-4 border-t border-slate-100 space-y-3"
+          >
+            <div>
+              <label
+                htmlFor="attendance-reason"
+                className="block text-[14px] font-medium text-[#313538] mb-2 pl-1"
+              >
+                ระบุเหตุผล ({ATTENDANCE_META[pendingStatus].buttonLabel})
+              </label>
+              <textarea
+                id="attendance-reason"
+                rows={2}
+                maxLength={200}
+                autoFocus
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder={
+                  pendingStatus === 'absent'
+                    ? 'เช่น ป่วย, ลากิจธุระทางบ้าน'
+                    : pendingStatus === 'late'
+                      ? 'เช่น รถติด, มาช่วงบ่ายหลังหาหมอ'
+                      : 'กรอกรายละเอียดเพิ่มเติม'
+                }
+                className="w-full rounded-[18px] bg-[#e8edf2] px-4 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
+              />
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-3.5 py-2.5 text-[13.5px] text-[#b42318]"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={handleCancelReason}
+                className="h-[38px] px-4 rounded-full text-[14px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="benchama-primary-btn h-[38px] px-5 text-[14px] font-medium cursor-pointer"
+              >
+                บันทึกเหตุผล
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Saved summary line */}
+        {todayRecord && !pendingStatus && (
+          <div className="mt-5 pt-4 border-t border-slate-100 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[14px] text-[#313538]">
+                <span className="text-[#6d7e91]">บันทึกวันนี้ · </span>
+                <span
+                  className={`font-semibold ${
+                    todayRecord.status === 'present'
+                      ? 'text-[#166534]'
+                      : todayRecord.status === 'absent'
+                        ? 'text-[#9f1239]'
+                        : todayRecord.status === 'late'
+                          ? 'text-[#92400e]'
+                          : todayRecord.status === 'holiday'
+                            ? 'text-[#075985]'
+                            : 'text-[#5b21b6]'
+                  }`}
+                >
+                  {ATTENDANCE_META[todayRecord.status].label}
+                </span>
+                <span className="text-[#6d7e91]">
+                  {' '}
+                  · {formatThaiTime(todayRecord.updatedAt)} น.
+                </span>
+              </p>
+              {todayRecord.reason && (
+                <p className="mt-1 text-[14px] text-[#4b5b6c] break-words">
+                  เหตุผล: {todayRecord.reason}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Retroactive attendance & activity edit button */}
+        {!pendingStatus && (
+          <div
+            className={`${
+              todayRecord ? 'mt-3.5 pt-3' : 'mt-5 pt-3.5'
+            } border-t border-slate-100`}
+          >
+            <button
+              type="button"
+              onClick={() => setShowHistoryModal(true)}
+              className="w-full h-[40px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13.5px] font-medium text-[#2b3036] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+            >
+              <History className="w-4 h-4 text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
+              <span>แก้ไขข้อมูลเกี่ยวกับการมาเรียน</span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Exam-day view (filtered to student's class from BenchamaID) OR Regular class-day view */}
+      <section className="space-y-3" aria-label="คาบเรียนและสอบถัดไป">
+        {isExamDay ? (
+          (() => {
+            const activeOrNext =
+              todayExams.find((t) => t.status === 'ongoing') ??
+              todayExams.find((t) => t.status === 'upcoming') ??
+              todayExams[todayExams.length - 1];
+            return (
+              <button
+                type="button"
+                onClick={() => setShowExamDetailModal(true)}
+                aria-label="ดูรายละเอียดตารางสอบวันนี้ทั้งหมด"
+                className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-[24px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] truncate">
+                      {activeOrNext.entry.subject}
+                    </h3>
+                    <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
+                      {activeOrNext.entry.startTime} - {activeOrNext.entry.endTime}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
+                </div>
+              </button>
+            );
+          })()
+        ) : (
+          <>
+            {scheduleDisplay ? (
+              <button
+                type="button"
+                onClick={() => setShowClassDetailModal(true)}
+                aria-label="ดูรายละเอียดคาบเรียนทั้งหมดหรือแก้ไข"
+                className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                      <h3 className="text-[25px] sm:text-[27px] leading-[1.18] font-bold tracking-[-0.02em] text-[#222831]">
+                        {scheduleDisplay.current.subject}
+                      </h3>
+                      {scheduleDisplay.current.teacher && (
+                        <span className="text-[16px] sm:text-[17px] font-medium text-[#313538]">
+                          {formatTeacherLabel(scheduleDisplay.current.teacher)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
+                      {scheduleDisplay.current.kind === 'dismissed'
+                        ? `จบคาบสุดท้าย ${scheduleDisplay.current.startTime} น.`
+                        : `${scheduleDisplay.current.startTime} - ${scheduleDisplay.current.endTime}`}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
+                </div>
+
+                {scheduleDisplay.next &&
+                  scheduleDisplay.current.kind !== 'dismissed' && (
+                    <p className="mt-4 text-[15px] text-[#2e3338] truncate">
+                      <span>คาบถัดไป {scheduleDisplay.next.subject}</span>
+                      {scheduleDisplay.next.teacher && (
+                        <span>
+                          {' '}
+                          - {formatTeacherLabel(scheduleDisplay.next.teacher)}
+                        </span>
+                      )}
+                    </p>
+                  )}
+              </button>
+            ) : !schedules.classSchedule ||
+              schedules.classSchedule.entries.length === 0 ? (
+              <button
+                type="button"
+                onClick={onGoToBenchamaId}
+                className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-medium text-[#5f7690]">
+                    คาบถัดไป
+                  </p>
+                  <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
+                    กรุณาอัปโหลดตารางเรียนใน BenchamaID
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowClassDetailModal(true)}
+                className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                  <BookOpen className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-medium text-[#075985]">
+                    คาบถัดไป
+                  </p>
+                  <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
+                    ไม่พบคาบเรียนถัดไปในตาราง
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+              </button>
+            )}
+
+            {nextExam && (
+              <button
+                type="button"
+                onClick={() => setShowExamDetailModal(true)}
+                aria-label="ดูรายละเอียดตารางสอบ"
+                className="group w-full text-left benchama-card animate-benchama-card px-6 py-4 sm:px-7 sm:py-5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-[19px] font-bold tracking-[-0.015em] text-[#222831] truncate">
+                      {nextExam.entry.subject}
+                    </h3>
+                    <p className="mt-0.5 text-[14.5px] text-[#3d4650] tabular-nums">
+                      {nextExam.dateLabel} · {nextExam.entry.startTime} -{' '}
+                      {nextExam.entry.endTime}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1 transition-colors" />
+                </div>
+              </button>
+            )}
+          </>
+        )}
+      </section>
+      </div>
+
+      {/* Full Class Detail & Quick Edit Modal */}
+      {showClassDetailModal && (
+        <ViewportPortal lockScroll>
+          <div
+            className="fixed inset-0 z-[65] bg-slate-900/40 backdrop-blur-[3px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="class-detail-title"
+            onClick={() => setShowClassDetailModal(false)}
+          >
+            <div
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[440px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col p-5 sm:p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                  <h3
+                    id="class-detail-title"
+                    className="text-[19px] font-bold text-[#2b3036]"
+                  >
+                    ตารางเรียน
+                    {scheduleDisplay && scheduleDisplay.dayOffset > 0
+                      ? ` · ${THAI_DAY_NAMES[scheduleDisplay.dayOfWeek]}`
+                      : 'วันนี้'}
+                  </h3>
+                  {schedules.classSchedule?.classLabel && (
+                    <p className="mt-0.5 text-[13px] text-[#5c6d80]">
+                      ชั้น {schedules.classSchedule.classLabel}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowClassDetailModal(false)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto -mx-1 px-1 flex-1">
+                {modalTimelineSlots.length === 0 ? (
+                  <p className="py-8 text-center text-[14px] text-[#6d7e91]">
+                    ไม่มีคาบเรียนในวันนี้
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {modalTimelineSlots.map((slot) => (
+                      <li
+                        key={slot.id}
+                        className={`py-3 flex items-center justify-between gap-3 ${
+                          slot.status === 'past' ? 'opacity-55' : ''
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15px] text-[#222831] truncate">
+                            {slot.kind === 'class' && slot.period && (
+                              <span className="text-[13px] text-[#6d7e91] tabular-nums mr-1.5">
+                                คาบ {slot.period}
+                              </span>
+                            )}
+                            <span
+                              className={
+                                slot.status === 'ongoing'
+                                  ? 'font-bold text-[var(--app-accent)]'
+                                  : slot.kind === 'lunch' ||
+                                      slot.kind === 'homeroom' ||
+                                      slot.kind === 'dismissed'
+                                    ? 'font-semibold text-[#4b5b6c]'
+                                    : 'font-semibold'
+                              }
+                            >
+                              {slot.subject}
+                            </span>
+                            {slot.teacher && (
+                              <span className="text-[13.5px] text-[#4b5b6c] ml-1.5">
+                                {formatTeacherLabel(slot.teacher)}
+                              </span>
+                            )}
+                          </p>
+                          <p className="mt-0.5 text-[13px] text-[#5c6d80] tabular-nums">
+                            {slot.kind === 'dismissed'
+                              ? `ตั้งแต่ ${slot.startTime} น.`
+                              : `${slot.startTime} - ${slot.endTime} น.`}
+                            {slot.room ? ` · ห้อง ${slot.room}` : ''}
+                          </p>
+                        </div>
+
+                        {slot.kind === 'class' &&
+                          slot.entry &&
+                          onSchedulesChange && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingClassEntry(slot.entry!)}
+                              aria-label={`แก้ไข ${slot.subject}`}
+                              className="w-9 h-9 rounded-full border border-[#dce4ed] bg-white hover:bg-[#f2f7ff] text-[#4b5b6c] hover:text-[var(--app-accent)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {onGoToBenchamaId && (
+                <div className="mt-4 pt-3.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowClassDetailModal(false);
+                      onGoToBenchamaId();
+                    }}
+                    className="w-full h-[44px] px-4 rounded-full border border-[#d6dfe9] bg-white hover:bg-[#f4f7fb] text-[14px] font-medium text-[#2b3036] transition-colors cursor-pointer"
+                  >
+                    จัดการตารางเรียนทั้งหมดใน BenchamaID
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {/* Full Exam Detail Modal */}
+      {showExamDetailModal && (
+        <ViewportPortal lockScroll>
+          <div
+            className="fixed inset-0 z-[65] bg-slate-900/40 backdrop-blur-[3px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="exam-detail-title"
+            onClick={() => setShowExamDetailModal(false)}
+          >
+            <div
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[440px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col p-5 sm:p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                  <h3
+                    id="exam-detail-title"
+                    className="text-[19px] font-bold text-[#2b3036]"
+                  >
+                    {isExamDay ? 'ตารางสอบวันนี้' : 'ตารางสอบที่กำลังจะมาถึง'}
+                    {filteredExamData?.studentClass
+                      ? ` · ${filteredExamData.studentClass.label}`
+                      : ''}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowExamDetailModal(false)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto -mx-1 px-1 flex-1">
+                {isExamDay ? (
+                  <ul className="divide-y divide-slate-100">
+                    {todayExams.map(({ entry, status }) => (
+                      <li
+                        key={entry.id}
+                        className={`py-3 flex items-center justify-between gap-3 ${
+                          status === 'past' ? 'opacity-55' : ''
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className={`text-[15px] truncate ${
+                              status === 'ongoing'
+                                ? 'font-bold text-[#92400e]'
+                                : 'font-semibold text-[#222831]'
+                            }`}
+                          >
+                            {entry.subject}
+                          </p>
+                          <p className="mt-0.5 text-[13px] text-[#5c6d80] tabular-nums">
+                            {entry.startTime} - {entry.endTime} น.
+                            {entry.room ? ` · ห้อง ${entry.room}` : ''}
+                            {entry.note ? ` · ${entry.note}` : ''}
+                          </p>
+                        </div>
+                        <span className="text-[12px] font-medium text-[#6d7e91] whitespace-nowrap shrink-0">
+                          {status === 'ongoing'
+                            ? 'กำลังสอบ'
+                            : status === 'upcoming'
+                              ? 'รอสอบ'
+                              : 'สอบแล้ว'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : nextExam ? (
+                  <div className="py-2">
+                    <p className="text-[18px] font-bold text-[#222831]">
+                      {nextExam.entry.subject}
+                    </p>
+                    <p className="mt-1 text-[14px] text-[#4b5b6c] tabular-nums">
+                      {nextExam.dateLabel} · {nextExam.entry.startTime} -{' '}
+                      {nextExam.entry.endTime} น.
+                    </p>
+                    {(nextExam.entry.room || nextExam.entry.note) && (
+                      <p className="mt-1 text-[13.5px] text-[#5c6d80]">
+                        {nextExam.entry.room
+                          ? `ห้อง ${nextExam.entry.room}`
+                          : ''}
+                        {nextExam.entry.room && nextExam.entry.note
+                          ? ' · '
+                          : ''}
+                        {nextExam.entry.note ?? ''}
+                      </p>
+                    )}
+                    <p className="mt-1.5 text-[13px] text-[#92400e] font-medium">
+                      {nextExam.daysUntilLabel}
+                    </p>
+                  </div>
+                ) : null}
+
+                {filteredExamData?.hasGroupMetadata &&
+                  !filteredExamData.studentClass && (
+                    <p className="mt-3 text-[12.5px] text-[#92400e]">
+                      กรอกระดับชั้น/ห้องในโปรไฟล์หรือคำอธิบาย BenchamaID
+                      เพื่อกรองเฉพาะระดับชั้นของคุณ
+                    </p>
+                  )}
+              </div>
+
+              {onGoToBenchamaId && (
+                <div className="mt-4 pt-3.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExamDetailModal(false);
+                      onGoToBenchamaId();
+                    }}
+                    className="w-full h-[44px] px-4 rounded-full border border-[#d6dfe9] bg-white hover:bg-[#f4f7fb] text-[14px] font-medium text-[#2b3036] transition-colors cursor-pointer"
+                  >
+                    ดูหรือแก้ไขตารางสอบใน BenchamaID
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {/* Direct Class Entry Edit Modal launched from Home detail modal */}
+      {editingClassEntry && (
+        <ClassEntryEditModal
+          entry={editingClassEntry}
+          onClose={() => setEditingClassEntry(null)}
+          onSave={handleSaveEditedClass}
+          onDelete={() => handleDeleteEditedClass(editingClassEntry.id)}
+        />
+      )}
+
+      {showHistoryModal && (
+        <ActivityHistoryModal
+          account={account}
+          isOwner
+          initialTab="attendance"
+          onClose={() => setShowHistoryModal(false)}
+          onDataChanged={(record) => onRecordChange(record)}
+        />
+      )}
+      </div>
+    </PullToRefresh>
+  );
+}

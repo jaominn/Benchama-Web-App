@@ -1,0 +1,157 @@
+export type AppThemeId = 'sky' | 'mint' | 'lavender' | 'peach' | 'butter';
+export type CardFoilId =
+  | 'aurora'
+  | 'ocean'
+  | 'sakura'
+  | 'gold'
+  | 'emerald'
+  | 'lavender'
+  | 'sunset'
+  | 'silver'
+  | 'teal'
+  | 'coral';
+
+export type CardTextureId = 'dots' | 'smooth' | 'grid' | 'waves';
+export type CardStyleId = 'classic' | 'ticket' | 'receipt';
+
+export interface ThemePreferences {
+  appTheme: AppThemeId;
+  cardFoil: CardFoilId;
+  cardTexture: CardTextureId;
+  cardStyle: CardStyleId;
+}
+
+export const APP_THEMES: Array<{
+  id: AppThemeId;
+  label: string;
+  swatch: string;
+  accent: string;
+}> = [
+  { id: 'sky', label: 'ฟ้าใส', swatch: '#74bcff', accent: '#1477ff' },
+  { id: 'mint', label: 'มิ้นต์', swatch: '#79dfb9', accent: '#0d966e' },
+  { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
+  { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
+  { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', accent: '#c98100' },
+];
+
+export const CARD_FOILS: Array<{
+  id: CardFoilId;
+  label: string;
+  swatchCss: string;
+}> = [
+  {
+    id: 'aurora',
+    label: 'รุ้งออโรร่า',
+    swatchCss:
+      'linear-gradient(135deg, #6dc8ff 0%, #f49be6 35%, #ffe680 68%, #79f2cc 100%)',
+  },
+  {
+    id: 'ocean',
+    label: 'ฟ้าคริสตัล',
+    swatchCss:
+      'linear-gradient(135deg, #38bdf8 0%, #93c5fd 42%, #e0f2fe 70%, #67e8f9 100%)',
+  },
+  {
+    id: 'sakura',
+    label: 'ชมพูมุก',
+    swatchCss:
+      'linear-gradient(135deg, #fda4af 0%, #f9a8d4 40%, #ddd6fe 75%, #ffe4e6 100%)',
+  },
+  {
+    id: 'gold',
+    label: 'แชมเปญ',
+    swatchCss:
+      'linear-gradient(135deg, #fcd34d 0%, #fde68a 38%, #fff7ed 68%, #fbbf24 100%)',
+  },
+  {
+    id: 'emerald',
+    label: 'มรกต',
+    swatchCss:
+      'linear-gradient(135deg, #34d399 0%, #6ee7b7 38%, #99f6e4 72%, #a7f3d0 100%)',
+  },
+  {
+    id: 'lavender',
+    label: 'ลาเวนเดอร์',
+    swatchCss:
+      'linear-gradient(135deg, #a78bfa 0%, #c4b5fd 38%, #f5d0fe 72%, #bae6fd 100%)',
+  },
+  {
+    id: 'sunset',
+    label: 'ซันเซ็ต',
+    swatchCss:
+      'linear-gradient(135deg, #fdba74 0%, #fda4af 40%, #fde68a 74%, #fbcfe8 100%)',
+  },
+  {
+    id: 'silver',
+    label: 'เงินมุก',
+    swatchCss:
+      'linear-gradient(135deg, #cbd5e1 0%, #f8fafc 38%, #dbeafe 70%, #e2e8f0 100%)',
+  },
+  {
+    id: 'teal',
+    label: 'มิ้นต์ทะเล',
+    swatchCss:
+      'linear-gradient(135deg, #2dd4bf 0%, #5eead4 36%, #bae6fd 72%, #ccfbf1 100%)',
+  },
+  {
+    id: 'coral',
+    label: 'คอรัลโรส',
+    swatchCss:
+      'linear-gradient(135deg, #fb7185 0%, #fdba74 42%, #ffe4e6 74%, #f472b6 100%)',
+  },
+];
+
+export const CARD_TEXTURES: Array<{
+  id: CardTextureId;
+  label: string;
+}> = [
+  { id: 'dots', label: 'จุดและลายทแยง' },
+  { id: 'smooth', label: 'เรียบใส' },
+  { id: 'grid', label: 'ตารางมินิมอล' },
+  { id: 'waves', label: 'คลื่นฟอยล์' },
+];
+
+export const CARD_STYLES: Array<{
+  id: CardStyleId;
+  label: string;
+  description: string;
+}> = [
+  { id: 'classic', label: 'แบบเดิม', description: 'ขอบโค้งมนเรียบหรู' },
+  { id: 'ticket', label: 'แบบตั๋ว', description: 'ขอบหยักซ้าย-ขวา' },
+  { id: 'receipt', label: 'แบบบิลล์', description: 'รอยฉีกด้านล่างและเส้นประ' },
+];
+
+export const DEFAULT_THEME_PREFS: ThemePreferences = {
+  appTheme: 'sky',
+  cardFoil: 'aurora',
+  cardTexture: 'dots',
+  cardStyle: 'classic',
+};
+
+export function resolveAppTheme(theme?: string | null): AppThemeId {
+  return APP_THEMES.some((t) => t.id === theme)
+    ? (theme as AppThemeId)
+    : DEFAULT_THEME_PREFS.appTheme;
+}
+
+export function resolveCardFoil(foil?: string | null): CardFoilId {
+  return CARD_FOILS.some((f) => f.id === foil)
+    ? (foil as CardFoilId)
+    : DEFAULT_THEME_PREFS.cardFoil;
+}
+
+export function resolveCardTexture(texture?: string | null): CardTextureId {
+  return CARD_TEXTURES.some((t) => t.id === texture)
+    ? (texture as CardTextureId)
+    : DEFAULT_THEME_PREFS.cardTexture;
+}
+
+export function resolveCardStyle(style?: string | null): CardStyleId {
+  return CARD_STYLES.some((s) => s.id === style)
+    ? (style as CardStyleId)
+    : DEFAULT_THEME_PREFS.cardStyle;
+}
+
+export function applyAppThemeToDocument(themeId: AppThemeId): void {
+  document.documentElement.dataset.appTheme = themeId;
+}

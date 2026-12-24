@@ -1,0 +1,358 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Reusable Validation Helpers ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalDateKey(val) {
+      return val is string && (val.size() == 0 || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function isValidIso(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isOptionalIso(val) {
+      return val == null || isValidIso(val);
+    }
+
+    function isOptionalImageDataUrl(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen && val.matches('^data:image/.*'));
+    }
+
+    function isValidAppTheme(val) {
+      return val in ['sky', 'mint', 'lavender', 'peach', 'butter'];
+    }
+
+    function isValidCardFoil(val) {
+      return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral'];
+    }
+
+    function isValidCardTexture(val) {
+      return val in ['dots', 'smooth', 'grid', 'waves'];
+    }
+
+    function isValidCardStyle(val) {
+      return val in ['classic', 'ticket', 'receipt'];
+    }
+
+    function isValidAttendanceStatus(val) {
+      return val in ['present', 'absent', 'late', 'holiday', 'other'];
+    }
+
+    function isBoundedListQuery(maxLimit) {
+      return request.query.limit != null && request.query.limit <= maxLimit;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidProfile(profile) {
+      return profile is map
+        && profile.keys().hasAll(['displayName', 'bio', 'avatarDataUrl'])
+        && profile.keys().hasOnly([
+          'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
+          'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
+          'appTheme', 'cardFoil', 'cardTexture', 'cardStyle'
+        ])
+        && profile.displayName is string && profile.displayName.size() <= 60
+        && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
+        && (!('room' in profile) || (profile.room is string && profile.room.size() <= 16))
+        && (!('classroom' in profile) || (profile.classroom is string && profile.classroom.size() <= 32))
+        && (!('birthday' in profile) || (profile.birthday is string && profile.birthday.size() <= 10))
+        && profile.bio is string && profile.bio.size() <= 160
+        && isOptionalImageDataUrl(profile.avatarDataUrl, 260000)
+        && (!('cardBgDataUrl' in profile) || isOptionalImageDataUrl(profile.cardBgDataUrl, 320000))
+        && (!('cardBackBgDataUrl' in profile) || isOptionalImageDataUrl(profile.cardBackBgDataUrl, 320000))
+        && (!('appTheme' in profile) || isValidAppTheme(profile.appTheme))
+        && (!('cardFoil' in profile) || isValidCardFoil(profile.cardFoil))
+        && (!('cardTexture' in profile) || isValidCardTexture(profile.cardTexture))
+        && (!('cardStyle' in profile) || isValidCardStyle(profile.cardStyle));
+    }
+
+    function isValidAccount(data, docId) {
+      return data.keys().hasAll([
+          'id', 'username', 'handle', 'salt', 'passwordHash', 'resetKeyHash',
+          'profileCompleted', 'profile', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'username', 'handle', 'salt', 'passwordHash', 'resetKeyHash',
+          'profileCompleted', 'profile', 'createdAt', 'updatedAt', 'deletedAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 40
+        && data.handle is string && data.handle.size() >= 3 && data.handle.size() <= 40
+        && data.salt is string && data.salt.size() >= 1 && data.salt.size() <= 128
+        && data.passwordHash is string && data.passwordHash.size() >= 1 && data.passwordHash.size() <= 128
+        && data.resetKeyHash is string && data.resetKeyHash.size() >= 1 && data.resetKeyHash.size() <= 128
+        && data.profileCompleted is bool
+        && isValidProfile(data.profile)
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt)
+        && (!('deletedAt' in data) || isOptionalIso(data.deletedAt));
+    }
+
+    function isValidAttendance(data, docId) {
+      return data.keys().hasAll(['id', 'accountId', 'dateKey', 'status', 'reason', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'accountId', 'dateKey', 'status', 'reason', 'updatedAt'])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidId(data.accountId)
+        && isValidDateKey(data.dateKey)
+        && isValidAttendanceStatus(data.status)
+        && data.reason is string && data.reason.size() <= 200
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidTask(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subject', 'description', 'assignedDate', 'dueDate',
+          'createdByAccountId', 'createdAt', 'completions', 'reactions'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subject', 'description', 'assignedDate', 'dueDate',
+          'imageDataUrl', 'createdByAccountId', 'createdAt', 'editedAt',
+          'completions', 'reactions'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
+        && data.description is string && data.description.size() <= 600
+        && isOptionalDateKey(data.assignedDate)
+        && isOptionalDateKey(data.dueDate)
+        && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
+        && isValidId(data.createdByAccountId)
+        && isValidIso(data.createdAt)
+        && (!('editedAt' in data) || isOptionalIso(data.editedAt))
+        && data.completions is list && data.completions.size() <= 200
+        && (data.completions.size() == 0 || data.completions[0] is map)
+        && data.reactions is list && data.reactions.size() <= 200
+        && (data.reactions.size() == 0 || data.reactions[0] is map);
+    }
+
+    function isValidFileAttachment(att) {
+      return att == null || (
+        att is map
+        && att.keys().hasAll(['name', 'mimeType', 'size', 'dataUrl'])
+        && att.keys().hasOnly(['name', 'mimeType', 'size', 'dataUrl'])
+        && att.name is string && att.name.size() <= 200
+        && att.mimeType is string && att.mimeType.size() <= 120
+        && att.size is number && att.size >= 0 && att.size <= 600000
+        && att.dataUrl is string && att.dataUrl.size() <= 720000 && att.dataUrl.matches('^data:.*')
+      );
+    }
+
+    function isValidPost(data, docId) {
+      return data.keys().hasAll([
+          'id', 'createdByAccountId', 'text', 'reactions', 'comments', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'createdByAccountId', 'text', 'imageDataUrl', 'fileAttachment',
+          'attachedTaskId', 'reactions', 'comments', 'createdAt', 'editedAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidId(data.createdByAccountId)
+        && data.text is string && data.text.size() <= 1200
+        && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
+        && (!('fileAttachment' in data) || isValidFileAttachment(data.fileAttachment))
+        && (!('attachedTaskId' in data) || data.attachedTaskId == null || isValidId(data.attachedTaskId))
+        && data.reactions is list && data.reactions.size() <= 200
+        && (data.reactions.size() == 0 || data.reactions[0] is map)
+        && data.comments is list && data.comments.size() <= 200
+        && (data.comments.size() == 0 || data.comments[0] is map)
+        && isValidIso(data.createdAt)
+        && (!('editedAt' in data) || isOptionalIso(data.editedAt));
+    }
+
+    function isValidStoredSchedule(sched, maxEntries) {
+      return sched == null || (
+        sched is map
+        && sched.keys().hasAll(['fileName', 'mimeType', 'uploadedAt', 'subjects', 'entries'])
+        && sched.keys().hasOnly(['fileName', 'mimeType', 'previewDataUrl', 'uploadedAt', 'classLabel', 'subjects', 'entries'])
+        && sched.fileName is string && sched.fileName.size() <= 200
+        && sched.mimeType is string && sched.mimeType.size() <= 100
+        && (!('previewDataUrl' in sched) || isOptionalImageDataUrl(sched.previewDataUrl, 300000))
+        && isValidIso(sched.uploadedAt)
+        && (!('classLabel' in sched) || (sched.classLabel is string && sched.classLabel.size() <= 40))
+        && sched.subjects is list && sched.subjects.size() <= 100
+        && (sched.subjects.size() == 0 || sched.subjects[0] is string)
+        && sched.entries is list && sched.entries.size() <= maxEntries
+        && (sched.entries.size() == 0 || sched.entries[0] is map)
+      );
+    }
+
+    function isValidSchedulesDoc(data, docId) {
+      return data.keys().hasAll(['accountId', 'updatedAt'])
+        && data.keys().hasOnly(['accountId', 'classSchedule', 'examSchedule', 'updatedAt'])
+        && data.accountId == docId
+        && isValidId(data.accountId)
+        && (!('classSchedule' in data) || isValidStoredSchedule(data.classSchedule, 200))
+        && (!('examSchedule' in data) || isValidStoredSchedule(data.examSchedule, 300))
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidReactionPrefs(data, docId) {
+      return data.keys().hasAll(['accountId', 'quickEmojis', 'recentEmojis', 'updatedAt'])
+        && data.keys().hasOnly(['accountId', 'quickEmojis', 'recentEmojis', 'updatedAt'])
+        && data.accountId == docId
+        && isValidId(data.accountId)
+        && data.quickEmojis is list && data.quickEmojis.size() <= 4
+        && (data.quickEmojis.size() == 0 || data.quickEmojis[0] is string)
+        && data.recentEmojis is list && data.recentEmojis.size() <= 2
+        && (data.recentEmojis.size() == 0 || data.recentEmojis[0] is string)
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidSharedCard(data) {
+      return data.keys().hasAll([
+          'handle', 'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
+          'bio', 'appTheme', 'cardFoil', 'cardTexture', 'cardStyle', 'savedAt'
+        ])
+        && data.keys().hasOnly([
+          'handle', 'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
+          'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
+          'appTheme', 'cardFoil', 'cardTexture', 'cardStyle',
+          'todayStatus', 'todayUpdatedAt', 'savedAt'
+        ])
+        && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.gradeLevel is string && data.gradeLevel.size() <= 12
+        && data.room is string && data.room.size() <= 12
+        && data.classroom is string && data.classroom.size() <= 24
+        && data.birthday is string && data.birthday.size() <= 16
+        && data.bio is string && data.bio.size() <= 200
+        && (!('avatarDataUrl' in data) || isOptionalImageDataUrl(data.avatarDataUrl, 260000))
+        && (!('cardBgDataUrl' in data) || isOptionalImageDataUrl(data.cardBgDataUrl, 320000))
+        && (!('cardBackBgDataUrl' in data) || isOptionalImageDataUrl(data.cardBackBgDataUrl, 320000))
+        && isValidAppTheme(data.appTheme)
+        && isValidCardFoil(data.cardFoil)
+        && isValidCardTexture(data.cardTexture)
+        && isValidCardStyle(data.cardStyle)
+        && (!('todayStatus' in data) || data.todayStatus == null || isValidAttendanceStatus(data.todayStatus))
+        && (!('todayUpdatedAt' in data) || isOptionalIso(data.todayUpdatedAt))
+        && isValidIso(data.savedAt);
+    }
+
+    // ---------- Collection Rules ----------
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if isBoundedListQuery(200);
+      allow create: if isValidId(accountId) && isValidAccount(incoming(), accountId);
+      allow update: if isValidId(accountId)
+        && isValidAccount(incoming(), accountId)
+        && incoming().id == existing().id
+        && incoming().username == existing().username
+        && incoming().handle == existing().handle
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'profileCompleted', 'profile', 'salt', 'passwordHash', 'resetKeyHash',
+          'updatedAt', 'deletedAt'
+        ]);
+      allow delete: if isValidId(accountId) && existing().deletedAt is string;
+    }
+
+    match /attendance/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if isBoundedListQuery(500);
+      allow create: if isValidId(recordId) && isValidAttendance(incoming(), recordId);
+      allow update: if isValidId(recordId)
+        && isValidAttendance(incoming(), recordId)
+        && incoming().id == existing().id
+        && incoming().accountId == existing().accountId
+        && incoming().dateKey == existing().dateKey
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reason', 'updatedAt']);
+      allow delete: if isValidId(recordId);
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId);
+      allow list: if isBoundedListQuery(200);
+      allow create: if isValidId(taskId) && isValidTask(incoming(), taskId);
+      allow update: if isValidId(taskId)
+        && isValidTask(incoming(), taskId)
+        && incoming().id == existing().id
+        && incoming().createdByAccountId == existing().createdByAccountId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subject', 'description', 'assignedDate', 'dueDate', 'imageDataUrl', 'editedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['completions'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+        );
+      allow delete: if isValidId(taskId);
+    }
+
+    match /posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if isBoundedListQuery(200);
+      allow create: if isValidId(postId) && isValidPost(incoming(), postId);
+      allow update: if isValidId(postId)
+        && isValidPost(incoming(), postId)
+        && incoming().id == existing().id
+        && incoming().createdByAccountId == existing().createdByAccountId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
+        );
+      allow delete: if isValidId(postId);
+    }
+
+    match /schedules/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if false;
+      allow create: if isValidId(accountId) && isValidSchedulesDoc(incoming(), accountId);
+      allow update: if isValidId(accountId)
+        && isValidSchedulesDoc(incoming(), accountId)
+        && incoming().accountId == existing().accountId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['classSchedule', 'examSchedule', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /reactionPrefs/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if false;
+      allow create: if isValidId(accountId) && isValidReactionPrefs(incoming(), accountId);
+      allow update: if isValidId(accountId)
+        && isValidReactionPrefs(incoming(), accountId)
+        && incoming().accountId == existing().accountId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['quickEmojis', 'recentEmojis', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /sharedCards/{code} {
+      allow get: if isValidId(code) && code.size() >= 6 && code.size() <= 32;
+      allow list: if false;
+      allow create, update: if isValidId(code)
+        && code.size() >= 6 && code.size() <= 32
+        && isValidSharedCard(incoming());
+      allow delete: if false;
+    }
+  }
+}

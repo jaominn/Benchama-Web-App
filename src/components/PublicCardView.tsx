@@ -1,0 +1,204 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { AlertCircle, ArrowLeft, Cake, Loader2 } from 'lucide-react';
+import {
+  formatClassLabel,
+  formatRoomSyncCode,
+  formatThaiBirthday,
+} from '../lib/benchamaAuth';
+import {
+  ATTENDANCE_META,
+  formatThaiTime,
+} from '../lib/benchamaData';
+import {
+  FOIL_PALETTES,
+  decodeInlineCardPayload,
+  fetchSharedCard,
+  snapshotToAccount,
+  type PublicCardSnapshot,
+} from '../lib/benchamaShare';
+import {
+  resolveCardFoil,
+  resolveCardStyle,
+  resolveCardTexture,
+} from '../lib/benchamaTheme';
+import { StudentIdCard3D } from './StudentIdCard3D';
+
+interface PublicCardViewProps {
+  code: string | null;
+  inlinePayload: string | null;
+  isSignedIn: boolean;
+  onExit: () => void;
+}
+
+export function PublicCardView({
+  code,
+  inlinePayload,
+  isSignedIn,
+  onExit,
+}: PublicCardViewProps) {
+  const [snapshot, setSnapshot] = useState<PublicCardSnapshot | null>(() =>
+    inlinePayload ? decodeInlineCardPayload(inlinePayload) : null
+  );
+  const [loading, setLoading] = useState<boolean>(() => Boolean(code && !inlinePayload));
+  const [notFound, setNotFound] = useState<boolean>(
+    () => !code && (!inlinePayload || !decodeInlineCardPayload(inlinePayload))
+  );
+
+  useEffect(() => {
+    if (!code) return;
+    let active = true;
+    setLoading(true);
+    setNotFound(false);
+    void fetchSharedCard(code).then((data) => {
+      if (!active) return;
+      if (data) {
+        setSnapshot(data);
+        setNotFound(false);
+      } else if (inlinePayload) {
+        const decoded = decodeInlineCardPayload(inlinePayload);
+        setSnapshot(decoded);
+        setNotFound(!decoded);
+      } else {
+        setNotFound(true);
+      }
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [code, inlinePayload]);
+
+  const foilId = resolveCardFoil(snapshot?.cardFoil);
+  const palette = FOIL_PALETTES[foilId];
+  const bgStyle = {
+    '--share-c1': palette.bgStops[0],
+    '--share-c2': palette.bgStops[1],
+    '--share-c3': palette.bgStops[2],
+    '--share-c4': palette.bgStops[3],
+  } as CSSProperties;
+
+  if (loading) {
+    return (
+      <main
+        className="benchama-share-screen min-h-dvh w-full flex flex-col items-center justify-center px-5 py-10"
+        style={bgStyle}
+      >
+        <div className="benchama-card px-7 py-6 flex items-center gap-3 text-[15px] font-medium text-[#2b3036]">
+          <Loader2 className="w-5 h-5 animate-spin text-[var(--app-accent)]" />
+          <span>กำลังโหลดการ์ด BenchamaID...</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (notFound || !snapshot) {
+    return (
+      <main className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 py-10">
+        <div className="benchama-card animate-benchama-card w-full max-w-[400px] p-7 text-center">
+          <div className="w-12 h-12 rounded-full bg-[#fff1f2] text-[#b42318] flex items-center justify-center mx-auto mb-3.5">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h1 className="text-[20px] font-bold text-[#222831]">
+            ไม่พบโปรไฟล์ที่แชร์นี้
+          </h1>
+          <p className="mt-2 text-[14px] leading-relaxed text-[#5c6d80]">
+            ลิงก์อาจหมดอายุหรือไม่ถูกต้อง กรุณาขอลิงก์ใหม่อีกครั้ง
+          </p>
+          <button
+            type="button"
+            onClick={onExit}
+            className="benchama-primary-btn mt-5 h-[44px] px-7 text-[15px] font-semibold cursor-pointer"
+          >
+            {isSignedIn ? 'กลับสู่แอป' : 'เข้าสู่ระบบ BenchamaID'}
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const { account, todayRecord } = snapshotToAccount(snapshot);
+  const classroom = formatClassLabel(account.profile);
+  const syncCode = formatRoomSyncCode(account.profile);
+  const birthdayLabel = formatThaiBirthday(account.profile.birthday);
+
+  return (
+    <main
+      className="benchama-share-screen relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 py-6 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y"
+      style={bgStyle}
+    >
+      <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--a" />
+      <div aria-hidden="true" className="benchama-share-orb benchama-share-orb--b" />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 bg-white/22" />
+
+      <div className="relative z-10 w-full max-w-[440px] flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onExit}
+          className="h-10 pl-3 pr-4 rounded-full bg-white/85 hover:bg-white backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#222831] transition-all active:scale-[0.96] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" strokeWidth={2.4} />
+          <span>{isSignedIn ? 'กลับสู่แอป' : 'เข้าสู่ระบบ'}</span>
+        </button>
+
+        <span className="text-[14px] font-bold text-[#1f262e]/85 tracking-[-0.01em]">
+          BenchamaID
+        </span>
+      </div>
+
+      <div className="relative z-10 w-full max-w-[420px] min-w-0 my-auto py-8 animate-benchama-modal space-y-4">
+        <StudentIdCard3D
+          account={account}
+          todayRecord={todayRecord}
+          foilId={resolveCardFoil(snapshot.cardFoil)}
+          textureId={resolveCardTexture(snapshot.cardTexture)}
+          cardStyle={resolveCardStyle(snapshot.cardStyle)}
+        />
+
+        <section className="rounded-[28px] bg-white/92 backdrop-blur-md shadow-[0_14px_36px_rgba(15,23,42,0.12)] px-6 py-5 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-[20px] font-bold text-[#222831] truncate">
+                {snapshot.displayName}
+              </h1>
+              <p className="text-[14px] text-[#5f7690] truncate">
+                @{snapshot.handle}
+                {classroom ? ` · ${classroom}` : ''}
+              </p>
+            </div>
+            {syncCode && (
+              <span className="text-[12.5px] font-bold text-[#475569] bg-[#eef2f6] px-2.5 py-1 rounded-full shrink-0 tabular-nums">
+                {syncCode}
+              </span>
+            )}
+          </div>
+
+          {snapshot.bio && (
+            <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
+              {snapshot.bio}
+            </p>
+          )}
+
+          {birthdayLabel && (
+            <p className="inline-flex items-center gap-1.5 text-[13px] text-[#4e6073] tabular-nums">
+              <Cake className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
+              <span>วันเกิด {birthdayLabel}</span>
+            </p>
+          )}
+
+          {todayRecord && (
+            <p className="text-[13px] text-[#5f7690]">
+              สถานะวันนี้ ·{' '}
+              <span className="font-semibold text-[#222831]">
+                {ATTENDANCE_META[todayRecord.status].label}
+              </span>
+              {' · '}
+              {formatThaiTime(todayRecord.updatedAt)} น.
+            </p>
+          )}
+        </section>
+      </div>
+
+      <div className="relative z-10 h-2 shrink-0" />
+    </main>
+  );
+}

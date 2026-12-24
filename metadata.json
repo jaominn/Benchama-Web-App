@@ -1,0 +1,8 @@
+{
+  "name": "Remix BenchamaID — Benchamarachuthit",
+  "description": "ระบบเข้าสู่ระบบ สมัครบัญชี และสร้างโปรไฟล์ BenchamaID สำหรับโรงเรียนเบญจมราชูทิศ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

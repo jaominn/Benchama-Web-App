@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "BenchamaAccount": {
+      "title": "BenchamaAccount",
+      "description": "BenchamaID student account and card profile synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "handle": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "salt": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "passwordHash": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "resetKeyHash": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "profileCompleted": { "type": "boolean" },
+        "profile": { "type": "object" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "deletedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "id",
+        "username",
+        "handle",
+        "salt",
+        "passwordHash",
+        "resetKeyHash",
+        "profileCompleted",
+        "profile",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance status record for a student account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["present", "absent", "late", "holiday", "other"] },
+        "reason": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "accountId", "dateKey", "status", "reason", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Classroom assignment/homework item shared across devices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 600 },
+        "assignedDate": { "type": "string", "maxLength": 10 },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "imageDataUrl": { "type": "string", "maxLength": 700000 },
+        "createdByAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "editedAt": { "type": "string", "maxLength": 40 },
+        "completions": { "type": "array" },
+        "reactions": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "title",
+        "subject",
+        "description",
+        "assignedDate",
+        "dueDate",
+        "createdByAccountId",
+        "createdAt",
+        "completions",
+        "reactions"
+      ]
+    },
+    "DiscussionPost": {
+      "title": "DiscussionPost",
+      "description": "Discussion feed post with comments, reactions, and optional attachments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "maxLength": 1200 },
+        "imageDataUrl": { "type": "string", "maxLength": 700000 },
+        "fileAttachment": { "type": "object" },
+        "attachedTaskId": { "type": "string", "maxLength": 128 },
+        "reactions": { "type": "array" },
+        "comments": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "editedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "id",
+        "createdByAccountId",
+        "text",
+        "reactions",
+        "comments",
+        "createdAt"
+      ]
+    },
+    "AccountSchedules": {
+      "title": "AccountSchedules",
+      "description": "Uploaded class and exam timetables synced for an account.",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classSchedule": { "type": "object" },
+        "examSchedule": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["accountId", "updatedAt"]
+    },
+    "UserReactionPrefs": {
+      "title": "UserReactionPrefs",
+      "description": "Quick and recent emoji preferences for an account.",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quickEmojis": { "type": "array" },
+        "recentEmojis": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["accountId", "quickEmojis", "recentEmojis", "updatedAt"]
+    },
+    "PublicCardSnapshot": {
+      "title": "PublicCardSnapshot",
+      "description": "Shareable public snapshot of a BenchamaID card.",
+      "type": "object",
+      "properties": {
+        "handle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "gradeLevel": { "type": "string", "maxLength": 12 },
+        "room": { "type": "string", "maxLength": 12 },
+        "classroom": { "type": "string", "maxLength": 24 },
+        "birthday": { "type": "string", "maxLength": 16 },
+        "bio": { "type": "string", "maxLength": 200 },
+        "avatarDataUrl": { "type": "string", "maxLength": 260000 },
+        "cardBgDataUrl": { "type": "string", "maxLength": 320000 },
+        "cardBackBgDataUrl": { "type": "string", "maxLength": 320000 },
+        "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter"] },
+        "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral"] },
+        "cardTexture": { "type": "string", "enum": ["dots", "smooth", "grid", "waves"] },
+        "cardStyle": { "type": "string", "enum": ["classic", "ticket", "receipt"] },
+        "todayStatus": { "type": "string", "enum": ["present", "absent", "late", "holiday", "other"] },
+        "todayUpdatedAt": { "type": "string", "maxLength": 40 },
+        "savedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "handle",
+        "displayName",
+        "gradeLevel",
+        "room",
+        "classroom",
+        "birthday",
+        "bio",
+        "appTheme",
+        "cardFoil",
+        "cardTexture",
+        "cardStyle",
+        "savedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BenchamaAccount" },
+      "description": "BenchamaID user accounts and card profiles."
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance records."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Shared classroom assignments and completion/reaction records."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/DiscussionPost" },
+      "description": "Shared discussion feed posts, reactions, and comments."
+    },
+    "/schedules/{accountId}": {
+      "schema": { "$ref": "#/entities/AccountSchedules" },
+      "description": "Per-account scanned class and exam schedules."
+    },
+    "/reactionPrefs/{accountId}": {
+      "schema": { "$ref": "#/entities/UserReactionPrefs" },
+      "description": "Per-account emoji reaction shortcuts."
+    },
+    "/sharedCards/{code}": {
+      "schema": { "$ref": "#/entities/PublicCardSnapshot" },
+      "description": "Publicly shared BenchamaID card snapshots accessible by short link."
+    }
+  }
+}
