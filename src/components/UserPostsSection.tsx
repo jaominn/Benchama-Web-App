@@ -11,7 +11,7 @@ import {
   Send,
   Trash2,
   User,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   listAllAccounts,
   subscribeAccountsUpdated,

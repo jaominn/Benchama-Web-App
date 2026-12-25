@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, Pencil, Plus, RotateCcw, SmilePlus, User, X } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, RotateCcw, SmilePlus, User, X } from './AppIcons';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import {
   DEFAULT_QUICK_EMOJIS,

@@ -13,7 +13,7 @@ import {
   User,
   Users,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import { ViewportPortal } from './ViewportPortal';
 import {
   formatRoomSyncCode,

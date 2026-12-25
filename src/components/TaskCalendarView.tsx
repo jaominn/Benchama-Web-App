@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Globe, Plus, Users } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Globe, Plus, Users } from './AppIcons';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import {
   formatThaiDateFromKey,

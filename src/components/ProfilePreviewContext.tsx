@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, Send, Share2, Star, X } from 'lucide-react';
+import { CheckCircle2, Send, Share2, Star, X } from './AppIcons';
 import {
   listAllAccounts,
   subscribeAccountsUpdated,

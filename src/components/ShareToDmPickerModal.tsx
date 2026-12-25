@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Link2, Send, User, X } from 'lucide-react';
+import { Check, Link2, Send, User, X } from './AppIcons';
 import {
   formatClassLabel,
   listAllAccounts,

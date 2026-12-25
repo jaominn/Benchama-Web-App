@@ -40,7 +40,7 @@ import {
   Trash2,
   User,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,

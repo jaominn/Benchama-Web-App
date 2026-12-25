@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, RotateCcw } from './AppIcons';
 import {
   type BenchamaAccount,
   formatThaiRecoveryDeadline,

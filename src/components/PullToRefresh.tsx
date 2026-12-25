@@ -4,7 +4,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ArrowDown, Loader2 } from 'lucide-react';
+import { ArrowDown, Loader2 } from './AppIcons';
 import { ViewportPortal } from './ViewportPortal';
 
 interface PullToRefreshProps {

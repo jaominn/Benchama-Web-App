@@ -30,7 +30,7 @@ import {
   User,
   UserCog,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   ACCOUNT_RECOVERY_DAYS,
   GRADE_OPTIONS,
@@ -2616,7 +2616,8 @@ export function BenchamaIdTab({
   return (
     <div
       key="card"
-      className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-10 sm:pt-12 md:pt-14 pb-28"
+      className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 sm:pt-12 md:pt-14 pb-28"
+      style={{ paddingTop: 'max(2.5rem, calc(env(safe-area-inset-top, 0px) + 0.85rem))' }}
     >
       <header className="mb-6 flex items-center justify-between gap-3">
         <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">

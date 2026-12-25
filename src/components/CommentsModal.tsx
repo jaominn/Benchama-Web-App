@@ -9,7 +9,7 @@ import {
   Trash2,
   User,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
 import type { PostComment } from '../lib/benchamaDiscussion';

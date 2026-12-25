@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { User, X } from 'lucide-react';
+import { User, X } from './AppIcons';
 import { listAllAccounts, type BenchamaAccount } from '../lib/benchamaAuth';
 import { getTodayAttendance, type AttendanceRecord } from '../lib/benchamaData';
 import {

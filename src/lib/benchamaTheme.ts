@@ -216,6 +216,11 @@ export function resolveCardStyle(style?: string | null): CardStyleId {
 
 export function applyAppThemeToDocument(themeId: AppThemeId): void {
   document.documentElement.dataset.appTheme = themeId;
+  const themeSwatch = APP_THEMES.find((t) => t.id === themeId)?.swatch ?? '#74bcff';
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', themeSwatch);
+  }
 }
 
 export function applyAppBgTextureToDocument(textureId: AppBgTextureId): void {

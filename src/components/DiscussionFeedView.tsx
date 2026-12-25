@@ -16,7 +16,7 @@ import {
   Trash2,
   User,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import { CommentsModal } from './CommentsModal';
 import { DmSharedCardBubble } from './DmSharedCardView';
 import { EmojiReactionControl } from './EmojiReactionBar';

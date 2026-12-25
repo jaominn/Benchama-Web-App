@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Send } from 'lucide-react';
+import { Send } from './AppIcons';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import { SearchUicon } from './Uicons';
 

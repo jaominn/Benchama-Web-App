@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Star,
   User,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   formatClassLabel,
   isAccountActiveNow,

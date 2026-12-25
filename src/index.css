@@ -93,17 +93,35 @@
 }
 
 @layer base {
+  html {
+    background-color: var(--app-bg-1, #74bcff);
+    overflow-x: clip;
+  }
+
   html,
   body {
     font-family: var(--font-sans);
     color: var(--color-benchama-ink);
-    background-color: #ffffff;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: none;
     touch-action: pan-x pan-y;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: #ffffff;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
   }
 
   button,

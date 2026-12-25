@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, Send, Share2, Star, User, X } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Send, Share2, Star, User, X } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -106,7 +106,10 @@ export function SearchUsersTab({
 
   return (
     <PullToRefresh onRefresh={handleSearchRefresh}>
-      <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-10 sm:pt-12 md:pt-14 pb-28">
+      <div
+        className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 sm:pt-12 md:pt-14 pb-28"
+        style={{ paddingTop: 'max(2.5rem, calc(env(safe-area-inset-top, 0px) + 0.85rem))' }}
+      >
         <header className="mb-5">
           <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
             {t('ค้นหาผู้ใช้', 'Search Users')}

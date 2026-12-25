@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { AlertCircle, Camera, ChevronDown } from 'lucide-react';
+import { AlertCircle, Camera, ChevronDown } from './AppIcons';
 import {
   GRADE_OPTIONS,
   ROOM_OPTIONS,

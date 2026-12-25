@@ -14,7 +14,7 @@ import {
   Trash2,
   Upload,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import type { BenchamaProfile } from '../lib/benchamaAuth';
 import {
   THAI_DAY_NAMES,

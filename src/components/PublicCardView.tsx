@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { AlertCircle, ArrowLeft, Cake, IdCard, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Cake, IdCard, Loader2 } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -99,8 +99,12 @@ export function PublicCardView({
   if (loading) {
     return (
       <main
-        className="benchama-share-screen min-h-dvh w-full flex flex-col items-center justify-center px-5 py-10"
-        style={bgStyle}
+        className="benchama-share-screen min-h-dvh w-full flex flex-col items-center justify-center px-5"
+        style={{
+          ...bgStyle,
+          paddingTop: 'max(2.5rem, calc(env(safe-area-inset-top, 0px) + 1rem))',
+          paddingBottom: 'max(2.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
+        }}
       >
         <div className="benchama-card px-7 py-6 flex items-center gap-3 text-[15px] font-medium text-[#2b3036]">
           <Loader2 className="w-5 h-5 animate-spin text-[var(--app-accent)]" />
@@ -112,7 +116,13 @@ export function PublicCardView({
 
   if (notFound || !snapshot) {
     return (
-      <main className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 py-10">
+      <main
+        className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5"
+        style={{
+          paddingTop: 'max(2.5rem, calc(env(safe-area-inset-top, 0px) + 1rem))',
+          paddingBottom: 'max(2.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
+        }}
+      >
         <div className="benchama-card animate-benchama-card w-full max-w-[400px] p-7 text-center">
           <div className="w-12 h-12 rounded-full bg-[#fff1f2] text-[#b42318] flex items-center justify-center mx-auto mb-3.5">
             <AlertCircle className="w-6 h-6" />
@@ -142,8 +152,12 @@ export function PublicCardView({
 
   return (
     <main
-      className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 py-6 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
-      style={bgStyle}
+      className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
+      style={{
+        ...bgStyle,
+        paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
+        paddingBottom: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+      }}
     >
       {(bgMode === 'gradient' || bgMode === 'pastel') && (
         <>

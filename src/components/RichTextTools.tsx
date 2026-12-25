@@ -18,7 +18,7 @@ import {
   Table2,
   Type,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import { MentionText } from './MentionTools';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Pencil, RotateCcw, X } from 'lucide-react';
+import { CheckCircle2, Pencil, RotateCcw, X } from './AppIcons';
 import {
   DEFAULT_QUICK_EMOJIS,
   EMOJI_GROUPS,

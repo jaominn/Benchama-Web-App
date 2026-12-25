@@ -8,7 +8,7 @@ import {
   Plus,
   Trash2,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import { ViewportPortal } from './ViewportPortal';
 import {

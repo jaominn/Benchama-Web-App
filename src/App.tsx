@@ -332,7 +332,13 @@ function AppContent() {
   const isCreateProfile = screen === 'create-profile' && Boolean(account);
 
   return (
-    <main className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 sm:px-8 py-8 sm:py-10 md:py-12">
+    <main
+      className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 sm:px-8"
+      style={{
+        paddingTop: 'max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem))',
+        paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
+      }}
+    >
       {isCreateProfile && account ? (
         <div
           key="create-profile"

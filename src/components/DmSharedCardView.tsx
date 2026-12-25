@@ -17,7 +17,7 @@ import {
   MessageSquare,
   ChevronRight,
   BookOpen,
-} from 'lucide-react';
+} from './AppIcons';
 import { getSpecialSyncCode, type BenchamaAccount } from '../lib/benchamaAuth';
 import {
   ATTENDANCE_META,

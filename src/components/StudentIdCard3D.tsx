@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
-import { Cake, IdCard, Star, User } from 'lucide-react';
+import { Cake, IdCard, Star, User } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,

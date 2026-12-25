@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import { User } from 'lucide-react';
+import { User } from './AppIcons';
 import {
   formatClassLabel,
   listAllAccounts,

@@ -16,7 +16,7 @@ import {
   Star,
   User,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   listAllAccounts,
   subscribeAccountsUpdated,

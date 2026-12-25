@@ -14,7 +14,7 @@ import {
   Loader2,
   Send,
   X,
-} from 'lucide-react';
+} from './AppIcons';
 import {
   resizeImageFileToDataUrl,
   type BenchamaAccount,
