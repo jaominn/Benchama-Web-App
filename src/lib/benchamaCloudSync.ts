@@ -6,6 +6,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   setDoc,
   updateDoc,
@@ -673,6 +674,66 @@ export async function fetchSharedCardFromCloud(
   }
 }
 
+export function subscribeSharedCardFromCloud(
+  code: string,
+  onUpdate: (card: PublicCardSnapshot | null, exists: boolean) => void
+): () => void {
+  if (!/^[A-Za-z0-9_-]{6,32}$/.test(code)) {
+    onUpdate(null, false);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'sharedCards', code),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null, false);
+        return;
+      }
+      onUpdate(snap.data() as PublicCardSnapshot, true);
+    },
+    (err) => {
+      logFirestoreError(err, OperationType.GET, `sharedCards/${code}`);
+      onUpdate(null, false);
+    }
+  );
+}
+
+export function subscribePostByIdFromCloud(
+  postId: string,
+  onUpdate: (post: DiscussionPost | null) => void
+): () => void {
+  if (!VALID_ID_RE.test(postId)) return () => {};
+  return onSnapshot(
+    doc(db, 'posts', postId),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(snap.data() as DiscussionPost);
+    },
+    (err) => logFirestoreError(err, OperationType.GET, `posts/${postId}`)
+  );
+}
+
+export function subscribeTaskByIdFromCloud(
+  taskId: string,
+  onUpdate: (task: TaskItem | null) => void
+): () => void {
+  if (!VALID_ID_RE.test(taskId)) return () => {};
+  return onSnapshot(
+    doc(db, 'tasks', taskId),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      onUpdate(snap.data() as TaskItem);
+    },
+    (err) => logFirestoreError(err, OperationType.GET, `tasks/${taskId}`)
+  );
+}
+
 /* -------------------- Profile Stars Cloud API -------------------- */
 
 export async function pushProfileStarToCloud(
@@ -1012,7 +1073,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
   void testFirestoreConnection();
 
   const unsubAccounts = onSnapshot(
-    query(collection(db, 'accounts'), limit(200)),
+    query(collection(db, 'accounts'), orderBy('updatedAt', 'desc'), limit(200)),
     (snapshot) => {
       const list = snapshot.docs.map((d) => d.data() as BenchamaAccount);
       handlers.onAccounts(list);
@@ -1021,7 +1082,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
   );
 
   const unsubAttendance = onSnapshot(
-    query(collection(db, 'attendance'), limit(500)),
+    query(collection(db, 'attendance'), orderBy('updatedAt', 'desc'), limit(500)),
     (snapshot) => {
       const list = snapshot.docs.map((d) => d.data() as AttendanceRecord);
       handlers.onAttendance(list);
@@ -1030,7 +1091,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
   );
 
   const unsubTasks = onSnapshot(
-    query(collection(db, 'tasks'), limit(200)),
+    query(collection(db, 'tasks'), orderBy('createdAt', 'desc'), limit(200)),
     (snapshot) => {
       const list = snapshot.docs.map((d) => d.data() as TaskItem);
       handlers.onTasks(list);
@@ -1039,7 +1100,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
   );
 
   const unsubPosts = onSnapshot(
-    query(collection(db, 'posts'), limit(200)),
+    query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(200)),
     (snapshot) => {
       const list = snapshot.docs.map((d) => d.data() as DiscussionPost);
       handlers.onPosts(list);
@@ -1049,7 +1110,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
 
   const unsubStars = handlers.onProfileStars
     ? onSnapshot(
-        query(collection(db, 'profileStars'), limit(1000)),
+        query(collection(db, 'profileStars'), orderBy('createdAtMs', 'desc'), limit(1000)),
         (snapshot) => {
           const list = snapshot.docs.map((d) => d.data() as ProfileStarEvent);
           handlers.onProfileStars?.(list);
@@ -1060,7 +1121,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
 
   const unsubDms = handlers.onDirectMessages
     ? onSnapshot(
-        query(collection(db, 'directMessages'), limit(500)),
+        query(collection(db, 'directMessages'), orderBy('createdAtMs', 'desc'), limit(500)),
         (snapshot) => {
           const list = snapshot.docs.map((d) => d.data() as DirectMessage);
           handlers.onDirectMessages?.(list);
@@ -1080,6 +1141,8 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
 }
 
 export interface AccountSyncHandlers {
+  onAccount?: (account: BenchamaAccount) => void;
+  onAccountDeleted?: () => void;
   onSchedules: (schedules: AccountSchedules) => void;
   onReactionPrefs: (prefs: UserReactionPrefs) => void;
 }
@@ -1089,6 +1152,22 @@ export function subscribeAccountCloudSync(
   handlers: AccountSyncHandlers
 ): () => void {
   if (!VALID_ID_RE.test(accountId)) return () => {};
+
+  const unsubAccount = handlers.onAccount
+    ? onSnapshot(
+        doc(db, 'accounts', accountId),
+        (snapshot) => {
+          if (!snapshot.exists()) return;
+          const acc = snapshot.data() as BenchamaAccount;
+          if (acc.deletedAt) {
+            handlers.onAccountDeleted?.();
+            return;
+          }
+          handlers.onAccount?.(acc);
+        },
+        (err) => logFirestoreError(err, OperationType.GET, `accounts/${accountId}`)
+      )
+    : () => {};
 
   const unsubSchedules = onSnapshot(
     doc(db, 'schedules', accountId),
@@ -1119,6 +1198,7 @@ export function subscribeAccountCloudSync(
   );
 
   return () => {
+    unsubAccount();
     unsubSchedules();
     unsubPrefs();
   };

@@ -65,8 +65,9 @@ function readPosts(): DiscussionPost[] {
   try {
     const raw = localStorage.getItem(POSTS_STORAGE_KEY);
     if (!raw) {
-      cachedPostsRaw = null;
-      cachedPostsList = [];
+      if (cachedPostsList.length > 0) {
+        return cachedPostsList;
+      }
       return [];
     }
     if (raw === cachedPostsRaw) {
@@ -78,7 +79,7 @@ function readPosts(): DiscussionPost[] {
     cachedPostsList = list;
     return list;
   } catch {
-    return [];
+    return cachedPostsList;
   }
 }
 
@@ -102,6 +103,28 @@ export function replacePostsFromCloud(posts: DiscussionPost[]): void {
   }
   cachedPostsRaw = raw;
   cachedPostsList = posts;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(DATA_EVENTS.posts));
+  }
+}
+
+export function upsertPostFromCloud(post: DiscussionPost): void {
+  if (!post || typeof post.id !== 'string') return;
+  const current = readPosts();
+  const idx = current.findIndex((p) => p.id === post.id);
+  const next =
+    idx >= 0
+      ? current.map((p, i) => (i === idx ? post : p))
+      : [post, ...current];
+  const raw = JSON.stringify(next);
+  if (raw === cachedPostsRaw) return;
+  try {
+    localStorage.setItem(POSTS_STORAGE_KEY, raw);
+  } catch {
+    // Keep in-memory cache if localStorage is full
+  }
+  cachedPostsRaw = raw;
+  cachedPostsList = next;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DATA_EVENTS.posts));
   }

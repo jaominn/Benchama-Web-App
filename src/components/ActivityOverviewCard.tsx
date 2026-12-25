@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CalendarDays,
@@ -32,6 +32,7 @@ import {
   type AttendanceStatus,
   type TaskItem,
 } from '../lib/benchamaData';
+import { DATA_EVENTS } from '../lib/benchamaEvents';
 
 export type ActivityTabKey = 'attendance' | 'completed' | 'created';
 
@@ -102,6 +103,16 @@ export function ActivityHistoryModal({
   const [taskAssignedDate, setTaskAssignedDate] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskError, setTaskError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.attendance, bump);
+    window.addEventListener(DATA_EVENTS.tasks, bump);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.attendance, bump);
+      window.removeEventListener(DATA_EVENTS.tasks, bump);
+    };
+  }, []);
 
   const summary = useMemo(
     () => getUserActivitySummary(account.id),
@@ -685,6 +696,16 @@ export function ActivityOverviewCard({
 }: ActivityOverviewCardProps) {
   const [modalTab, setModalTab] = useState<ActivityTabKey | null>(null);
   const [localVersion, setLocalVersion] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setLocalVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.attendance, bump);
+    window.addEventListener(DATA_EVENTS.tasks, bump);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.attendance, bump);
+      window.removeEventListener(DATA_EVENTS.tasks, bump);
+    };
+  }, []);
 
   const summary = useMemo(
     () => getUserActivitySummary(account.id),

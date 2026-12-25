@@ -12,9 +12,9 @@ import {
 import {
   FOIL_PALETTES,
   decodeInlineCardPayload,
-  fetchSharedCard,
   resolveShareBgMode,
   snapshotToAccount,
+  subscribeSharedCard,
   type PublicCardSnapshot,
 } from '../lib/benchamaShare';
 import {
@@ -47,11 +47,9 @@ export function PublicCardView({
 
   useEffect(() => {
     if (!code) return;
-    let active = true;
     setLoading(true);
     setNotFound(false);
-    void fetchSharedCard(code).then((data) => {
-      if (!active) return;
+    return subscribeSharedCard(code, (data) => {
       if (data) {
         setSnapshot(data);
         setNotFound(false);
@@ -64,9 +62,6 @@ export function PublicCardView({
       }
       setLoading(false);
     });
-    return () => {
-      active = false;
-    };
   }, [code, inlinePayload]);
 
   const foilId = resolveCardFoil(snapshot?.cardFoil);

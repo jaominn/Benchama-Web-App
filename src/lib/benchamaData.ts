@@ -190,8 +190,9 @@ function readAttendance(): AttendanceRecord[] {
   try {
     const raw = localStorage.getItem(ATTENDANCE_STORAGE_KEY);
     if (!raw) {
-      cachedAttendanceRaw = null;
-      cachedAttendanceList = [];
+      if (cachedAttendanceList.length > 0) {
+        return cachedAttendanceList;
+      }
       return [];
     }
     if (raw === cachedAttendanceRaw) {
@@ -203,7 +204,7 @@ function readAttendance(): AttendanceRecord[] {
     cachedAttendanceList = list;
     return list;
   } catch {
-    return [];
+    return cachedAttendanceList;
   }
 }
 
@@ -381,8 +382,9 @@ function readTasks(): TaskItem[] {
   try {
     const raw = localStorage.getItem(TASKS_STORAGE_KEY);
     if (!raw) {
-      cachedTasksRaw = null;
-      cachedTasksList = [];
+      if (cachedTasksList.length > 0) {
+        return cachedTasksList;
+      }
       return [];
     }
     if (raw === cachedTasksRaw) {
@@ -394,7 +396,7 @@ function readTasks(): TaskItem[] {
     cachedTasksList = list;
     return list;
   } catch {
-    return [];
+    return cachedTasksList;
   }
 }
 
@@ -418,6 +420,28 @@ export function replaceTasksFromCloud(tasks: TaskItem[]): void {
   }
   cachedTasksRaw = raw;
   cachedTasksList = tasks;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(DATA_EVENTS.tasks));
+  }
+}
+
+export function upsertTaskFromCloud(task: TaskItem): void {
+  if (!task || typeof task.id !== 'string') return;
+  const current = readTasks();
+  const idx = current.findIndex((t) => t.id === task.id);
+  const next =
+    idx >= 0
+      ? current.map((t, i) => (i === idx ? task : t))
+      : [task, ...current];
+  const raw = JSON.stringify(next);
+  if (raw === cachedTasksRaw) return;
+  try {
+    localStorage.setItem(TASKS_STORAGE_KEY, raw);
+  } catch {
+    // Keep in-memory cache if localStorage is full
+  }
+  cachedTasksRaw = raw;
+  cachedTasksList = next;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DATA_EVENTS.tasks));
   }

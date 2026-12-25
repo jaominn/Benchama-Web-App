@@ -24,6 +24,7 @@ import {
 import {
   fetchSharedCardFromCloud,
   pushSharedCardToCloud,
+  subscribeSharedCardFromCloud,
 } from './benchamaCloudSync';
 
 export interface PublicCardSnapshot {
@@ -518,6 +519,46 @@ export async function fetchSharedCard(
   } catch {
     return null;
   }
+}
+
+export function subscribeSharedCard(
+  code: string,
+  onUpdate: (card: PublicCardSnapshot | null) => void
+): () => void {
+  let active = true;
+  let fallbackTried = false;
+
+  const unsub = subscribeSharedCardFromCloud(code, (cloudCard, exists) => {
+    if (!active) return;
+    if (exists && cloudCard) {
+      onUpdate(sanitizeSnapshot(cloudCard));
+      return;
+    }
+    if (fallbackTried) {
+      onUpdate(null);
+      return;
+    }
+    fallbackTried = true;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/shared-cards/${encodeURIComponent(code)}`);
+        if (!active) return;
+        if (!res.ok) {
+          onUpdate(null);
+          return;
+        }
+        const data = (await res.json()) as { card?: unknown };
+        if (active) onUpdate(sanitizeSnapshot(data.card));
+      } catch {
+        if (active) onUpdate(null);
+      }
+    })();
+  });
+
+  return () => {
+    active = false;
+    unsub();
+  };
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

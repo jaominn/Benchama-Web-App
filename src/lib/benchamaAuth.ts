@@ -8,6 +8,7 @@ import type {
 } from './benchamaTheme';
 import {
   deleteAccountFromCloud,
+  fetchCloudAccountById,
   fetchCloudAccountByUsername,
   pushAccountToCloud,
 } from './benchamaCloudSync';
@@ -161,6 +162,12 @@ export function isAccountActiveNow(
 
 const ACCOUNTS_STORAGE_KEY = 'benchamaid_accounts_v1';
 const SESSION_STORAGE_KEY = 'benchamaid_session_v1';
+const SESSION_ACCOUNT_STORAGE_KEY = 'benchamaid_session_account_v1';
+const SESSION_COOKIE_NAME = 'benchamaid_session_uid';
+const SESSION_COOKIE_MAX_AGE_SEC = 365 * 24 * 60 * 60;
+const SESSION_IDB_NAME = 'benchamaid_persist_db';
+const SESSION_IDB_STORE = 'session';
+const SESSION_IDB_KEY = 'active_session';
 const SCHEDULE_STORAGE_PREFIX = 'benchamaid_schedules_v1_';
 const ACCOUNTS_RESET_KEY = 'benchamaid_accounts_reset_v1';
 const ACCOUNTS_RESET_TOKEN = '2026-12-23-clear-all-accounts-1';
@@ -170,10 +177,261 @@ const ACCOUNT_RECOVERY_MS = ACCOUNT_RECOVERY_DAYS * 24 * 60 * 60 * 1000;
 
 export const BENCHAMA_EMBLEM_URL = '/assets/aistudio/IMG_9418_00397fe5.png';
 
+function readSessionCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const prefix = `${SESSION_COOKIE_NAME}=`;
+    const parts = document.cookie.split(';');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        const val = decodeURIComponent(trimmed.slice(prefix.length)).trim();
+        return val || null;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionCookie(id: string | null): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const secureFlag =
+      typeof window !== 'undefined' && window.location?.protocol === 'https:'
+        ? '; Secure'
+        : '';
+    if (id) {
+      document.cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(
+        id
+      )}; Max-Age=${SESSION_COOKIE_MAX_AGE_SEC}; Path=/; SameSite=Lax${secureFlag}`;
+    } else {
+      document.cookie = `${SESSION_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax${secureFlag}`;
+    }
+  } catch {
+    // Ignore cookie errors in restricted contexts
+  }
+}
+
+function readSessionAccountBackup(): BenchamaAccount | null {
+  try {
+    const raw = localStorage.getItem(SESSION_ACCOUNT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof (parsed as BenchamaAccount).id === 'string' &&
+      typeof (parsed as BenchamaAccount).username === 'string'
+    ) {
+      return parsed as BenchamaAccount;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionAccountBackup(account: BenchamaAccount | null): void {
+  try {
+    if (!account) {
+      localStorage.removeItem(SESSION_ACCOUNT_STORAGE_KEY);
+      return;
+    }
+    try {
+      localStorage.setItem(SESSION_ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+    } catch {
+      const compact: BenchamaAccount = {
+        ...account,
+        profile: {
+          ...account.profile,
+          cardBgDataUrl: null,
+          cardBackBgDataUrl: null,
+        },
+      };
+      try {
+        localStorage.setItem(SESSION_ACCOUNT_STORAGE_KEY, JSON.stringify(compact));
+      } catch {
+        const tiny: BenchamaAccount = {
+          ...compact,
+          profile: {
+            ...compact.profile,
+            avatarDataUrl: null,
+          },
+        };
+        localStorage.setItem(SESSION_ACCOUNT_STORAGE_KEY, JSON.stringify(tiny));
+      }
+    }
+  } catch {
+    // Ignore storage errors for backup snapshot
+  }
+}
+
+function openSessionIdb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(SESSION_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SESSION_IDB_STORE)) {
+          db.createObjectStore(SESSION_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function writeSessionToIdb(
+  id: string | null,
+  account: BenchamaAccount | null
+): Promise<void> {
+  const db = await openSessionIdb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(SESSION_IDB_STORE, 'readwrite');
+      const store = tx.objectStore(SESSION_IDB_STORE);
+      if (id) {
+        store.put({ id, account: account ?? null, savedAt: Date.now() }, SESSION_IDB_KEY);
+      } else {
+        store.delete(SESSION_IDB_KEY);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // Ignore IndexedDB write failures
+  } finally {
+    db.close();
+  }
+}
+
+async function readSessionFromIdb(): Promise<{
+  id: string;
+  account: BenchamaAccount | null;
+} | null> {
+  const db = await openSessionIdb();
+  if (!db) return null;
+  try {
+    return await new Promise((resolve) => {
+      const tx = db.transaction(SESSION_IDB_STORE, 'readonly');
+      const store = tx.objectStore(SESSION_IDB_STORE);
+      const req = store.get(SESSION_IDB_KEY);
+      req.onsuccess = () => {
+        const val = req.result as
+          | { id?: string; account?: BenchamaAccount | null }
+          | undefined;
+        if (val && typeof val.id === 'string' && val.id) {
+          resolve({ id: val.id, account: val.account ?? null });
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+function getStoredSessionId(): string | null {
+  try {
+    const fromLs = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (fromLs) return fromLs;
+  } catch {
+    // Ignore localStorage error
+  }
+  try {
+    const fromSs = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (fromSs) {
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, fromSs);
+      } catch {
+        // Ignore
+      }
+      return fromSs;
+    }
+  } catch {
+    // Ignore sessionStorage error
+  }
+  const fromCookie = readSessionCookie();
+  if (fromCookie) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, fromCookie);
+    } catch {
+      // Ignore
+    }
+    return fromCookie;
+  }
+  const fromBackup = readSessionAccountBackup();
+  if (fromBackup && !fromBackup.deletedAt) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, fromBackup.id);
+    } catch {
+      // Ignore
+    }
+    return fromBackup.id;
+  }
+  return null;
+}
+
+function compactAccountsForStorage(
+  accounts: BenchamaAccount[],
+  keepFullId: string | null
+): BenchamaAccount[] {
+  return accounts.map((acc) => {
+    if (acc.id === keepFullId) return acc;
+    if (!acc.profile.cardBgDataUrl && !acc.profile.cardBackBgDataUrl) return acc;
+    return {
+      ...acc,
+      profile: {
+        ...acc.profile,
+        cardBgDataUrl: null,
+        cardBackBgDataUrl: null,
+      },
+    };
+  });
+}
+
+function persistAccountsToLocalStorage(
+  accounts: BenchamaAccount[],
+  keepFullId: string | null
+): boolean {
+  try {
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+    return true;
+  } catch {
+    try {
+      const compacted = compactAccountsForStorage(accounts, keepFullId);
+      localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(compacted));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 export function clearAllAccounts(): void {
   try {
     localStorage.removeItem(ACCOUNTS_STORAGE_KEY);
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    localStorage.removeItem(SESSION_ACCOUNT_STORAGE_KEY);
+    try {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    writeSessionCookie(null);
+    void writeSessionToIdb(null, null);
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
@@ -194,7 +452,15 @@ function ensureAccountsReset(): void {
     if (localStorage.getItem(ACCOUNTS_RESET_KEY) === ACCOUNTS_RESET_TOKEN) {
       return;
     }
-    clearAllAccounts();
+    const hasLegacyAccounts = Boolean(localStorage.getItem(ACCOUNTS_STORAGE_KEY));
+    const hasActiveSession = Boolean(
+      localStorage.getItem(SESSION_STORAGE_KEY) ||
+        localStorage.getItem(SESSION_ACCOUNT_STORAGE_KEY) ||
+        readSessionCookie()
+    );
+    if (hasLegacyAccounts && !hasActiveSession) {
+      clearAllAccounts();
+    }
     localStorage.setItem(ACCOUNTS_RESET_KEY, ACCOUNTS_RESET_TOKEN);
   } catch {
     // Ignore storage errors during one-time reset
@@ -247,14 +513,16 @@ function readAccounts(): BenchamaAccount[] {
   try {
     const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
     if (!raw) {
-      cachedAccountsRaw = null;
-      cachedAccountsList = [];
+      // Preserve in-memory cloud list when localStorage is unavailable or quota-limited
+      if (cachedAccountsList.length > 0) {
+        return cachedAccountsList;
+      }
       return [];
     }
 
     const now = Date.now();
     let baseList: BenchamaAccount[];
-    if (raw === cachedAccountsRaw) {
+    if (raw === cachedAccountsRaw && cachedAccountsList.length > 0) {
       baseList = cachedAccountsList;
     } else {
       const parsed = JSON.parse(raw);
@@ -294,19 +562,20 @@ function readAccounts(): BenchamaAccount[] {
     const nextRaw = JSON.stringify(kept);
     cachedAccountsRaw = nextRaw;
     cachedAccountsList = kept;
-    try {
-      localStorage.setItem(ACCOUNTS_STORAGE_KEY, nextRaw);
-    } catch {
-      // Ignore storage errors during background purge
-    }
-    const sessionId = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (sessionId && !kept.some((acc) => acc.id === sessionId)) {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
+    const sessionId = getStoredSessionId();
+    persistAccountsToLocalStorage(kept, sessionId);
+
+    if (
+      sessionId &&
+      baseList.some((acc) => acc.id === sessionId && Boolean(acc.deletedAt)) &&
+      !kept.some((acc) => acc.id === sessionId)
+    ) {
+      setSessionAccountId(null);
     }
 
     return kept;
   } catch {
-    return [];
+    return cachedAccountsList;
   }
 }
 
@@ -321,7 +590,12 @@ function notifyAccountsUpdated(): void {
 export function subscribeAccountsUpdated(callback: () => void): () => void {
   const onLocal = () => callback();
   const onStorage = (e: StorageEvent) => {
-    if (!e.key || e.key === ACCOUNTS_STORAGE_KEY || e.key === SESSION_STORAGE_KEY) {
+    if (
+      !e.key ||
+      e.key === ACCOUNTS_STORAGE_KEY ||
+      e.key === SESSION_STORAGE_KEY ||
+      e.key === SESSION_ACCOUNT_STORAGE_KEY
+    ) {
       callback();
     }
   };
@@ -334,21 +608,41 @@ export function subscribeAccountsUpdated(callback: () => void): () => void {
 }
 
 function writeAccounts(accounts: BenchamaAccount[]): void {
-  try {
-    const raw = JSON.stringify(accounts);
-    localStorage.setItem(ACCOUNTS_STORAGE_KEY, raw);
-    cachedAccountsRaw = raw;
-    cachedAccountsList = accounts;
-    notifyAccountsUpdated();
-  } catch {
+  const sessionId = getStoredSessionId();
+  const raw = JSON.stringify(accounts);
+  const ok = persistAccountsToLocalStorage(accounts, sessionId);
+  if (!ok) {
     throw new Error('พื้นที่จัดเก็บในเบราว์เซอร์เต็ม กรุณาลองใช้รูปภาพที่มีขนาดเล็กลง');
   }
+  cachedAccountsRaw = raw;
+  cachedAccountsList = accounts;
+  if (sessionId) {
+    const activeAcc = accounts.find((acc) => acc.id === sessionId && !acc.deletedAt);
+    if (activeAcc) {
+      writeSessionAccountBackup(activeAcc);
+      void writeSessionToIdb(activeAcc.id, activeAcc);
+    }
+  }
+  notifyAccountsUpdated();
+}
+
+function parseIsoMs(iso: string | undefined | null): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
 }
 
 export function replaceAccountsFromCloud(cloudAccounts: BenchamaAccount[]): void {
   ensureAccountsReset();
   const now = Date.now();
+  const sessionId = getStoredSessionId();
+  const existingLocalSession = sessionId
+    ? cachedAccountsList.find((acc) => acc.id === sessionId) ?? readSessionAccountBackup()
+    : null;
+
   const kept: BenchamaAccount[] = [];
+  let seenSessionInCloud = false;
+
   for (const acc of cloudAccounts) {
     if (!acc || typeof acc.id !== 'string' || typeof acc.username !== 'string') continue;
     if (acc.deletedAt) {
@@ -358,21 +652,71 @@ export function replaceAccountsFromCloud(cloudAccounts: BenchamaAccount[]): void
         continue;
       }
     }
+    if (sessionId && acc.id === sessionId) {
+      seenSessionInCloud = true;
+      if (
+        existingLocalSession &&
+        !existingLocalSession.deletedAt &&
+        parseIsoMs(existingLocalSession.updatedAt) > parseIsoMs(acc.updatedAt)
+      ) {
+        kept.push(existingLocalSession);
+        continue;
+      }
+    }
     kept.push(acc);
   }
+
+  // Never drop the active signed-in user just because global list is bounded to 200 docs
+  if (sessionId && !seenSessionInCloud && existingLocalSession && !existingLocalSession.deletedAt) {
+    kept.unshift(existingLocalSession);
+  }
+
   const raw = JSON.stringify(kept);
   if (raw === cachedAccountsRaw) return;
-  try {
-    localStorage.setItem(ACCOUNTS_STORAGE_KEY, raw);
-    cachedAccountsRaw = raw;
-    cachedAccountsList = kept;
-    const sessionId = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (sessionId && kept.length > 0 && !kept.some((acc) => acc.id === sessionId && !acc.deletedAt)) {
-      localStorage.removeItem(SESSION_STORAGE_KEY);
+  cachedAccountsRaw = raw;
+  cachedAccountsList = kept;
+  persistAccountsToLocalStorage(kept, sessionId);
+
+  if (sessionId) {
+    const activeAcc = kept.find((acc) => acc.id === sessionId && !acc.deletedAt);
+    if (activeAcc) {
+      writeSessionAccountBackup(activeAcc);
+      void writeSessionToIdb(activeAcc.id, activeAcc);
     }
-  } catch {
-    cachedAccountsRaw = raw;
-    cachedAccountsList = kept;
+  }
+  notifyAccountsUpdated();
+}
+
+export function upsertAccountFromCloud(cloudAccount: BenchamaAccount): void {
+  ensureAccountsReset();
+  if (!cloudAccount || typeof cloudAccount.id !== 'string' || typeof cloudAccount.username !== 'string') {
+    return;
+  }
+  const sessionId = getStoredSessionId();
+  const current = readAccounts();
+  const idx = current.findIndex((acc) => acc.id === cloudAccount.id);
+  const existing = idx >= 0 ? current[idx] : null;
+  const resolved =
+    existing &&
+    parseIsoMs(existing.updatedAt) > parseIsoMs(cloudAccount.updatedAt) &&
+    !cloudAccount.deletedAt
+      ? existing
+      : cloudAccount;
+
+  const next =
+    idx >= 0
+      ? current.map((acc, i) => (i === idx ? resolved : acc))
+      : [resolved, ...current];
+
+  const raw = JSON.stringify(next);
+  if (raw === cachedAccountsRaw) return;
+  cachedAccountsRaw = raw;
+  cachedAccountsList = next;
+  persistAccountsToLocalStorage(next, sessionId);
+
+  if (sessionId && resolved.id === sessionId && !resolved.deletedAt) {
+    writeSessionAccountBackup(resolved);
+    void writeSessionToIdb(resolved.id, resolved);
   }
   notifyAccountsUpdated();
 }
@@ -384,27 +728,109 @@ export function listAllAccounts(): BenchamaAccount[] {
 export function getSessionAccount(): BenchamaAccount | null {
   ensureAccountsReset();
   try {
-    const id = localStorage.getItem(SESSION_STORAGE_KEY);
+    const id = getStoredSessionId();
     if (!id) return null;
     const accounts = readAccounts();
     const found = accounts.find((acc) => acc.id === id) ?? null;
-    if (!found || found.deletedAt) return null;
-    return found;
+    if (found) {
+      if (found.deletedAt) return null;
+      return found;
+    }
+    const backup = readSessionAccountBackup();
+    if (backup && backup.id === id && !backup.deletedAt) {
+      return backup;
+    }
+    return null;
   } catch {
+    const backup = readSessionAccountBackup();
+    if (backup && !backup.deletedAt) return backup;
     return null;
   }
 }
 
-export function setSessionAccountId(id: string | null): void {
+export function setSessionAccountId(
+  id: string | null,
+  accountHint?: BenchamaAccount | null
+): void {
   try {
     if (id) {
       localStorage.setItem(SESSION_STORAGE_KEY, id);
+      try {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, id);
+      } catch {
+        // Ignore
+      }
+      writeSessionCookie(id);
+      const resolved =
+        accountHint ??
+        cachedAccountsList.find((acc) => acc.id === id && !acc.deletedAt) ??
+        readAccounts().find((acc) => acc.id === id && !acc.deletedAt) ??
+        null;
+      if (resolved) {
+        writeSessionAccountBackup(resolved);
+        void writeSessionToIdb(id, resolved);
+      } else {
+        void writeSessionToIdb(id, null);
+      }
     } else {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem(SESSION_ACCOUNT_STORAGE_KEY);
+      try {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        // Ignore
+      }
+      writeSessionCookie(null);
+      void writeSessionToIdb(null, null);
     }
   } catch {
-    // Ignore storage error on session clearing
+    // Ignore storage error on session update
   }
+}
+
+export function persistCurrentSession(account: BenchamaAccount): void {
+  if (!account || account.deletedAt) return;
+  setSessionAccountId(account.id, account);
+}
+
+export async function restorePersistedSessionAccount(): Promise<BenchamaAccount | null> {
+  const syncExisting = getSessionAccount();
+  if (syncExisting) {
+    setSessionAccountId(syncExisting.id, syncExisting);
+    return syncExisting;
+  }
+
+  const fromIdb = await readSessionFromIdb();
+  const candidateId = fromIdb?.id ?? readSessionCookie() ?? null;
+  const cachedFromIdb = fromIdb?.account && !fromIdb.account.deletedAt ? fromIdb.account : null;
+
+  if (!candidateId && !cachedFromIdb) {
+    return null;
+  }
+
+  const targetId = candidateId ?? cachedFromIdb!.id;
+  let restored = cachedFromIdb;
+
+  try {
+    const cloudAcc = await fetchCloudAccountById(targetId);
+    if (cloudAcc) {
+      if (cloudAcc.deletedAt) {
+        setSessionAccountId(null);
+        return null;
+      }
+      restored = cloudAcc;
+    }
+  } catch {
+    // Keep IndexedDB / backup account when offline
+  }
+
+  if (!restored || restored.deletedAt) {
+    return null;
+  }
+
+  setSessionAccountId(restored.id, restored);
+  upsertAccountFromCloud(restored);
+  return restored;
 }
 
 export function getRecoveryDeadlineIso(deletedAtIso: string): string {
@@ -481,7 +907,7 @@ export function restoreAccount(
     };
   }
   void pushAccountToCloud(updated);
-  setSessionAccountId(updated.id);
+  setSessionAccountId(updated.id, updated);
   return { ok: true, account: updated };
 }
 
@@ -559,7 +985,7 @@ export async function registerAccount(params: {
 
   writeAccounts([...accounts, newAccount]);
   void pushAccountToCloud(newAccount);
-  setSessionAccountId(newAccount.id);
+  setSessionAccountId(newAccount.id, newAccount);
 
   return { ok: true, account: newAccount };
 }
@@ -614,7 +1040,7 @@ export async function loginAccount(params: {
     };
   }
 
-  setSessionAccountId(account.id);
+  setSessionAccountId(account.id, account);
   return { ok: true, account };
 }
 
@@ -972,6 +1398,9 @@ export function saveBenchamaProfile(
     };
   }
   void pushAccountToCloud(updated);
+  if (getStoredSessionId() === updated.id) {
+    setSessionAccountId(updated.id, updated);
+  }
   return { ok: true, account: updated };
 }
 

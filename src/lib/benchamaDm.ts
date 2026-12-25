@@ -609,8 +609,9 @@ export function listAllDirectMessages(): DirectMessage[] {
   try {
     const raw = localStorage.getItem(DM_STORAGE_KEY);
     if (!raw) {
-      cachedDmRaw = null;
-      cachedDmList = [];
+      if (cachedDmList.length > 0) {
+        return cachedDmList;
+      }
       return [];
     }
     if (raw === cachedDmRaw) {
@@ -622,7 +623,7 @@ export function listAllDirectMessages(): DirectMessage[] {
     cachedDmList = list;
     return list;
   } catch {
-    return [];
+    return cachedDmList;
   }
 }
 

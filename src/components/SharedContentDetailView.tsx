@@ -34,6 +34,7 @@ import {
   toggleTaskCompletion,
   toggleTaskReaction,
   updateTaskComment,
+  upsertTaskFromCloud,
   type TaskItem,
 } from '../lib/benchamaData';
 import {
@@ -46,8 +47,13 @@ import {
   toggleHidePostComment,
   togglePostReaction,
   updatePostComment,
+  upsertPostFromCloud,
   type DiscussionPost,
 } from '../lib/benchamaDiscussion';
+import {
+  subscribePostByIdFromCloud,
+  subscribeTaskByIdFromCloud,
+} from '../lib/benchamaCloudSync';
 import {
   buildPostDmCard,
   buildProfileDmCard,
@@ -112,12 +118,23 @@ export function SharedContentDetailView({
     const unsubAcc = subscribeAccountsUpdated(() => setAccountsVersion((v) => v + 1));
     window.addEventListener(DATA_EVENTS.posts, syncPosts);
     window.addEventListener(DATA_EVENTS.tasks, syncTasks);
+
+    const unsubDoc =
+      kind === 'post'
+        ? subscribePostByIdFromCloud(contentId, (cloudPost) => {
+            if (cloudPost) upsertPostFromCloud(cloudPost);
+          })
+        : subscribeTaskByIdFromCloud(contentId, (cloudTask) => {
+            if (cloudTask) upsertTaskFromCloud(cloudTask);
+          });
+
     return () => {
       unsubAcc();
+      unsubDoc();
       window.removeEventListener(DATA_EVENTS.posts, syncPosts);
       window.removeEventListener(DATA_EVENTS.tasks, syncTasks);
     };
-  }, []);
+  }, [kind, contentId]);
 
   useEffect(() => {
     if (!notice) return;

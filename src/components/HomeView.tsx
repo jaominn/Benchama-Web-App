@@ -253,6 +253,8 @@ export function HomeView({
   }, [account.id]);
 
   useEffect(() => {
+    setTodayRecord(getTodayAttendance(account.id));
+    setSchedules(getAccountSchedules(account.id));
     const onAttendance = () => {
       setTodayRecord(getTodayAttendance(account.id));
     };

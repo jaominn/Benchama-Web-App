@@ -11,9 +11,12 @@ import {
   type BenchamaAccount,
   getSessionAccount,
   listAllAccounts,
+  persistCurrentSession,
   replaceAccountsFromCloud,
+  restorePersistedSessionAccount,
   setSessionAccountId,
   subscribeAccountsUpdated,
+  upsertAccountFromCloud,
 } from './lib/benchamaAuth';
 import {
   pushAccountToCloud,
@@ -179,9 +182,53 @@ function AppContent() {
 
   const currentAccountId = account?.id ?? null;
 
+  // Recover login session from IndexedDB / cookie / Firestore if localStorage was evicted
+  useEffect(() => {
+    let active = true;
+    void restorePersistedSessionAccount().then((restored) => {
+      if (!active || !restored) return;
+      setAccount((prev) => {
+        if (prev && prev.id === restored.id) return prev;
+        return restored;
+      });
+      setScreen((prevScreen) => {
+        if (prevScreen === 'auth') {
+          return restored.profileCompleted ? 'home' : 'create-profile';
+        }
+        return prevScreen;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keep durable backup synced whenever active account changes
+  useEffect(() => {
+    if (account && !account.deletedAt) {
+      persistCurrentSession(account);
+    }
+  }, [account]);
+
+  const handleSignOut = useCallback(() => {
+    setSessionAccountId(null);
+    setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
+    setAccount(null);
+    setAuthMode('login');
+    setScreen('auth');
+  }, []);
+
   useEffect(() => {
     if (!currentAccountId) return;
     return subscribeAccountCloudSync(currentAccountId, {
+      onAccount: (cloudAccount) => {
+        upsertAccountFromCloud(cloudAccount);
+      },
+      onAccountDeleted: () => {
+        handleSignOut();
+      },
       onSchedules: (schedules) => {
         replaceSchedulesFromCloud(currentAccountId, schedules);
       },
@@ -189,17 +236,20 @@ function AppContent() {
         replaceReactionPrefsFromCloud(currentAccountId, prefs);
       },
     });
-  }, [currentAccountId]);
+  }, [currentAccountId, handleSignOut]);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => {
       const latest = getSessionAccount();
       if (!latest) return;
       setAccount((prev) => {
-        if (!prev || prev.id !== latest.id) return prev;
+        if (!prev) return latest;
+        if (prev.id !== latest.id) return prev;
         if (
           prev.updatedAt === latest.updatedAt &&
-          prev.profileCompleted === latest.profileCompleted
+          prev.profileCompleted === latest.profileCompleted &&
+          prev.lastActiveAt === latest.lastActiveAt &&
+          JSON.stringify(prev.profile) === JSON.stringify(latest.profile)
         ) {
           return prev;
         }
@@ -209,6 +259,7 @@ function AppContent() {
   }, []);
 
   const handleAccountUpdate = useCallback((updated: BenchamaAccount) => {
+    persistCurrentSession(updated);
     setAccount(updated);
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
@@ -216,6 +267,7 @@ function AppContent() {
   }, []);
 
   const handleLoginSuccess = useCallback((loggedIn: BenchamaAccount) => {
+    persistCurrentSession(loggedIn);
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
     setPreviewAppLanguage(null);
@@ -228,6 +280,7 @@ function AppContent() {
   }, []);
 
   const handleRegisterSuccess = useCallback((created: BenchamaAccount) => {
+    persistCurrentSession(created);
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
     setPreviewAppLanguage(null);
@@ -236,6 +289,7 @@ function AppContent() {
   }, []);
 
   const handleProfileComplete = useCallback((updated: BenchamaAccount) => {
+    persistCurrentSession(updated);
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
     setPreviewAppLanguage(null);
@@ -245,16 +299,6 @@ function AppContent() {
 
   const handleWelcomeDone = useCallback(() => {
     setScreen('home');
-  }, []);
-
-  const handleSignOut = useCallback(() => {
-    setSessionAccountId(null);
-    setPreviewAppTheme(null);
-    setPreviewAppBgTexture(null);
-    setPreviewAppLanguage(null);
-    setAccount(null);
-    setAuthMode('login');
-    setScreen('auth');
   }, []);
 
   const handleExitSharedCard = useCallback(() => {
