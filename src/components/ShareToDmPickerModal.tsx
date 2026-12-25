@@ -63,7 +63,7 @@ export function ShareToDmPickerModal({
         if (!q) return true;
         const dn = (u.profile.displayName || '').toLowerCase();
         const handle = u.handle.toLowerCase();
-        const cls = formatClassLabel(u.profile).toLowerCase();
+        const cls = formatClassLabel(u.profile, u.handle).toLowerCase();
         return dn.includes(q) || handle.includes(q) || cls.includes(q);
       })
       .sort((a, b) => {
@@ -162,7 +162,7 @@ export function ShareToDmPickerModal({
               <ul className="space-y-1">
                 {recipients.map((peer) => {
                   const name = peer.profile.displayName || peer.handle;
-                  const cls = formatClassLabel(peer.profile);
+                  const cls = formatClassLabel(peer.profile, peer.handle);
                   const busy = sendingToId === peer.id;
                   return (
                     <li key={peer.id}>

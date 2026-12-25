@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Pencil, RotateCcw, X } from 'lucide-react';
+import { CheckCircle2, Pencil, RotateCcw, X } from 'lucide-react';
 import {
   DEFAULT_QUICK_EMOJIS,
   EMOJI_GROUPS,
@@ -44,11 +44,18 @@ export function DmEmojiModal({
   const [editingSlotIdx, setEditingSlotIdx] = useState(0);
   const [customEmoji, setCustomEmoji] = useState('');
   const [activeGroup, setActiveGroup] = useState<string>('all');
+  const [savedToast, setSavedToast] = useState(false);
 
   useEffect(() => {
     setPrefs(getUserReactionPrefs(currentAccountId));
     return subscribeReactionPrefs(currentAccountId, setPrefs);
   }, [currentAccountId]);
+
+  useEffect(() => {
+    if (!savedToast) return;
+    const t = window.setTimeout(() => setSavedToast(false), 1800);
+    return () => window.clearTimeout(t);
+  }, [savedToast]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,12 +107,15 @@ export function DmEmojiModal({
   };
 
   const handleSaveQuick = () => {
-    saveQuickEmojis(currentAccountId, draftQuick);
+    const saved = saveQuickEmojis(currentAccountId, draftQuick);
+    setPrefs(saved);
     setIsEditingQuick(false);
+    setSavedToast(true);
   };
 
   const handleResetQuick = () => {
-    resetQuickEmojis(currentAccountId);
+    const saved = resetQuickEmojis(currentAccountId);
+    setPrefs(saved);
     setDraftQuick(DEFAULT_QUICK_EMOJIS);
   };
 
@@ -172,6 +182,15 @@ export function DmEmojiModal({
                   <RotateCcw className="w-4 h-4" />
                 </button>
               )}
+              {isEditingQuick && (
+                <button
+                  type="button"
+                  onClick={handleSaveQuick}
+                  className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                >
+                  บันทึก
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -182,6 +201,15 @@ export function DmEmojiModal({
               </button>
             </div>
           </div>
+
+          {savedToast && (
+            <div className="mb-2.5 flex justify-center shrink-0">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#166534] text-white px-3.5 py-1 text-[12.5px] font-semibold shadow-sm">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>บันทึกอีโมจิด่วนแล้ว</span>
+              </span>
+            </div>
+          )}
 
           {/* Quick emoji editor slots */}
           {isEditingQuick ? (
@@ -306,7 +334,7 @@ export function DmEmojiModal({
           </div>
 
           {/* Emoji Grid */}
-          <div className="overflow-y-auto flex-1 -mx-1 px-1 space-y-3.5 min-h-[180px]">
+          <div className="overflow-y-auto flex-1 min-h-0 -mx-1 px-1 space-y-3.5">
             {visibleGroups.map((group) => (
               <div key={group.label}>
                 <p className="text-[12px] font-medium text-[#6d7e91] mb-1.5 pl-1">
@@ -339,7 +367,10 @@ export function DmEmojiModal({
 
           {/* Footer */}
           {isEditingQuick ? (
-            <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+            <div
+              className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+            >
               <button
                 type="button"
                 onClick={() => setIsEditingQuick(false)}
@@ -350,7 +381,7 @@ export function DmEmojiModal({
               <button
                 type="button"
                 onClick={handleSaveQuick}
-                className="h-[40px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[14px] font-medium cursor-pointer"
+                className="h-[40px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[14px] font-semibold active:scale-95 transition-all cursor-pointer"
               >
                 บันทึก
               </button>

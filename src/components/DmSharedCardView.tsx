@@ -12,7 +12,7 @@ import {
   ChevronRight,
   BookOpen,
 } from 'lucide-react';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import { getSpecialSyncCode, type BenchamaAccount } from '../lib/benchamaAuth';
 import {
   ATTENDANCE_META,
   formatThaiDateFromKey,
@@ -194,7 +194,7 @@ export function DmSharedCardBubble({
                   BenchamaID
                 </span>
               </div>
-              {card.classroom && (
+              {card.classroom && !getSpecialSyncCode(card.handle) && (
                 <span className="text-[11.5px] font-semibold text-[#2b3c4f] whitespace-nowrap shrink-0">
                   {card.classroom}
                 </span>
@@ -286,7 +286,7 @@ export function DmSharedCardBubble({
               </p>
               <p className="text-[11.5px] text-[#854d0e] truncate leading-tight">
                 @{handle}
-                {card.classroom ? ` · ${card.classroom}` : ''}
+                {card.classroom && !getSpecialSyncCode(handle) ? ` · ${card.classroom}` : ''}
               </p>
             </div>
           </div>

@@ -585,7 +585,7 @@ export function buildProfileDmCard(targetAccount: BenchamaAccount): DmProfileCar
     targetAccountId: targetAccount.id,
     displayName,
     handle: targetAccount.handle.slice(0, 40),
-    classroom: formatClassLabel(targetAccount.profile).slice(0, 40),
+    classroom: formatClassLabel(targetAccount.profile, targetAccount.handle).slice(0, 40),
     bio: (targetAccount.profile.bio || '').slice(0, 180),
     starCount: getProfileStarCount(targetAccount.id),
     cardFoil: resolveCardFoil(targetAccount.profile.cardFoil),
@@ -601,7 +601,7 @@ export function buildStarsDmCard(targetAccount: BenchamaAccount): DmStarsCard {
     targetAccountId: targetAccount.id,
     displayName,
     handle: targetAccount.handle.slice(0, 40),
-    classroom: formatClassLabel(targetAccount.profile).slice(0, 40),
+    classroom: formatClassLabel(targetAccount.profile, targetAccount.handle).slice(0, 40),
     starCount: getProfileStarCount(targetAccount.id),
     cardFoil: resolveCardFoil(targetAccount.profile.cardFoil),
   };

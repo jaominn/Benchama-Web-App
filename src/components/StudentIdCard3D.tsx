@@ -456,8 +456,8 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   } as CSSProperties;
 
   const displayName = account.profile.displayName || account.handle;
-  const classroom = formatClassLabel(account.profile);
-  const syncCode = formatRoomSyncCode(account.profile);
+  const classroom = formatClassLabel(account.profile, account.handle);
+  const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const birthdayLabel = formatThaiBirthday(account.profile.birthday);
   const cardBgDataUrl = account.profile.cardBgDataUrl ?? null;
   const cardBackBgDataUrl = account.profile.cardBackBgDataUrl ?? null;

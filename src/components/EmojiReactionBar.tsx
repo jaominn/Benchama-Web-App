@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Plus, RotateCcw, SmilePlus, User, X } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, RotateCcw, SmilePlus, User, X } from 'lucide-react';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import {
   DEFAULT_QUICK_EMOJIS,
@@ -41,11 +41,18 @@ export function EmojiReactionControl({
   const [editingSlotIdx, setEditingSlotIdx] = useState(0);
   const [customEmoji, setCustomEmoji] = useState('');
   const [showInspectModal, setShowInspectModal] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
 
   useEffect(() => {
     setPrefs(getUserReactionPrefs(currentAccountId));
     return subscribeReactionPrefs(currentAccountId, setPrefs);
   }, [currentAccountId]);
+
+  useEffect(() => {
+    if (!savedToast) return;
+    const t = window.setTimeout(() => setSavedToast(false), 1800);
+    return () => window.clearTimeout(t);
+  }, [savedToast]);
 
   const myReaction = useMemo(
     () => reactions.find((r) => r.accountId === currentAccountId) ?? null,
@@ -130,12 +137,15 @@ export function EmojiReactionControl({
   };
 
   const handleSaveQuickEmojis = () => {
-    saveQuickEmojis(currentAccountId, draftQuick);
+    const saved = saveQuickEmojis(currentAccountId, draftQuick);
+    setPrefs(saved);
     setIsEditingQuick(false);
+    setSavedToast(true);
   };
 
   const handleResetQuickEmojis = () => {
-    resetQuickEmojis(currentAccountId);
+    const saved = resetQuickEmojis(currentAccountId);
+    setPrefs(saved);
     setDraftQuick(DEFAULT_QUICK_EMOJIS);
   };
 
@@ -286,11 +296,11 @@ export function EmojiReactionControl({
             }}
           >
             <div
-              className="benchama-card animate-benchama-modal my-auto w-full max-w-[400px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col p-5 sm:p-6"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[400px] max-h-[82dvh] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
-              <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-4 shrink-0">
                 <h3
                   id="emoji-picker-title"
                   className="text-[19px] font-bold text-[#2b3036]"
@@ -319,6 +329,15 @@ export function EmojiReactionControl({
                       <RotateCcw className="w-4 h-4" />
                     </button>
                   )}
+                  {isEditingQuick && (
+                    <button
+                      type="button"
+                      onClick={handleSaveQuickEmojis}
+                      className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                    >
+                      บันทึก
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -333,9 +352,18 @@ export function EmojiReactionControl({
                 </div>
               </div>
 
+              {savedToast && (
+                <div className="mb-3 flex justify-center shrink-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#166534] text-white px-3.5 py-1 text-[12.5px] font-semibold shadow-sm">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>บันทึกอีโมจิด่วนแล้ว</span>
+                  </span>
+                </div>
+              )}
+
               {/* Quick Slots Editor Bar when Pencil mode is active */}
               {isEditingQuick && (
-                <div className="mb-4 rounded-2xl bg-[#f4f7fb] p-3">
+                <div className="mb-4 rounded-2xl bg-[#f4f7fb] p-3 shrink-0">
                   <p className="text-[12.5px] text-[#5c6d80] mb-2 text-center">
                     แตะช่องที่ต้องการเปลี่ยน แล้วเลือกอีโมจิด้านล่าง
                   </p>
@@ -363,7 +391,7 @@ export function EmojiReactionControl({
               )}
 
               {/* Custom Emoji Input */}
-              <form onSubmit={handleCustomSubmit} className="mb-3.5 flex gap-2">
+              <form onSubmit={handleCustomSubmit} className="mb-3.5 flex gap-2 shrink-0">
                 <input
                   type="text"
                   value={customEmoji}
@@ -383,7 +411,7 @@ export function EmojiReactionControl({
               </form>
 
               {/* Emoji Grid */}
-              <div className="overflow-y-auto flex-1 -mx-1 px-1 space-y-3.5">
+              <div className="overflow-y-auto flex-1 min-h-0 -mx-1 px-1 space-y-3.5">
                 {EMOJI_GROUPS.map((group) => (
                   <div key={group.label}>
                     <p className="text-[12px] font-medium text-[#6d7e91] mb-1.5 pl-1">
@@ -416,7 +444,10 @@ export function EmojiReactionControl({
 
               {/* Footer Save / Cancel for Quick Emoji Editor */}
               {isEditingQuick && (
-                <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-end gap-2">
+                <div
+                  className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0"
+                  style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+                >
                   <button
                     type="button"
                     onClick={() => setIsEditingQuick(false)}
@@ -427,7 +458,7 @@ export function EmojiReactionControl({
                   <button
                     type="button"
                     onClick={handleSaveQuickEmojis}
-                    className="h-[40px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[14px] font-medium cursor-pointer"
+                    className="h-[40px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[14px] font-semibold active:scale-95 transition-all cursor-pointer"
                   >
                     บันทึก
                   </button>

@@ -136,8 +136,8 @@ export function PublicCardView({
   }
 
   const { account, todayRecord } = snapshotToAccount(snapshot);
-  const classroom = formatClassLabel(account.profile);
-  const syncCode = formatRoomSyncCode(account.profile);
+  const classroom = formatClassLabel(account.profile, account.handle);
+  const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const birthdayLabel = formatThaiBirthday(account.profile.birthday);
 
   return (

@@ -27,7 +27,7 @@ export interface BenchamaProfile {
 }
 
 export const GRADE_OPTIONS = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'] as const;
-export const ROOM_OPTIONS = Array.from({ length: 20 }, (_, i) => String(i + 1));
+export const ROOM_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i + 1));
 
 export function normalizeGradeChoice(raw?: string): string {
   const value = (raw ?? '').trim();
@@ -40,18 +40,34 @@ export function normalizeRoomChoice(raw?: string): string {
   const match = /\d{1,2}/.exec(value);
   if (!match) return '';
   const num = Number(match[0]);
-  if (!Number.isInteger(num) || num < 1 || num > 20) return '';
+  if (!Number.isInteger(num) || num < 1 || num > 16) return '';
   return String(num);
+}
+
+const SPECIAL_SYNC_CODES: Record<string, string> = {
+  report: 'BJ-REPORT',
+  camp: 'BJ-CAMP',
+  test: 'BJ-TEST',
+};
+
+export function getSpecialSyncCode(handle?: string): string | null {
+  const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return SPECIAL_SYNC_CODES[normalized] ?? null;
 }
 
 /**
  * Generates the standardized BenchamaID room sync code:
  * BJ + M{grade} + R{room zero-padded to 2 digits} + C
  * Example: ม.4 ห้อง 12 -> BJM4R12C, ม.1 ห้อง 1 -> BJM1R01C
+ * Special accounts @report, @camp, @test use BJ-REPORT, BJ-CAMP, BJ-TEST.
  */
 export function formatRoomSyncCode(
-  profile: Pick<BenchamaProfile, 'gradeLevel' | 'room' | 'classroom'>
+  profile: Pick<BenchamaProfile, 'gradeLevel' | 'room' | 'classroom'>,
+  handle?: string
 ): string {
+  const special = getSpecialSyncCode(handle);
+  if (special) return special;
+
   let gradeNum = '';
   let roomNum = '';
 
@@ -79,7 +95,13 @@ export function formatRoomSyncCode(
   return `BJM${gradeNum}R${String(parsedRoom).padStart(2, '0')}C`;
 }
 
-export function formatClassLabel(profile: BenchamaProfile): string {
+export function formatClassLabel(
+  profile: BenchamaProfile,
+  handle?: string
+): string {
+  if (getSpecialSyncCode(handle)) {
+    return '';
+  }
   const grade = (profile.gradeLevel ?? '').trim();
   const room = (profile.room ?? '').trim();
   if (grade && room) {

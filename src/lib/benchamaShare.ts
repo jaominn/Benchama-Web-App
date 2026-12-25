@@ -905,8 +905,8 @@ export async function renderShareCardImage916(
   const padX = isTicket ? 78 : isReceipt ? 64 : 62;
   const padTop = 62;
   const padBottom = isReceipt ? 92 : 66;
-  const syncCode = formatRoomSyncCode(account.profile);
-  const classroom = formatClassLabel(account.profile);
+  const syncCode = formatRoomSyncCode(account.profile, account.handle);
+  const classroom = formatClassLabel(account.profile, account.handle);
   const birthdayLabel = formatThaiBirthday(snapshot.birthday);
   const bioText = snapshot.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์';
 

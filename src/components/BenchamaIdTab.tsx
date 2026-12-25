@@ -370,8 +370,8 @@ export function BenchamaIdTab({
     const activeFoilSwatch =
       CARD_FOILS.find((f) => f.id === cardFoil)?.swatchCss ??
       CARD_FOILS[0].swatchCss;
-    const savedSyncCode = formatRoomSyncCode(account.profile);
-    const savedClassLabel = formatClassLabel(account.profile);
+    const savedSyncCode = formatRoomSyncCode(account.profile, account.handle);
+    const savedClassLabel = formatClassLabel(account.profile, account.handle);
     const createdAtLabel = (() => {
       const d = new Date(account.createdAt);
       if (Number.isNaN(d.getTime())) return '—';
@@ -753,7 +753,7 @@ export function BenchamaIdTab({
                             ซิงค์ข้อมูล
                           </span>
                           <span className="text-[12.5px] font-bold tracking-[0.04em] text-[var(--app-accent)] tabular-nums truncate">
-                            {formatRoomSyncCode({ gradeLevel, room }) || 'ยังไม่ระบุ'}
+                            {formatRoomSyncCode({ gradeLevel, room }, account.handle) || 'ยังไม่ระบุ'}
                           </span>
                         </div>
 

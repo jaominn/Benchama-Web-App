@@ -81,8 +81,8 @@ export function SearchUsersTab({
     return allUsers.filter((u) => {
       const dn = (u.profile.displayName || '').toLowerCase();
       const handle = u.handle.toLowerCase();
-      const cls = formatClassLabel(u.profile).toLowerCase();
-      const syncCode = formatRoomSyncCode(u.profile).toLowerCase();
+      const cls = formatClassLabel(u.profile, u.handle).toLowerCase();
+      const syncCode = formatRoomSyncCode(u.profile, u.handle).toLowerCase();
       const grade = (u.profile.gradeLevel || '').toLowerCase();
       const rm = (u.profile.room || '').toLowerCase();
       const uBio = (u.profile.bio || '').toLowerCase();
@@ -184,8 +184,8 @@ export function SearchUsersTab({
                           </p>
                           <p className="text-[13.5px] text-[#5f7690] truncate">
                             @{user.handle}
-                            {formatClassLabel(user.profile)
-                              ? ` · ${formatClassLabel(user.profile)}`
+                            {formatClassLabel(user.profile, user.handle)
+                              ? ` · ${formatClassLabel(user.profile, user.handle)}`
                               : ''}
                           </p>
                         </div>

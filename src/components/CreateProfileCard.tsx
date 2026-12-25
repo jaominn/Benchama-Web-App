@@ -66,8 +66,8 @@ export function CreateProfileCard({
   }, [account, avatarDataUrl, bio, birthday, displayName, gradeLevel, room]);
 
   const syncCode = useMemo(
-    () => formatRoomSyncCode({ gradeLevel, room }),
-    [gradeLevel, room]
+    () => formatRoomSyncCode({ gradeLevel, room }, account.handle),
+    [gradeLevel, room, account.handle]
   );
 
   const handleAvatarChange = async (e: ChangeEvent<HTMLInputElement>) => {

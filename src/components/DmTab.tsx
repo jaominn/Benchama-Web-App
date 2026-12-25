@@ -741,7 +741,7 @@ function DmChatOverlay({
   };
 
   const peerName = peer.profile.displayName || peer.handle;
-  const peerClass = formatClassLabel(peer.profile);
+  const peerClass = formatClassLabel(peer.profile, peer.handle);
   const canSend = Boolean(text.trim() || pendingImage || pendingFile);
   const recentFiltered = prefs.recentEmojis
     .filter((e) => !prefs.quickEmojis.includes(e))
@@ -924,7 +924,7 @@ function DmChatOverlay({
 
         {/* Share notice toast */}
         {shareNotice && (
-          <div className="shrink-0 px-4 pb-2 flex justify-center">
+          <div className="relative z-20 shrink-0 px-4 pb-2 flex justify-center">
             <div className="rounded-full bg-[#166534] text-white px-4 py-1.5 text-[13px] font-semibold shadow-md">
               {shareNotice}
             </div>
@@ -933,7 +933,7 @@ function DmChatOverlay({
 
         {/* Error banner */}
         {errorMsg && (
-          <div className="shrink-0 px-4 pb-2">
+          <div className="relative z-20 shrink-0 px-4 pb-2">
             <div
               role="alert"
               className="w-full max-w-[720px] mx-auto flex items-center gap-2 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] px-3.5 py-2 text-[13px] text-[#b42318]"
@@ -952,9 +952,19 @@ function DmChatOverlay({
           </div>
         )}
 
+        {/* Transparent backdrop to dismiss + sheet when tapping outside */}
+        {showAttachSheet && (
+          <button
+            type="button"
+            aria-label="ปิดเมนูแนบไฟล์"
+            onClick={() => setShowAttachSheet(false)}
+            className="fixed inset-0 z-20 bg-transparent cursor-default"
+          />
+        )}
+
         {/* Composer */}
         <div
-          className="shrink-0 bg-white/92 backdrop-blur-md border-t border-slate-200/70 px-3 sm:px-5 pt-2.5 pb-3"
+          className="relative z-30 shrink-0 bg-white/92 backdrop-blur-md border-t border-slate-200/70 px-3 sm:px-5 pt-2.5 pb-3"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
         >
           <div className="w-full max-w-[720px] mx-auto relative">
@@ -978,7 +988,7 @@ function DmChatOverlay({
             {/* Attach & Share BenchamaID Status Cards Sheet */}
             {showAttachSheet && (
               <div
-                className="absolute bottom-full left-0 right-0 sm:right-auto sm:w-[360px] mb-2.5 rounded-[26px] bg-white p-3.5 shadow-[0_18px_46px_rgba(15,23,42,0.18)] border border-slate-100 z-30 space-y-3 animate-benchama-modal"
+                className="absolute bottom-full left-0 right-0 sm:right-auto sm:w-[360px] mb-2.5 rounded-[26px] bg-white p-3.5 shadow-[0_18px_46px_rgba(15,23,42,0.18)] border border-slate-100 z-40 space-y-3 animate-benchama-modal"
                 role="dialog"
                 aria-label="แนบไฟล์และแชร์การ์ด"
               >
@@ -1016,10 +1026,11 @@ function DmChatOverlay({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
+                      disabled={sending}
                       onClick={() =>
                         void handleSendSharedCard(buildAttendanceDmCard(account))
                       }
-                      className="p-2.5 rounded-2xl bg-[#ecfdf5]/85 hover:bg-[#d1fae5]/80 border border-[#a7f3d0]/80 text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                      className="p-2.5 rounded-2xl bg-[#ecfdf5]/85 hover:bg-[#d1fae5]/80 disabled:opacity-60 border border-[#a7f3d0]/80 text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
                     >
                       <span className="w-9 h-9 rounded-xl bg-[#10b981] text-white flex items-center justify-center shrink-0">
                         <CalendarCheck2 className="w-4.5 h-4.5" />
@@ -1038,10 +1049,11 @@ function DmChatOverlay({
 
                     <button
                       type="button"
+                      disabled={sending}
                       onClick={() =>
                         void handleSendSharedCard(buildNextClassDmCard(account))
                       }
-                      className="p-2.5 rounded-2xl bg-[#eff6ff]/90 hover:bg-[#dbeafe]/85 border border-[#bfdbfe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                      className="p-2.5 rounded-2xl bg-[#eff6ff]/90 hover:bg-[#dbeafe]/85 disabled:opacity-60 border border-[#bfdbfe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
                     >
                       <span className="w-9 h-9 rounded-xl bg-[#2563eb] text-white flex items-center justify-center shrink-0">
                         <BookOpen className="w-4.5 h-4.5" />
@@ -1060,10 +1072,11 @@ function DmChatOverlay({
 
                     <button
                       type="button"
+                      disabled={sending}
                       onClick={() =>
                         void handleSendSharedCard(buildProfileDmCard(account))
                       }
-                      className="p-2.5 rounded-2xl bg-[#f5f3ff]/90 hover:bg-[#ede9fe] border border-[#ddd6fe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                      className="p-2.5 rounded-2xl bg-[#f5f3ff]/90 hover:bg-[#ede9fe] disabled:opacity-60 border border-[#ddd6fe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
                     >
                       <span className="w-9 h-9 rounded-xl bg-[#7c3aed] text-white flex items-center justify-center shrink-0">
                         <IdCard className="w-4.5 h-4.5" />
@@ -1080,10 +1093,11 @@ function DmChatOverlay({
 
                     <button
                       type="button"
+                      disabled={sending}
                       onClick={() =>
                         void handleSendSharedCard(buildStarsDmCard(account))
                       }
-                      className="p-2.5 rounded-2xl bg-[#fffdf0] hover:bg-[#fef9c3]/80 border border-[#fde68a] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                      className="p-2.5 rounded-2xl bg-[#fffdf0] hover:bg-[#fef9c3]/80 disabled:opacity-60 border border-[#fde68a] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
                     >
                       <span className="w-9 h-9 rounded-xl bg-white border border-[#fde68a] flex items-center justify-center shrink-0">
                         <Star
