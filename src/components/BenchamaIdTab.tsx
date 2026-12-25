@@ -16,12 +16,16 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Globe,
   Image as ImageIcon,
   KeyRound,
   Lock,
   LogOut,
   Palette,
+  Settings,
   Share2,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   User,
   UserCog,
@@ -31,6 +35,9 @@ import {
   ACCOUNT_RECOVERY_DAYS,
   GRADE_OPTIONS,
   ROOM_OPTIONS,
+  changeAccountPassword,
+  changeAccountResetKey,
+  verifyAccountPasswordAndResetKey,
   formatClassLabel,
   formatRoomSyncCode,
   normalizeGradeChoice,
@@ -43,16 +50,24 @@ import {
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import type { AccountSchedules } from '../lib/benchamaSchedule';
+import { NotificationBellButton } from './NotificationsCenter';
 import {
+  APP_BG_TEXTURES,
+  APP_LANGUAGES,
   APP_THEMES,
   CARD_FOILS,
   CARD_STYLES,
   CARD_TEXTURES,
+  resolveAppBgTexture,
+  resolveAppLanguage,
   resolveAppTheme,
   resolveCardFoil,
   resolveCardStyle,
   resolveCardTexture,
+  type AppBgTextureId,
+  type AppLanguage,
   type AppThemeId,
   type CardFoilId,
   type CardStyleId,
@@ -74,6 +89,8 @@ interface BenchamaIdTabProps {
   onUploadSchedule?: (kind: 'class' | 'exam', file: File) => Promise<boolean>;
   onClearScanError?: (kind: 'class' | 'exam') => void;
   onPreviewAppTheme: (theme: AppThemeId | null) => void;
+  onPreviewAppBgTexture: (texture: AppBgTextureId | null) => void;
+  onPreviewAppLanguage: (lang: AppLanguage | null) => void;
   onSchedulesChange: (next: AccountSchedules) => void;
   onAccountUpdate: (account: BenchamaAccount) => void;
   onTodayRecordChange?: (record: AttendanceRecord | null) => void;
@@ -82,7 +99,14 @@ interface BenchamaIdTabProps {
 }
 
 type IdSubView = 'card' | 'account';
-type AccountSubView = 'menu' | 'edit' | 'customize';
+type AccountSubView =
+  | 'menu'
+  | 'edit'
+  | 'customize'
+  | 'security'
+  | 'security-password'
+  | 'security-reset-key'
+  | 'general';
 
 export function BenchamaIdTab({
   account,
@@ -93,15 +117,19 @@ export function BenchamaIdTab({
   onUploadSchedule,
   onClearScanError,
   onPreviewAppTheme,
+  onPreviewAppBgTexture,
+  onPreviewAppLanguage,
   onSchedulesChange,
   onAccountUpdate,
   onTodayRecordChange,
   onOpenDm,
   onSignOut,
 }: BenchamaIdTabProps) {
+  const { t } = useAppLanguage();
   const [view, setView] = useState<IdSubView>('card');
   const [accountSubView, setAccountSubView] = useState<AccountSubView>('menu');
   const [showShareCard, setShowShareCard] = useState(false);
+  const [showCardPreview, setShowCardPreview] = useState(false);
 
   const [displayName, setDisplayName] = useState(account.profile.displayName);
   const [gradeLevel, setGradeLevel] = useState(() =>
@@ -117,6 +145,10 @@ export function BenchamaIdTab({
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
   const [birthday, setBirthday] = useState(account.profile.birthday || '');
+  const [studentId, setStudentId] = useState(account.profile.studentId || '');
+  const [showStudentIdOnCard, setShowStudentIdOnCard] = useState(
+    Boolean(account.profile.showStudentIdOnCard)
+  );
   const [bio, setBio] = useState(account.profile.bio);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
     account.profile.avatarDataUrl
@@ -130,6 +162,12 @@ export function BenchamaIdTab({
   const [appTheme, setAppTheme] = useState<AppThemeId>(() =>
     resolveAppTheme(account.profile.appTheme)
   );
+  const [appBgTexture, setAppBgTexture] = useState<AppBgTextureId>(() =>
+    resolveAppBgTexture(account.profile.appBgTexture)
+  );
+  const [appLanguage, setAppLanguage] = useState<AppLanguage>(() =>
+    resolveAppLanguage(account.profile.appLanguage)
+  );
   const [cardFoil, setCardFoil] = useState<CardFoilId>(() =>
     resolveCardFoil(account.profile.cardFoil)
   );
@@ -139,6 +177,23 @@ export function BenchamaIdTab({
   const [cardStyle, setCardStyle] = useState<CardStyleId>(() =>
     resolveCardStyle(account.profile.cardStyle)
   );
+  // Security sub-page states
+  const [pwStep, setPwStep] = useState<'verify' | 'create'>('verify');
+  const [secCurrentPw, setSecCurrentPw] = useState('');
+  const [secConfirmCurrentPw, setSecConfirmCurrentPw] = useState('');
+  const [secResetKey, setSecResetKey] = useState('');
+  const [secNewPw, setSecNewPw] = useState('');
+  const [secConfirmPw, setSecConfirmPw] = useState('');
+  const [showSecPw, setShowSecPw] = useState(false);
+  const [secPwError, setSecPwError] = useState<string | null>(null);
+  const [secPwBusy, setSecPwBusy] = useState(false);
+  const [rkCurrentPw, setRkCurrentPw] = useState('');
+  const [rkConfirmPw, setRkConfirmPw] = useState('');
+  const [rkOldKey, setRkOldKey] = useState('');
+  const [rkNewKey, setRkNewKey] = useState('');
+  const [showRkFields, setShowRkFields] = useState(false);
+  const [rkError, setRkError] = useState<string | null>(null);
+  const [rkBusy, setRkBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
@@ -170,18 +225,40 @@ export function BenchamaIdTab({
       normalizeRoomChoice(account.profile.room || account.profile.classroom)
     );
     setBirthday(account.profile.birthday || '');
+    setStudentId(account.profile.studentId || '');
+    setShowStudentIdOnCard(Boolean(account.profile.showStudentIdOnCard));
     setBio(account.profile.bio);
     setAvatarDataUrl(account.profile.avatarDataUrl);
     setCardBgDataUrl(account.profile.cardBgDataUrl ?? null);
     setCardBackBgDataUrl(account.profile.cardBackBgDataUrl ?? null);
     setAppTheme(resolveAppTheme(account.profile.appTheme));
+    setAppBgTexture(resolveAppBgTexture(account.profile.appBgTexture));
+    setAppLanguage(resolveAppLanguage(account.profile.appLanguage));
     setCardFoil(resolveCardFoil(account.profile.cardFoil));
     setCardTexture(resolveCardTexture(account.profile.cardTexture));
     setCardStyle(resolveCardStyle(account.profile.cardStyle));
   };
 
+  const resetSecurityDrafts = () => {
+    setPwStep('verify');
+    setSecCurrentPw('');
+    setSecConfirmCurrentPw('');
+    setSecResetKey('');
+    setSecNewPw('');
+    setSecConfirmPw('');
+    setShowSecPw(false);
+    setSecPwError(null);
+    setRkCurrentPw('');
+    setRkConfirmPw('');
+    setRkOldKey('');
+    setRkNewKey('');
+    setShowRkFields(false);
+    setRkError(null);
+  };
+
   const openAccountCenter = () => {
     syncDraftFromAccount();
+    resetSecurityDrafts();
     setSyncUnlocked(false);
     setShowUnlockModal(false);
     setUnlockPassword('');
@@ -197,6 +274,8 @@ export function BenchamaIdTab({
     setEditingCoverSide(null);
     setAccountSubView('menu');
     onPreviewAppTheme(null);
+    onPreviewAppBgTexture(null);
+    onPreviewAppLanguage(null);
     setView('account');
   };
 
@@ -279,11 +358,15 @@ export function BenchamaIdTab({
       gradeLevel,
       room,
       birthday,
+      studentId: studentId.trim(),
+      showStudentIdOnCard,
       bio,
       avatarDataUrl,
       cardBgDataUrl,
       cardBackBgDataUrl,
       appTheme,
+      appBgTexture,
+      appLanguage,
       cardFoil,
       cardTexture,
       cardStyle,
@@ -294,10 +377,85 @@ export function BenchamaIdTab({
     }
     setSyncUnlocked(false);
     onPreviewAppTheme(null);
+    onPreviewAppBgTexture(null);
+    onPreviewAppLanguage(null);
     onAccountUpdate(res.account);
-    setSavedNotice('เรียบร้อยแล้ว');
-    setToastNotice('เรียบร้อยแล้ว');
+    setSavedNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
+    setToastNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
     setAccountSubView('menu');
+  };
+
+  const handleVerifyPasswordStepSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSecPwError(null);
+    setSecPwBusy(true);
+    try {
+      const res = await verifyAccountPasswordAndResetKey({
+        accountId: account.id,
+        currentPassword: secCurrentPw,
+        confirmPassword: secConfirmCurrentPw,
+        resetKey: secResetKey,
+      });
+      if (!res.ok) {
+        setSecPwError(res.error);
+        return;
+      }
+      setSecNewPw('');
+      setSecConfirmPw('');
+      setPwStep('create');
+    } finally {
+      setSecPwBusy(false);
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSecPwError(null);
+    setSecPwBusy(true);
+    try {
+      const res = await changeAccountPassword({
+        accountId: account.id,
+        currentPassword: secCurrentPw,
+        resetKey: secResetKey,
+        newPassword: secNewPw,
+        confirmPassword: secConfirmPw,
+      });
+      if (!res.ok) {
+        setSecPwError(res.error);
+        return;
+      }
+      onAccountUpdate(res.account);
+      resetSecurityDrafts();
+      setAccountSubView('security');
+      setToastNotice(t('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว', 'Password updated'));
+    } finally {
+      setSecPwBusy(false);
+    }
+  };
+
+  const handleChangeResetKeySubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setRkError(null);
+    setRkBusy(true);
+    try {
+      const res = await changeAccountResetKey({
+        accountId: account.id,
+        currentPassword: rkCurrentPw,
+        confirmPassword: rkConfirmPw,
+        currentResetKey: rkOldKey,
+        newResetKey: rkNewKey,
+      });
+      if (!res.ok) {
+        setRkError(res.error);
+        return;
+      }
+      onAccountUpdate(res.account);
+      resetSecurityDrafts();
+      setAccountSubView('security');
+      setToastNotice(t('เปลี่ยนคีย์ความปลอดภัยเรียบร้อยแล้ว', 'Security key updated'));
+    } finally {
+      setRkBusy(false);
+    }
   };
 
   const handleConfirmDeleteAccount = async (e: FormEvent) => {
@@ -339,6 +497,8 @@ export function BenchamaIdTab({
         room: trimmedRoom,
         classroom,
         birthday: birthday.trim(),
+        studentId: studentId.trim(),
+        showStudentIdOnCard,
         bio: bio.trim(),
         avatarDataUrl,
         cardBgDataUrl,
@@ -363,6 +523,8 @@ export function BenchamaIdTab({
     displayName,
     gradeLevel,
     room,
+    showStudentIdOnCard,
+    studentId,
   ]);
 
   /* -------------------- SUB-VIEW: ศูนย์บัญชี -------------------- */
@@ -383,21 +545,68 @@ export function BenchamaIdTab({
     })();
 
     const handleBackFromSubView = () => {
+      if (accountSubView === 'security-password') {
+        setSecPwError(null);
+        if (pwStep === 'create') {
+          setPwStep('verify');
+          return;
+        }
+        resetSecurityDrafts();
+        setAccountSubView('security');
+        return;
+      }
+      if (accountSubView === 'security-reset-key') {
+        resetSecurityDrafts();
+        setAccountSubView('security');
+        return;
+      }
       syncDraftFromAccount();
+      resetSecurityDrafts();
       setSyncUnlocked(false);
       setSavedNotice(null);
       setError(null);
       onPreviewAppTheme(null);
+      onPreviewAppBgTexture(null);
+      onPreviewAppLanguage(null);
       setAccountSubView('menu');
     };
 
     const handleBackToCard = () => {
+      resetSecurityDrafts();
       setSyncUnlocked(false);
       setSavedNotice(null);
       setError(null);
       onPreviewAppTheme(null);
+      onPreviewAppBgTexture(null);
+      onPreviewAppLanguage(null);
       setView('card');
     };
+
+    const headerTitle =
+      accountSubView === 'menu'
+        ? t('ศูนย์บัญชี', 'Account Center')
+        : accountSubView === 'edit'
+          ? t('แก้ไขข้อมูล', 'Edit Profile')
+          : accountSubView === 'customize'
+            ? t('ปรับแต่งบัตร', 'Customize Card')
+            : accountSubView === 'security'
+              ? t('รหัสผ่านและความปลอดภัย', 'Password & Security')
+              : accountSubView === 'security-password'
+                ? pwStep === 'create'
+                  ? t('สร้างรหัสผ่านใหม่', 'Create New Password')
+                  : t('เปลี่ยนรหัสผ่าน', 'Change Password')
+                : accountSubView === 'security-reset-key'
+                  ? t('เปลี่ยนคีย์ความปลอดภัย', 'Change Security Key')
+                  : t('การตั้งค่าทั่วไป', 'General Settings');
+
+    const saveFormId =
+      accountSubView === 'edit'
+        ? 'account-edit-form'
+        : accountSubView === 'customize'
+          ? 'account-customize-form'
+          : accountSubView === 'general'
+            ? 'account-general-form'
+            : null;
 
     const renderCoverTiles = () => (
       <div className="grid grid-cols-2 gap-3">
@@ -476,7 +685,8 @@ export function BenchamaIdTab({
     return (
       <div
         key={`account-${accountSubView}`}
-        className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-10 sm:pt-12 md:pt-14 pb-28"
+        className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
       >
         {/* Hidden cover file inputs shared across account sub-views */}
         <input
@@ -494,27 +704,47 @@ export function BenchamaIdTab({
           className="hidden"
         />
 
-        <header className="flex items-center gap-2 mb-4">
-          <button
-            type="button"
-            onClick={
-              accountSubView === 'menu' ? handleBackToCard : handleBackFromSubView
-            }
-            aria-label="ย้อนกลับ"
-            className="h-11 pl-2 pr-3 -ml-2 rounded-full inline-flex items-center gap-1 text-[15px] font-medium text-[#2b3036] hover:bg-white/70 transition-colors shrink-0 cursor-pointer"
+        {/* Fixed Top Header Bar (Back + Title + Save) */}
+        <ViewportPortal>
+          <header
+            className="fixed top-0 inset-x-0 z-30 pointer-events-none"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
           >
-            <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
-            <span>ย้อนกลับ</span>
-          </button>
-        </header>
+            <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto h-[64px] px-4 sm:px-6 md:px-8 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={
+                  accountSubView === 'menu' ? handleBackToCard : handleBackFromSubView
+                }
+                aria-label={t('ย้อนกลับ', 'Back')}
+                className="pointer-events-auto h-10 pl-2 pr-3 -ml-1.5 rounded-full bg-white/90 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] inline-flex items-center gap-0.5 text-[15px] font-medium text-[#2b3036] active:scale-[0.96] transition-all shrink-0 cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
+                <span className="hidden sm:inline">{t('ย้อนกลับ', 'Back')}</span>
+              </button>
+
+              <h1 className="text-[17px] sm:text-[18.5px] font-bold tracking-[-0.015em] text-[#222831] truncate text-center flex-1 min-w-0 px-1 [text-shadow:0_1px_10px_rgba(255,255,255,0.9)]">
+                {headerTitle}
+              </h1>
+
+              {saveFormId ? (
+                <button
+                  type="submit"
+                  form={saveFormId}
+                  className="pointer-events-auto benchama-primary-btn h-[38px] px-4 sm:px-5 text-[14px] font-semibold shrink-0 cursor-pointer whitespace-nowrap shadow-[0_6px_18px_var(--app-accent-shadow)]"
+                >
+                  {t('บันทึก', 'Save')}
+                </button>
+              ) : (
+                <div className="w-[42px] sm:w-[76px] shrink-0" aria-hidden="true" />
+              )}
+            </div>
+          </header>
+        </ViewportPortal>
 
         {/* ---------- HUB MENU: ศูนย์บัญชี ---------- */}
         {accountSubView === 'menu' && (
           <>
-            <h1 className="text-[26px] sm:text-[28px] leading-tight font-bold tracking-[-0.02em] text-[#222831] mb-5">
-              ศูนย์บัญชี
-            </h1>
-
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-6 md:gap-8 lg:gap-10 items-start">
               {/* Left column: live 3D BenchamaID card preview (desktop/iPad) */}
               <aside className="hidden md:block w-full md:sticky md:top-8">
@@ -527,11 +757,16 @@ export function BenchamaIdTab({
                 />
               </aside>
 
-              {/* Right column: summary strip, categories, sign out */}
-              <div className="min-w-0 space-y-4">
-                {/* Compact Account Summary Strip */}
-                <div className="benchama-card animate-benchama-card p-4 sm:p-5 flex items-center gap-3.5">
-                  <div className="w-14 h-14 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+              {/* Right column: interactive profile banner, categories, sign out */}
+              <div className="min-w-0 space-y-4 benchama-stagger">
+                {/* Tappable Profile Banner -> opens live 3D Card Preview */}
+                <button
+                  type="button"
+                  onClick={() => setShowCardPreview(true)}
+                  aria-label={t('แตะเพื่อดูตัวอย่างบัตร BenchamaID', 'Tap to preview BenchamaID card')}
+                  className="group w-full benchama-card animate-benchama-card p-4 sm:p-5 flex items-center gap-3.5 text-left hover:shadow-[0_20px_48px_var(--app-card-shadow)] active:scale-[0.985] transition-all cursor-pointer"
+                >
+                  <div className="w-14 h-14 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0 transition-transform duration-200 group-hover:scale-[1.04]">
                     {account.profile.avatarDataUrl ? (
                       <img
                         src={account.profile.avatarDataUrl}
@@ -556,7 +791,11 @@ export function BenchamaIdTab({
                       </p>
                     )}
                   </div>
-                </div>
+                  <span className="h-9 px-3 rounded-full bg-[#f2f6fb] group-hover:bg-[var(--app-accent-tint)] text-[#5c6d80] group-hover:text-[var(--app-accent)] text-[12.5px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors">
+                    <Eye className="w-4 h-4" />
+                    <span className="hidden sm:inline">{t('ดูบัตร', 'Card')}</span>
+                  </span>
+                </button>
 
                 {/* Category Navigation Rows */}
                 <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
@@ -575,10 +814,67 @@ export function BenchamaIdTab({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[16px] font-semibold text-[#222831] leading-snug">
-                        แก้ไขข้อมูล
+                        {t('แก้ไขข้อมูล', 'Edit Profile')}
                       </p>
                       <p className="text-[13px] text-[#607286] truncate">
-                        รูปโปรไฟล์ ชื่อ ชั้น/ห้อง สีแอป และข้อมูลบัญชี
+                        {t(
+                          'รูปโปรไฟล์ ชื่อ ชั้น/ห้อง และข้อมูลบัญชี',
+                          'Avatar, display name, class & account info'
+                        )}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetSecurityDrafts();
+                      setError(null);
+                      setSavedNotice(null);
+                      setAccountSubView('security');
+                    }}
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-5 h-5" strokeWidth={2.1} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                        {t('รหัสผ่านและความปลอดภัย', 'Password & Security')}
+                      </p>
+                      <p className="text-[13px] text-[#607286] truncate">
+                        {t(
+                          'เปลี่ยนรหัสผ่าน และเปลี่ยนคีย์สำหรับรีเซ็ตรหัส',
+                          'Change password and recovery reset key'
+                        )}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      syncDraftFromAccount();
+                      setError(null);
+                      setSavedNotice(null);
+                      setAccountSubView('general');
+                    }}
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#fff7ed] text-[#ea580c] flex items-center justify-center shrink-0">
+                      <Settings className="w-5 h-5" strokeWidth={2.1} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                        {t('การตั้งค่าทั่วไป', 'General Settings')}
+                      </p>
+                      <p className="text-[13px] text-[#607286] truncate">
+                        {t(
+                          'ระบบสีแอป เทคเจอร์พื้นหลังเคลื่อนไหว และภาษา',
+                          'App theme, animated background & language'
+                        )}
                       </p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
@@ -599,10 +895,13 @@ export function BenchamaIdTab({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[16px] font-semibold text-[#222831] leading-snug">
-                        ปรับแต่งบัตร
+                        {t('ปรับแต่งบัตร', 'Customize Card')}
                       </p>
                       <p className="text-[13px] text-[#607286] truncate">
-                        รูปแบบบัตร เทกเจอร์ สีแวววาว และภาพพื้นหลัง
+                        {t(
+                          'รูปแบบบัตร เทกเจอร์ สีแวววาว และภาพพื้นหลัง',
+                          'Card style, texture, foil & cover image'
+                        )}
                       </p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
@@ -616,32 +915,92 @@ export function BenchamaIdTab({
                   className="w-full h-[50px] px-5 rounded-full bg-white hover:bg-[#f6f9ff] text-[15px] font-semibold text-[#313538] shadow-[0_10px_28px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                  <span>ออกจากระบบ</span>
+                  <span>{t('ออกจากระบบ', 'Sign Out')}</span>
                 </button>
               </div>
             </div>
+
+            {/* Interactive 3D BenchamaID Card Preview Modal */}
+            {showCardPreview && (
+              <ViewportPortal lockScroll>
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t('พรีวิวบัตร BenchamaID', 'BenchamaID Card Preview')}
+                  onClick={() => setShowCardPreview(false)}
+                  className="animate-benchama-backdrop fixed inset-0 z-[85] bg-slate-900/45 backdrop-blur-md flex flex-col items-center justify-center p-5 sm:p-8"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="animate-benchama-card-preview w-full max-w-[400px] flex flex-col items-center gap-5"
+                  >
+                    <div className="w-full flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[17px] font-bold text-white leading-snug truncate">
+                          {account.profile.displayName || account.handle}
+                        </p>
+                        <p className="text-[13px] text-white/75 truncate">
+                          {t('แตะหรือลากเพื่อหมุนและพลิกบัตร', 'Tap or drag to tilt and flip card')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowCardPreview(false)}
+                        aria-label={t('ปิดพรีวิว', 'Close preview')}
+                        className="w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white backdrop-blur-md flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer shrink-0"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    <div className="w-full">
+                      <StudentIdCard3D
+                        account={account}
+                        todayRecord={todayRecord}
+                        foilId={resolveCardFoil(account.profile.cardFoil)}
+                        textureId={resolveCardTexture(account.profile.cardTexture)}
+                        cardStyle={resolveCardStyle(account.profile.cardStyle)}
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2.5 w-full">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCardPreview(false);
+                          setShowShareCard(true);
+                        }}
+                        className="flex-1 h-[46px] px-5 rounded-full bg-white hover:bg-slate-50 text-[#1e293b] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(15,23,42,0.2)] active:scale-[0.97] transition-all cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4" />
+                        <span>{t('แชร์บัตร', 'Share Card')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          syncDraftFromAccount();
+                          setShowCardPreview(false);
+                          setAccountSubView('customize');
+                        }}
+                        className="flex-1 h-[46px] px-5 rounded-full benchama-primary-btn text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Palette className="w-4 h-4" />
+                        <span>{t('ปรับแต่งบัตร', 'Customize')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </ViewportPortal>
+            )}
           </>
         )}
 
         {/* ---------- SUB-PAGE: แก้ไขข้อมูล ---------- */}
         {accountSubView === 'edit' && (
           <>
-            <div className="flex items-center justify-between gap-4 mb-5">
-              <h1 className="text-[26px] sm:text-[28px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-                แก้ไขข้อมูล
-              </h1>
-              <button
-                type="submit"
-                form="account-edit-form"
-                className="benchama-primary-btn h-[42px] px-6 text-[15px] font-semibold shrink-0 cursor-pointer"
-              >
-                บันทึก
-              </button>
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-6 md:gap-8 lg:gap-10 items-start">
               {/* Left column: live 3D BenchamaID card preview (desktop/iPad) */}
-              <aside className="hidden md:block w-full md:sticky md:top-8">
+              <aside className="hidden md:block w-full md:sticky md:top-24">
                 <StudentIdCard3D
                   account={previewAccount}
                   todayRecord={todayRecord}
@@ -746,7 +1105,7 @@ export function BenchamaIdTab({
                     </div>
 
                     {/* ซิงค์ข้อมูล: ระดับชั้น & ห้อง (ต้องยืนยันรหัสผ่านก่อนแก้ไข) */}
-                    <div className="rounded-[22px] bg-[#f4f7fb] p-4 space-y-3">
+                    <div className="rounded-[20px] bg-[#f4f7fb] p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-[14px] font-semibold text-[#2b3036]">
@@ -936,6 +1295,63 @@ export function BenchamaIdTab({
                     </div>
                   </dl>
 
+                  {/* หมายเลขบัตรนักเรียน & สวิตช์แสดงบนการ์ดโปรไฟล์ */}
+                  <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+                    <div>
+                      <label
+                        htmlFor="center-student-id"
+                        className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-1"
+                      >
+                        หมายเลขบัตรนักเรียน
+                      </label>
+                      <input
+                        id="center-student-id"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={32}
+                        value={studentId}
+                        onChange={(e) => {
+                          setStudentId(e.target.value);
+                          setSavedNotice(null);
+                        }}
+                        placeholder="กรอกหมายเลขบัตรนักเรียน (ไม่บังคับ)"
+                        className="benchama-input w-full h-[46px] px-4 text-[15px] tabular-nums"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f4f7fb] px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-[#222831]">
+                          แสดงบนการ์ดโปรไฟล์
+                        </p>
+                        <p className="text-[12px] text-[#6d7e91] leading-snug">
+                          เปิดเพื่อแสดงหมายเลขบัตรนักเรียนบนการ์ด BenchamaID
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showStudentIdOnCard}
+                        aria-label="แสดงหมายเลขบัตรนักเรียนบนการ์ดโปรไฟล์"
+                        onClick={() => {
+                          setShowStudentIdOnCard((prev) => !prev);
+                          setSavedNotice(null);
+                        }}
+                        className={`relative w-12 h-7 rounded-full shrink-0 transition-colors cursor-pointer ${
+                          showStudentIdOnCard
+                            ? 'bg-[var(--app-accent-soft)]'
+                            : 'bg-[#cbd5e1]'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
+                            showStudentIdOnCard ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <p className="text-[12.5px] leading-snug text-[#6d7e91]">
                       การลบบัญชีต้องกรอกคีย์สำหรับรีเซ็ตรหัสที่ตั้งไว้เพื่อยืนยันตัวตน
@@ -958,22 +1374,9 @@ export function BenchamaIdTab({
         {/* ---------- SUB-PAGE: ปรับแต่งบัตร ---------- */}
         {accountSubView === 'customize' && (
           <>
-            <div className="flex items-center justify-between gap-4 mb-5">
-              <h1 className="text-[26px] sm:text-[28px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-                ปรับแต่งบัตร
-              </h1>
-              <button
-                type="submit"
-                form="account-customize-form"
-                className="benchama-primary-btn h-[42px] px-6 text-[15px] font-semibold shrink-0 cursor-pointer"
-              >
-                บันทึก
-              </button>
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-6 md:gap-8 lg:gap-10 items-start">
               {/* Centered live 3D card preview on mobile AND sticky left on iPad/desktop */}
-              <aside className="w-full max-w-[360px] mx-auto md:max-w-none md:sticky md:top-8">
+              <aside className="w-full max-w-[360px] mx-auto md:max-w-none md:sticky md:top-24">
                 <StudentIdCard3D
                   account={previewAccount}
                   todayRecord={todayRecord}
@@ -1223,52 +1626,605 @@ export function BenchamaIdTab({
                   {/* 4. ภาพพื้นหลัง BenchamaID (ปกหน้า / ปกหลัง) */}
                   <div className="pt-5 border-t border-slate-100 space-y-2.5">
                     <p className="text-[15px] font-bold text-[#222831] pl-0.5">
-                      ภาพพื้นหลังบัตร
+                      {t('ภาพพื้นหลังบัตร', 'Card Background Image')}
                     </p>
                     {renderCoverTiles()}
-                  </div>
-
-                  {/* 5. สีแอป */}
-                  <div className="pt-5 border-t border-slate-100">
-                    <p className="text-[15px] font-bold text-[#222831] mb-3 pl-0.5">
-                      สีแอป
-                    </p>
-                    <div className="flex flex-wrap gap-2.5">
-                      {APP_THEMES.map((theme) => {
-                        const active = appTheme === theme.id;
-                        return (
-                          <button
-                            key={theme.id}
-                            type="button"
-                            onClick={() => {
-                              setAppTheme(theme.id);
-                              onPreviewAppTheme(theme.id);
-                            }}
-                            aria-label={`สีแอป ${theme.label}`}
-                            aria-pressed={active}
-                            title={theme.label}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-transform active:scale-[0.92] cursor-pointer ${
-                              active
-                                ? 'ring-2 ring-offset-2 ring-[#313538] scale-105'
-                                : 'hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: theme.swatch }}
-                          >
-                            {active && (
-                              <Check
-                                className="w-4 h-4 text-white drop-shadow-sm"
-                                strokeWidth={3}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
                 </form>
               </section>
             </div>
           </>
+        )}
+
+        {/* ---------- SUB-PAGE: รหัสผ่านและความปลอดภัย (2 หมวดหมู่) ---------- */}
+        {accountSubView === 'security' && (
+          <div className="max-w-[560px] mx-auto space-y-4">
+            <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  resetSecurityDrafts();
+                  setPwStep('verify');
+                  setAccountSubView('security-password');
+                }}
+                className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+              >
+                <span className="w-11 h-11 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                    {t('เปลี่ยนรหัสผ่าน', 'Change Password')}
+                  </p>
+                  <p className="text-[13px] text-[#607286] truncate">
+                    {t(
+                      'ยืนยันรหัสผ่านเดิมและคีย์ความปลอดภัยเพื่อตั้งรหัสใหม่',
+                      'Verify current password and security key'
+                    )}
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  resetSecurityDrafts();
+                  setAccountSubView('security-reset-key');
+                }}
+                className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+              >
+                <span className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                    {t('เปลี่ยนคีย์ความปลอดภัย', 'Change Security Key')}
+                  </p>
+                  <p className="text-[13px] text-[#607286] truncate">
+                    {t(
+                      'ใช้รหัสผ่านและคีย์เดิมเพื่อเปลี่ยนเป็นคีย์ใหม่',
+                      'Verify password and current key to set a new key'
+                    )}
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ---------- SUB-PAGE: เปลี่ยนรหัสผ่าน (2 ขั้นตอน) ---------- */}
+        {accountSubView === 'security-password' && (
+          <div className="max-w-[560px] mx-auto space-y-4">
+            <section className="benchama-card animate-benchama-card w-full p-6 sm:p-7">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="w-10 h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17.5px] font-bold text-[#222831] leading-snug">
+                    {pwStep === 'verify'
+                      ? t('ยืนยันตัวตนก่อนเปลี่ยนรหัสผ่าน', 'Verify Identity')
+                      : t('สร้างรหัสผ่านใหม่', 'Create New Password')}
+                  </h2>
+                  <p className="text-[12.5px] text-[#607286]">
+                    {pwStep === 'verify'
+                      ? t(
+                          'ขั้นที่ 1 จาก 2 · กรอกรหัสผ่านเดิม ยืนยันรหัสผ่าน และคีย์รักษาความปลอดภัย',
+                          'Step 1 of 2 · Enter current password, confirm, and security key'
+                        )
+                      : t(
+                          'ขั้นที่ 2 จาก 2 · ตั้งรหัสผ่านใหม่สำหรับเข้าสู่ระบบ',
+                          'Step 2 of 2 · Set a new password for your account'
+                        )}
+                  </p>
+                </div>
+              </div>
+
+              {secPwError && (
+                <div
+                  role="alert"
+                  className="mb-4 flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-4 py-3 text-[13.5px] text-[#b42318]"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{secPwError}</span>
+                </div>
+              )}
+
+              {pwStep === 'verify' ? (
+                <form onSubmit={handleVerifyPasswordStepSubmit} className="space-y-3.5">
+                  <div>
+                    <label
+                      htmlFor="sec-current-pw"
+                      className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                    >
+                      {t('รหัสผ่านเดิม', 'Current password')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="sec-current-pw"
+                        type={showSecPw ? 'text' : 'password'}
+                        value={secCurrentPw}
+                        onChange={(e) => {
+                          setSecCurrentPw(e.target.value);
+                          if (secPwError) setSecPwError(null);
+                        }}
+                        placeholder={t('กรอกรหัสผ่านเดิม', 'Enter current password')}
+                        className="benchama-input w-full h-[46px] pl-4 pr-11 text-[15px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSecPw((v) => !v)}
+                        aria-label={showSecPw ? t('ซ่อนข้อมูล', 'Hide fields') : t('แสดงข้อมูล', 'Show fields')}
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[#6d7e91] hover:text-[#2b3036] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        {showSecPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sec-confirm-current-pw"
+                      className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                    >
+                      {t('ยืนยันรหัสผ่าน', 'Confirm password')}
+                    </label>
+                    <input
+                      id="sec-confirm-current-pw"
+                      type={showSecPw ? 'text' : 'password'}
+                      value={secConfirmCurrentPw}
+                      onChange={(e) => {
+                        setSecConfirmCurrentPw(e.target.value);
+                        if (secPwError) setSecPwError(null);
+                      }}
+                      placeholder={t('กรอกรหัสผ่านเดิมอีกครั้ง', 'Re-enter current password')}
+                      className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sec-reset-key"
+                      className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                    >
+                      {t('คีย์รักษาความปลอดภัย', 'Security key')}
+                    </label>
+                    <input
+                      id="sec-reset-key"
+                      type={showSecPw ? 'text' : 'password'}
+                      value={secResetKey}
+                      onChange={(e) => {
+                        setSecResetKey(e.target.value);
+                        if (secPwError) setSecPwError(null);
+                      }}
+                      placeholder={t('กรอกคีย์รักษาความปลอดภัย', 'Enter security key')}
+                      className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                    />
+                  </div>
+
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={secPwBusy}
+                      className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-semibold cursor-pointer"
+                    >
+                      {secPwBusy
+                        ? t('กำลังตรวจสอบ...', 'Verifying...')
+                        : t('ถัดไป', 'Continue')}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleChangePasswordSubmit} className="space-y-3.5">
+                  <div className="rounded-2xl bg-[#ecfdf5] text-[#065f46] px-4 py-2.5 text-[13px] font-medium flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>{t('ยืนยันตัวตนสำเร็จแล้ว ตั้งรหัสผ่านใหม่ได้เลย', 'Verified — create your new password')}</span>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sec-new-pw"
+                      className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                    >
+                      {t('รหัสผ่านใหม่', 'New password')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="sec-new-pw"
+                        type={showSecPw ? 'text' : 'password'}
+                        value={secNewPw}
+                        onChange={(e) => {
+                          setSecNewPw(e.target.value);
+                          if (secPwError) setSecPwError(null);
+                        }}
+                        placeholder={t('อย่างน้อย 4 ตัวอักษร', 'At least 4 characters')}
+                        className="benchama-input w-full h-[46px] pl-4 pr-11 text-[15px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSecPw((v) => !v)}
+                        aria-label={showSecPw ? t('ซ่อนรหัสผ่าน', 'Hide password') : t('แสดงรหัสผ่าน', 'Show password')}
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-[#6d7e91] hover:text-[#2b3036] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                      >
+                        {showSecPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="sec-confirm-pw"
+                      className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                    >
+                      {t('ยืนยันรหัสผ่านใหม่', 'Confirm new password')}
+                    </label>
+                    <input
+                      id="sec-confirm-pw"
+                      type={showSecPw ? 'text' : 'password'}
+                      value={secConfirmPw}
+                      onChange={(e) => {
+                        setSecConfirmPw(e.target.value);
+                        if (secPwError) setSecPwError(null);
+                      }}
+                      placeholder={t('กรอกรหัสผ่านใหม่อีกครั้ง', 'Re-enter new password')}
+                      className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                    />
+                  </div>
+
+                  <div className="pt-1 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSecPwError(null);
+                        setPwStep('verify');
+                      }}
+                      className="h-[42px] px-5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[14px] font-semibold text-[#475569] cursor-pointer"
+                    >
+                      {t('ย้อนกลับ', 'Back')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={secPwBusy}
+                      className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-semibold cursor-pointer"
+                    >
+                      {secPwBusy
+                        ? t('กำลังบันทึก...', 'Saving...')
+                        : t('บันทึกรหัสผ่านใหม่', 'Save Password')}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ---------- SUB-PAGE: เปลี่ยนคีย์ความปลอดภัย ---------- */}
+        {accountSubView === 'security-reset-key' && (
+          <div className="max-w-[560px] mx-auto space-y-4">
+            <section className="benchama-card animate-benchama-card w-full p-6 sm:p-7">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17.5px] font-bold text-[#222831] leading-snug">
+                    {t('เปลี่ยนคีย์ความปลอดภัย', 'Change Security Key')}
+                  </h2>
+                  <p className="text-[12.5px] text-[#607286]">
+                    {t(
+                      'กรอกรหัสผ่าน ยืนยันรหัสผ่าน คีย์เดิม และคีย์ใหม่',
+                      'Enter password, confirm password, old key, and new key'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {rkError && (
+                <div
+                  role="alert"
+                  className="mb-4 flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-4 py-3 text-[13.5px] text-[#b42318]"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{rkError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleChangeResetKeySubmit} className="space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="rk-current-pw"
+                    className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                  >
+                    {t('รหัสผ่าน', 'Password')}
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="rk-current-pw"
+                      type={showRkFields ? 'text' : 'password'}
+                      value={rkCurrentPw}
+                      onChange={(e) => {
+                        setRkCurrentPw(e.target.value);
+                        if (rkError) setRkError(null);
+                      }}
+                      placeholder={t('กรอกรหัสผ่านปัจจุบัน', 'Enter current password')}
+                      className="benchama-input w-full h-[46px] pl-4 pr-11 text-[15px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRkFields((v) => !v)}
+                      aria-label={showRkFields ? t('ซ่อนข้อมูล', 'Hide fields') : t('แสดงข้อมูล', 'Show fields')}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#6d7e91] hover:text-[#2b3036] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      {showRkFields ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rk-confirm-pw"
+                    className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                  >
+                    {t('ยืนยันรหัสผ่าน', 'Confirm password')}
+                  </label>
+                  <input
+                    id="rk-confirm-pw"
+                    type={showRkFields ? 'text' : 'password'}
+                    value={rkConfirmPw}
+                    onChange={(e) => {
+                      setRkConfirmPw(e.target.value);
+                      if (rkError) setRkError(null);
+                    }}
+                    placeholder={t('กรอกรหัสผ่านอีกครั้ง', 'Re-enter current password')}
+                    className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rk-old-key"
+                    className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                  >
+                    {t('คีย์เดิม', 'Current key')}
+                  </label>
+                  <input
+                    id="rk-old-key"
+                    type={showRkFields ? 'text' : 'password'}
+                    value={rkOldKey}
+                    onChange={(e) => {
+                      setRkOldKey(e.target.value);
+                      if (rkError) setRkError(null);
+                    }}
+                    placeholder={t('กรอกคีย์ความปลอดภัยเดิม', 'Enter current security key')}
+                    className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rk-new-key"
+                    className="block text-[13.5px] font-medium text-[#313538] mb-1.5 pl-2"
+                  >
+                    {t('คีย์ใหม่', 'New key')}
+                  </label>
+                  <input
+                    id="rk-new-key"
+                    type={showRkFields ? 'text' : 'password'}
+                    value={rkNewKey}
+                    onChange={(e) => {
+                      setRkNewKey(e.target.value);
+                      if (rkError) setRkError(null);
+                    }}
+                    placeholder={t('อย่างน้อย 4 ตัวอักษร', 'At least 4 characters')}
+                    className="benchama-input w-full h-[46px] px-4 text-[15px]"
+                  />
+                </div>
+
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={rkBusy}
+                    className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-semibold cursor-pointer"
+                  >
+                    {rkBusy
+                      ? t('กำลังบันทึก...', 'Saving...')
+                      : t('บันทึกคีย์ใหม่', 'Update Security Key')}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {/* ---------- SUB-PAGE: การตั้งค่าทั่วไป ---------- */}
+        {accountSubView === 'general' && (
+          <form
+            id="account-general-form"
+            onSubmit={handleSave}
+            className="max-w-[600px] mx-auto space-y-4"
+          >
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-4 py-3 text-[13.5px] text-[#b42318]"
+              >
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* 1. ระบบสีแอป */}
+            <section className="benchama-card animate-benchama-card w-full p-6 sm:p-7">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="w-10 h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <Palette className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-bold text-[#222831] leading-snug">
+                    {t('ระบบสีแอป', 'App Color Theme')}
+                  </h2>
+                  <p className="text-[12.5px] text-[#607286]">
+                    {t('เลือกโทนสีหลักสำหรับหน้าตาแอปของคุณ', 'Choose the accent color theme for your app')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                {APP_THEMES.map((theme) => {
+                  const active = appTheme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => {
+                        setAppTheme(theme.id);
+                        onPreviewAppTheme(theme.id);
+                        setSavedNotice(null);
+                      }}
+                      aria-label={theme.label}
+                      aria-pressed={active}
+                      className={`h-11 pl-2 pr-4 rounded-full flex items-center gap-2 border-2 transition-all active:scale-[0.96] cursor-pointer ${
+                        active
+                          ? 'border-[var(--app-accent)] bg-[#f4f8ff]'
+                          : 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
+                      }`}
+                    >
+                      <span
+                        className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: theme.swatch }}
+                      >
+                        {active && (
+                          <Check className="w-3.5 h-3.5 text-white drop-shadow-sm" strokeWidth={3} />
+                        )}
+                      </span>
+                      <span className="text-[13.5px] font-semibold text-[#2b3036] whitespace-nowrap">
+                        {theme.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 2. เทคเจอร์ของพื้นหลังแอป (3 แบบเคลื่อนไหว + พื้นเรียบ) */}
+            <section className="benchama-card animate-benchama-card w-full p-6 sm:p-7">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="w-10 h-10 rounded-full bg-[#f5efff] text-[#7c3aed] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-bold text-[#222831] leading-snug">
+                    {t('เทคเจอร์ของพื้นหลังแอป', 'Background Texture')}
+                  </h2>
+                  <p className="text-[12.5px] text-[#607286]">
+                    {t(
+                      'เลือกพื้นหลังเคลื่อนไหวได้ 3 แบบ หรือแบบพื้นเรียบ',
+                      'Pick from 3 animated backgrounds or clean mode'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {APP_BG_TEXTURES.map((tex) => {
+                  const active = appBgTexture === tex.id;
+                  return (
+                    <button
+                      key={tex.id}
+                      type="button"
+                      onClick={() => {
+                        setAppBgTexture(tex.id);
+                        onPreviewAppBgTexture(tex.id);
+                        setSavedNotice(null);
+                      }}
+                      aria-pressed={active}
+                      className={`rounded-[22px] p-2.5 border-2 flex flex-col gap-2 text-left transition-all active:scale-[0.97] cursor-pointer ${
+                        active
+                          ? 'border-[var(--app-accent)] bg-[#f4f8ff]'
+                          : 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
+                      }`}
+                    >
+                      <div
+                        className={`benchama-bg-preview w-full h-20 rounded-[14px] relative ${
+                          tex.id !== 'none' ? `benchama-bg-preview--${tex.id}` : ''
+                        }`}
+                      >
+                        {active && (
+                          <span className="absolute right-2 top-2 w-5 h-5 rounded-full bg-[#222831] text-white flex items-center justify-center shadow-sm">
+                            <Check className="w-3 h-3" strokeWidth={3} />
+                          </span>
+                        )}
+                      </div>
+                      <div className="px-1 pb-0.5">
+                        <p className="text-[13.5px] font-bold text-[#222831] leading-tight">
+                          {t(tex.labelTh, tex.labelEn)}
+                        </p>
+                        <p className="text-[11.5px] text-[#607286] mt-0.5 leading-snug">
+                          {t(tex.descTh, tex.descEn)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 3. ภาษา (ไทย / English) */}
+            <section className="benchama-card animate-benchama-card w-full p-6 sm:p-7">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                  <Globe className="w-5 h-5" strokeWidth={2.1} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-bold text-[#222831] leading-snug">
+                    {t('ภาษา', 'Language')}
+                  </h2>
+                  <p className="text-[12.5px] text-[#607286]">
+                    {t('เลือกภาษาที่แสดงผลในแอป', 'Choose your display language')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {APP_LANGUAGES.map((langOpt) => {
+                  const active = appLanguage === langOpt.id;
+                  return (
+                    <button
+                      key={langOpt.id}
+                      type="button"
+                      onClick={() => {
+                        setAppLanguage(langOpt.id);
+                        onPreviewAppLanguage(langOpt.id);
+                        setSavedNotice(null);
+                      }}
+                      aria-pressed={active}
+                      className={`rounded-[20px] px-4 py-3.5 border-2 flex items-center justify-between gap-2 transition-all active:scale-[0.97] cursor-pointer text-left ${
+                        active
+                          ? 'border-[var(--app-accent)] bg-[#f4f8ff]'
+                          : 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[15px] font-bold text-[#222831] leading-tight">
+                          {langOpt.label}
+                        </p>
+                        <p className="text-[12px] text-[#607286] mt-0.5">
+                          {langOpt.sublabel}
+                        </p>
+                      </div>
+                      {active && (
+                        <span className="w-6 h-6 rounded-full bg-[var(--app-accent)] text-white flex items-center justify-center shrink-0">
+                          <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </form>
         )}
 
         {/* Centered Responsive Save Confirmation Popup ("เรียบร้อยแล้ว") */}
@@ -1662,10 +2618,11 @@ export function BenchamaIdTab({
       key="card"
       className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-10 sm:pt-12 md:pt-14 pb-28"
     >
-      <header className="mb-6">
+      <header className="mb-6 flex items-center justify-between gap-3">
         <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
           BenchamaID
         </h1>
+        <NotificationBellButton />
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-3.5 md:gap-8 lg:gap-10 items-start">
@@ -1688,7 +2645,7 @@ export function BenchamaIdTab({
               className="h-[50px] px-4 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] active:scale-[0.97] transition-all duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <User className="w-[17px] h-[17px] text-[#313538] shrink-0" strokeWidth={2.2} />
-              <span>ศูนย์บัญชี</span>
+              <span>{t('ศูนย์บัญชี', 'Account Center')}</span>
             </button>
 
             <button
@@ -1697,7 +2654,7 @@ export function BenchamaIdTab({
               className="h-[50px] px-4 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] active:scale-[0.97] transition-all duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-[17px] h-[17px] text-[#313538] shrink-0" strokeWidth={2.2} />
-              <span>แชร์การ์ด</span>
+              <span>{t('แชร์การ์ด', 'Share Card')}</span>
             </button>
           </div>
 

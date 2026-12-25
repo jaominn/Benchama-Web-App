@@ -28,6 +28,8 @@ import { db, logFirestoreError, OperationType, testFirestoreConnection } from '.
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
 const VALID_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_APP_THEMES = new Set(['sky', 'mint', 'lavender', 'peach', 'butter']);
+const VALID_APP_BG_TEXTURES = new Set(['none', 'aurora', 'grid', 'bubbles']);
+const VALID_APP_LANGUAGES = new Set(['th', 'en']);
 const VALID_CARD_FOILS = new Set([
   'aurora',
   'ocean',
@@ -93,11 +95,21 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
     cardBgDataUrl: safeImageDataUrl(p.cardBgDataUrl, 320_000),
     cardBackBgDataUrl: safeImageDataUrl(p.cardBackBgDataUrl, 320_000),
     appTheme: p.appTheme && VALID_APP_THEMES.has(p.appTheme) ? p.appTheme : 'sky',
+    appBgTexture:
+      p.appBgTexture && VALID_APP_BG_TEXTURES.has(p.appBgTexture)
+        ? p.appBgTexture
+        : 'none',
+    appLanguage:
+      p.appLanguage && VALID_APP_LANGUAGES.has(p.appLanguage)
+        ? p.appLanguage
+        : 'th',
     cardFoil: p.cardFoil && VALID_CARD_FOILS.has(p.cardFoil) ? p.cardFoil : 'aurora',
     cardTexture:
       p.cardTexture && VALID_CARD_TEXTURES.has(p.cardTexture) ? p.cardTexture : 'dots',
     cardStyle:
       p.cardStyle && VALID_CARD_STYLES.has(p.cardStyle) ? p.cardStyle : 'classic',
+    studentId: safeStr(p.studentId, 32),
+    showStudentIdOnCard: Boolean(p.showStudentIdOnCard),
   };
 
   const payload: Record<string, unknown> = {
@@ -115,6 +127,10 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
 
   if (acc.deletedAt !== undefined) {
     payload.deletedAt = acc.deletedAt ? safeIso(acc.deletedAt) : null;
+  }
+
+  if (acc.lastActiveAt !== undefined) {
+    payload.lastActiveAt = acc.lastActiveAt ? safeIso(acc.lastActiveAt) : null;
   }
 
   return payload;
@@ -171,7 +187,7 @@ function sanitizeTaskForCloud(task: TaskItem): Record<string, unknown> | null {
     id: task.id,
     title,
     subject,
-    description: safeStr(task.description, 600),
+    description: safeStr(task.description, 4000),
     assignedDate: safeDateKey(task.assignedDate, true),
     dueDate: safeDateKey(task.dueDate, true),
     imageDataUrl: safeImageDataUrl(task.imageDataUrl, 700_000),
@@ -179,6 +195,10 @@ function sanitizeTaskForCloud(task: TaskItem): Record<string, unknown> | null {
     createdAt: safeIso(task.createdAt),
     completions: sanitizeCompletions(task.completions),
     reactions: sanitizeReactions(task.reactions),
+    comments: sanitizeComments(task.comments),
+    shareCount: Math.min(1_000_000, Math.max(0, Math.round(task.shareCount || 0))),
+    roomSyncCode: safeStr(task.roomSyncCode, 40),
+    isPublic: Boolean(task.isPublic),
   };
   if (task.editedAt) {
     payload.editedAt = safeIso(task.editedAt);
@@ -227,10 +247,15 @@ function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | n
   const payload: Record<string, unknown> = {
     id: post.id,
     createdByAccountId: post.createdByAccountId,
-    text: safeStr(post.text, 1200),
+    text: safeStr(post.text, 4000),
     imageDataUrl: safeImageDataUrl(post.imageDataUrl, 700_000),
     fileAttachment: sanitizeFileAttachment(post.fileAttachment),
     attachedTaskId,
+    attachedCard:
+      post.attachedCard === 'profile' || post.attachedCard === 'stars'
+        ? post.attachedCard
+        : null,
+    shareCount: Math.min(1_000_000, Math.max(0, Math.round(post.shareCount || 0))),
     reactions: sanitizeReactions(post.reactions),
     comments: sanitizeComments(post.comments),
     createdAt: safeIso(post.createdAt),
@@ -314,6 +339,18 @@ export async function pushAccountToCloud(account: BenchamaAccount): Promise<bool
   }
 }
 
+export async function updateAccountLastActive(accountId: string): Promise<void> {
+  if (!VALID_ID_RE.test(accountId)) return;
+  try {
+    await updateDoc(doc(db, 'accounts', accountId), {
+      lastActiveAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    // Non-fatal presence heartbeat; log quietly
+    logFirestoreError(err, OperationType.UPDATE, `accounts/${accountId}`);
+  }
+}
+
 export async function deleteAccountFromCloud(accountId: string): Promise<void> {
   if (!VALID_ID_RE.test(accountId)) return;
   try {
@@ -384,6 +421,34 @@ export async function updateTaskReactionsInCloud(
   }
 }
 
+export async function updateTaskCommentsInCloud(
+  taskId: string,
+  comments: PostComment[]
+): Promise<void> {
+  if (!VALID_ID_RE.test(taskId)) return;
+  try {
+    await updateDoc(doc(db, 'tasks', taskId), {
+      comments: sanitizeComments(comments),
+    });
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `tasks/${taskId}`);
+  }
+}
+
+export async function updateTaskShareCountInCloud(
+  taskId: string,
+  shareCount: number
+): Promise<void> {
+  if (!VALID_ID_RE.test(taskId)) return;
+  try {
+    await updateDoc(doc(db, 'tasks', taskId), {
+      shareCount: Math.min(1_000_000, Math.max(0, Math.round(shareCount || 0))),
+    });
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `tasks/${taskId}`);
+  }
+}
+
 export async function updateTaskDetailsInCloud(
   taskId: string,
   details: {
@@ -392,19 +457,24 @@ export async function updateTaskDetailsInCloud(
     description: string;
     assignedDate: string;
     dueDate: string;
+    isPublic?: boolean;
     editedAt: string;
   }
 ): Promise<void> {
   if (!VALID_ID_RE.test(taskId)) return;
   try {
-    await updateDoc(doc(db, 'tasks', taskId), {
+    const patch: Record<string, unknown> = {
       title: safeStr(details.title, 120),
       subject: safeStr(details.subject, 80),
-      description: safeStr(details.description, 600),
+      description: safeStr(details.description, 4000),
       assignedDate: safeDateKey(details.assignedDate, true),
       dueDate: safeDateKey(details.dueDate, true),
       editedAt: safeIso(details.editedAt),
-    });
+    };
+    if (details.isPublic !== undefined) {
+      patch.isPublic = Boolean(details.isPublic);
+    }
+    await updateDoc(doc(db, 'tasks', taskId), patch);
   } catch (err) {
     logFirestoreError(err, OperationType.UPDATE, `tasks/${taskId}`);
   }
@@ -439,7 +509,7 @@ export async function updatePostTextInCloud(
   if (!VALID_ID_RE.test(postId)) return;
   try {
     await updateDoc(doc(db, 'posts', postId), {
-      text: safeStr(text, 1200),
+      text: safeStr(text, 4000),
       editedAt: safeIso(editedAt),
     });
   } catch (err) {
@@ -469,6 +539,20 @@ export async function updatePostCommentsInCloud(
   try {
     await updateDoc(doc(db, 'posts', postId), {
       comments: sanitizeComments(comments),
+    });
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
+  }
+}
+
+export async function updatePostShareCountInCloud(
+  postId: string,
+  shareCount: number
+): Promise<void> {
+  if (!VALID_ID_RE.test(postId)) return;
+  try {
+    await updateDoc(doc(db, 'posts', postId), {
+      shareCount: Math.min(1_000_000, Math.max(0, Math.round(shareCount || 0))),
     });
   } catch (err) {
     logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
@@ -714,7 +798,67 @@ function sanitizeDmSharedCard(
     };
   }
 
+  if (card.kind === 'post' && VALID_ID_RE.test(card.postId)) {
+    return {
+      kind: 'post',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      postId: card.postId,
+      text: safeStr(card.text, 400),
+      hasImage: Boolean(card.hasImage),
+      hasFile: Boolean(card.hasFile),
+      createdAt: safeIso(card.createdAt),
+    };
+  }
+
+  if (card.kind === 'task' && VALID_ID_RE.test(card.taskId)) {
+    return {
+      kind: 'task',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      taskId: card.taskId,
+      title: safeStr(card.title, 120),
+      subject: safeStr(card.subject, 80),
+      description: safeStr(card.description, 300),
+      assignedDate: safeDateKey(card.assignedDate, true),
+      dueDate: safeDateKey(card.dueDate, true),
+    };
+  }
+
+  if (
+    card.kind === 'mention' &&
+    VALID_ID_RE.test(card.sourceId) &&
+    (card.sourceType === 'post' ||
+      card.sourceType === 'task' ||
+      card.sourceType === 'comment')
+  ) {
+    return {
+      kind: 'mention',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      sourceType: card.sourceType,
+      sourceId: card.sourceId,
+      excerpt: safeStr(card.excerpt, 240),
+    };
+  }
+
   return null;
+}
+
+export async function deleteDirectMessageFromCloud(
+  messageId: string
+): Promise<boolean> {
+  if (!VALID_ID_RE.test(messageId)) return false;
+  try {
+    await deleteDoc(doc(db, 'directMessages', messageId));
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `directMessages/${messageId}`);
+    return false;
+  }
 }
 
 export async function pushDirectMessageToCloud(

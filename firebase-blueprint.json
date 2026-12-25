@@ -15,7 +15,8 @@
         "profile": { "type": "object" },
         "createdAt": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "maxLength": 40 },
-        "deletedAt": { "type": "string", "maxLength": 40 }
+        "deletedAt": { "type": "string", "maxLength": 40 },
+        "lastActiveAt": { "type": "string", "maxLength": 40 }
       },
       "required": [
         "id",
@@ -52,7 +53,7 @@
         "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "description": { "type": "string", "maxLength": 600 },
+        "description": { "type": "string", "maxLength": 4000 },
         "assignedDate": { "type": "string", "maxLength": 10 },
         "dueDate": { "type": "string", "maxLength": 10 },
         "imageDataUrl": { "type": "string", "maxLength": 700000 },
@@ -82,7 +83,7 @@
       "properties": {
         "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdByAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "text": { "type": "string", "maxLength": 1200 },
+        "text": { "type": "string", "maxLength": 4000 },
         "imageDataUrl": { "type": "string", "maxLength": 700000 },
         "fileAttachment": { "type": "object" },
         "attachedTaskId": { "type": "string", "maxLength": 128 },

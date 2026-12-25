@@ -1,4 +1,6 @@
 import type {
+  AppBgTextureId,
+  AppLanguage,
   AppThemeId,
   CardFoilId,
   CardStyleId,
@@ -21,9 +23,13 @@ export interface BenchamaProfile {
   cardBgDataUrl?: string | null;
   cardBackBgDataUrl?: string | null;
   appTheme?: AppThemeId;
+  appBgTexture?: AppBgTextureId;
+  appLanguage?: AppLanguage;
   cardFoil?: CardFoilId;
   cardTexture?: CardTextureId;
   cardStyle?: CardStyleId;
+  studentId?: string;
+  showStudentIdOnCard?: boolean;
 }
 
 export const GRADE_OPTIONS = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'] as const;
@@ -48,6 +54,7 @@ const SPECIAL_SYNC_CODES: Record<string, string> = {
   report: 'BJ-REPORT',
   camp: 'BJ-CAMP',
   test: 'BJ-TEST',
+  feedback: 'BJ-FEEDBACK',
 };
 
 export function getSpecialSyncCode(handle?: string): string | null {
@@ -59,7 +66,7 @@ export function getSpecialSyncCode(handle?: string): string | null {
  * Generates the standardized BenchamaID room sync code:
  * BJ + M{grade} + R{room zero-padded to 2 digits} + C
  * Example: ม.4 ห้อง 12 -> BJM4R12C, ม.1 ห้อง 1 -> BJM1R01C
- * Special accounts @report, @camp, @test use BJ-REPORT, BJ-CAMP, BJ-TEST.
+ * Special accounts @report, @camp, @test, @feedback use BJ-REPORT, BJ-CAMP, BJ-TEST, BJ-FEEDBACK.
  */
 export function formatRoomSyncCode(
   profile: Pick<BenchamaProfile, 'gradeLevel' | 'room' | 'classroom'>,
@@ -137,6 +144,19 @@ export interface BenchamaAccount {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;
+  lastActiveAt?: string | null;
+}
+
+export const ACCOUNT_ACTIVE_WINDOW_MS = 2 * 60 * 1000;
+
+export function isAccountActiveNow(
+  account: Pick<BenchamaAccount, 'lastActiveAt'> | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!account?.lastActiveAt) return false;
+  const ms = Date.parse(account.lastActiveAt);
+  if (!Number.isFinite(ms)) return false;
+  return nowMs - ms <= ACCOUNT_ACTIVE_WINDOW_MS && nowMs - ms >= -60_000;
 }
 
 const ACCOUNTS_STORAGE_KEY = 'benchamaid_accounts_v1';
@@ -698,6 +718,158 @@ export async function resetPasswordWithKey(params: {
   return { ok: true };
 }
 
+export async function verifyAccountPasswordAndResetKey(params: {
+  accountId: string;
+  currentPassword: string;
+  confirmPassword: string;
+  resetKey: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!params.currentPassword) {
+    return { ok: false, error: 'กรุณากรอกรหัสผ่านเดิม' };
+  }
+  if (!params.confirmPassword) {
+    return { ok: false, error: 'กรุณากรอกยืนยันรหัสผ่าน' };
+  }
+  if (params.currentPassword !== params.confirmPassword) {
+    return { ok: false, error: 'รหัสผ่านเดิมและการยืนยันรหัสผ่านไม่ตรงกัน' };
+  }
+  const trimmedKey = params.resetKey.trim();
+  if (!trimmedKey) {
+    return { ok: false, error: 'กรุณากรอกคีย์รักษาความปลอดภัย' };
+  }
+
+  const accounts = readAccounts();
+  const account = accounts.find((acc) => acc.id === params.accountId);
+  if (!account) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
+  }
+
+  const candidatePassHash = await hashSecret(params.currentPassword, account.salt);
+  if (candidatePassHash !== account.passwordHash) {
+    return { ok: false, error: 'รหัสผ่านเดิมไม่ถูกต้อง' };
+  }
+
+  const candidateKeyHash = await hashSecret(trimmedKey, account.salt);
+  if (candidateKeyHash !== account.resetKeyHash) {
+    return { ok: false, error: 'คีย์รักษาความปลอดภัยไม่ถูกต้อง' };
+  }
+
+  return { ok: true };
+}
+
+export async function changeAccountPassword(params: {
+  accountId: string;
+  currentPassword: string;
+  resetKey?: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  if (!params.currentPassword) {
+    return { ok: false, error: 'กรุณากรอกรหัสผ่านเดิม' };
+  }
+  if (!params.newPassword || params.newPassword.length < 4) {
+    return { ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
+  }
+  if (params.newPassword !== params.confirmPassword) {
+    return { ok: false, error: 'รหัสผ่านใหม่และการยืนยันไม่ตรงกัน' };
+  }
+  if (params.currentPassword === params.newPassword) {
+    return { ok: false, error: 'รหัสผ่านใหม่ควรแตกต่างจากรหัสผ่านปัจจุบัน' };
+  }
+
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((acc) => acc.id === params.accountId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
+  }
+
+  const account = accounts[idx];
+  const candidateHash = await hashSecret(params.currentPassword, account.salt);
+  if (candidateHash !== account.passwordHash) {
+    return { ok: false, error: 'รหัสผ่านเดิมไม่ถูกต้อง' };
+  }
+
+  if (params.resetKey !== undefined) {
+    const trimmedKey = params.resetKey.trim();
+    if (!trimmedKey) {
+      return { ok: false, error: 'กรุณากรอกคีย์รักษาความปลอดภัย' };
+    }
+    const candidateKeyHash = await hashSecret(trimmedKey, account.salt);
+    if (candidateKeyHash !== account.resetKeyHash) {
+      return { ok: false, error: 'คีย์รักษาความปลอดภัยไม่ถูกต้อง' };
+    }
+  }
+
+  // Keep resetKeyHash valid under the existing salt so reset key continues to work seamlessly
+  const newPasswordHash = await hashSecret(params.newPassword, account.salt);
+  const updatedAccount: BenchamaAccount = {
+    ...account,
+    passwordHash: newPasswordHash,
+    updatedAt: new Date().toISOString(),
+  };
+  accounts[idx] = updatedAccount;
+  writeAccounts(accounts);
+  void pushAccountToCloud(updatedAccount);
+  return { ok: true, account: updatedAccount };
+}
+
+export async function changeAccountResetKey(params: {
+  accountId: string;
+  currentPassword: string;
+  confirmPassword: string;
+  currentResetKey: string;
+  newResetKey: string;
+}): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  const trimmedOldKey = params.currentResetKey.trim();
+  const trimmedNewKey = params.newResetKey.trim();
+  if (!params.currentPassword) {
+    return { ok: false, error: 'กรุณากรอกรหัสผ่าน' };
+  }
+  if (!params.confirmPassword) {
+    return { ok: false, error: 'กรุณากรอกยืนยันรหัสผ่าน' };
+  }
+  if (params.currentPassword !== params.confirmPassword) {
+    return { ok: false, error: 'รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน' };
+  }
+  if (!trimmedOldKey) {
+    return { ok: false, error: 'กรุณากรอกคีย์เดิม' };
+  }
+  if (trimmedNewKey.length < 4) {
+    return { ok: false, error: 'คีย์ใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
+  }
+  if (trimmedOldKey === trimmedNewKey) {
+    return { ok: false, error: 'คีย์ใหม่ควรแตกต่างจากคีย์เดิม' };
+  }
+
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((acc) => acc.id === params.accountId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
+  }
+
+  const account = accounts[idx];
+  const candidatePassHash = await hashSecret(params.currentPassword, account.salt);
+  if (candidatePassHash !== account.passwordHash) {
+    return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
+  }
+
+  const candidateOldKeyHash = await hashSecret(trimmedOldKey, account.salt);
+  if (candidateOldKeyHash !== account.resetKeyHash) {
+    return { ok: false, error: 'คีย์เดิมไม่ถูกต้อง' };
+  }
+
+  const newResetKeyHash = await hashSecret(trimmedNewKey, account.salt);
+  const updatedAccount: BenchamaAccount = {
+    ...account,
+    resetKeyHash: newResetKeyHash,
+    updatedAt: new Date().toISOString(),
+  };
+  accounts[idx] = updatedAccount;
+  writeAccounts(accounts);
+  void pushAccountToCloud(updatedAccount);
+  return { ok: true, account: updatedAccount };
+}
+
 export function saveBenchamaProfile(
   accountId: string,
   profile: BenchamaProfile
@@ -758,6 +930,14 @@ export function saveBenchamaProfile(
         profile.appTheme !== undefined
           ? profile.appTheme
           : existing.appTheme ?? 'sky',
+      appBgTexture:
+        profile.appBgTexture !== undefined
+          ? profile.appBgTexture
+          : existing.appBgTexture ?? 'none',
+      appLanguage:
+        profile.appLanguage !== undefined
+          ? profile.appLanguage
+          : existing.appLanguage ?? 'th',
       cardFoil:
         profile.cardFoil !== undefined
           ? profile.cardFoil
@@ -770,6 +950,14 @@ export function saveBenchamaProfile(
         profile.cardStyle !== undefined
           ? profile.cardStyle
           : existing.cardStyle ?? 'classic',
+      studentId:
+        profile.studentId !== undefined
+          ? profile.studentId.trim().slice(0, 32)
+          : (existing.studentId ?? '').trim().slice(0, 32),
+      showStudentIdOnCard:
+        profile.showStudentIdOnCard !== undefined
+          ? Boolean(profile.showStudentIdOnCard)
+          : Boolean(existing.showStudentIdOnCard),
     },
     updatedAt: new Date().toISOString(),
   };

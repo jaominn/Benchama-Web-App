@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { AlertCircle, ArrowLeft, Cake, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Cake, IdCard, Loader2 } from 'lucide-react';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -222,6 +222,13 @@ export function PublicCardView({
           {snapshot.bio && (
             <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
               {snapshot.bio}
+            </p>
+          )}
+
+          {snapshot.showStudentIdOnCard && snapshot.studentId?.trim() && (
+            <p className="inline-flex items-center gap-1.5 mr-3 text-[13px] font-semibold text-[#334155] tabular-nums">
+              <IdCard className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
+              <span>เลขบัตร {snapshot.studentId.trim()}</span>
             </p>
           )}
 

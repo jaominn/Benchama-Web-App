@@ -33,6 +33,8 @@ export interface PublicCardSnapshot {
   room: string;
   classroom: string;
   birthday: string;
+  studentId?: string;
+  showStudentIdOnCard?: boolean;
   bio: string;
   avatarDataUrl: string | null;
   cardBgDataUrl: string | null;
@@ -168,6 +170,8 @@ export function buildPublicCardSnapshot(
     room: account.profile.room ?? '',
     classroom: account.profile.classroom ?? '',
     birthday: account.profile.birthday ?? '',
+    studentId: account.profile.studentId?.trim() || '',
+    showStudentIdOnCard: Boolean(account.profile.showStudentIdOnCard),
     bio: account.profile.bio ?? '',
     avatarDataUrl: account.profile.avatarDataUrl ?? null,
     cardBgDataUrl: account.profile.cardBgDataUrl ?? null,
@@ -202,6 +206,8 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
       room: snapshot.room,
       classroom: snapshot.classroom,
       birthday: snapshot.birthday,
+      studentId: snapshot.studentId ?? '',
+      showStudentIdOnCard: Boolean(snapshot.showStudentIdOnCard),
       bio: snapshot.bio,
       avatarDataUrl: snapshot.avatarDataUrl,
       cardBgDataUrl: snapshot.cardBgDataUrl,
@@ -288,6 +294,9 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
       typeof obj.classroom === 'string' ? obj.classroom.trim().slice(0, 24) : '',
     birthday:
       typeof obj.birthday === 'string' ? obj.birthday.trim().slice(0, 16) : '',
+    studentId:
+      typeof obj.studentId === 'string' ? obj.studentId.trim().slice(0, 32) : '',
+    showStudentIdOnCard: Boolean(obj.showStudentIdOnCard),
     bio: typeof obj.bio === 'string' ? obj.bio.trim().slice(0, 200) : '',
     avatarDataUrl: safeDataUrl(obj.avatarDataUrl, 450_000),
     cardBgDataUrl: safeDataUrl(obj.cardBgDataUrl, 950_000),
@@ -328,6 +337,32 @@ export function getShareParamFromLocation(): {
     code: code && /^[A-Za-z0-9_-]{6,32}$/.test(code) ? code : null,
     inlinePayload: hashMatch ? hashMatch[1] : null,
   };
+}
+
+export function getSharedContentParamFromLocation(): {
+  postId: string | null;
+  taskId: string | null;
+} {
+  if (typeof window === 'undefined') {
+    return { postId: null, taskId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawPost = params.get('post')?.trim() ?? '';
+  const rawTask = params.get('task')?.trim() ?? '';
+  return {
+    postId: rawPost ? rawPost.slice(0, 120) : null,
+    taskId: rawTask ? rawTask.slice(0, 120) : null,
+  };
+}
+
+export function buildPostShareUrl(postId: string): string {
+  if (typeof window === 'undefined') return `?post=${encodeURIComponent(postId)}`;
+  return `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(postId)}`;
+}
+
+export function buildTaskShareUrl(taskId: string): string {
+  if (typeof window === 'undefined') return `?task=${encodeURIComponent(taskId)}`;
+  return `${window.location.origin}${window.location.pathname}?task=${encodeURIComponent(taskId)}`;
 }
 
 export function decodeInlineCardPayload(payload: string): PublicCardSnapshot | null {
@@ -449,6 +484,8 @@ export async function createShareLink(
     room: snapshot.room,
     classroom: snapshot.classroom,
     birthday: snapshot.birthday,
+    studentId: snapshot.showStudentIdOnCard ? snapshot.studentId : '',
+    showStudentIdOnCard: Boolean(snapshot.showStudentIdOnCard),
     bio: snapshot.bio,
     appTheme: snapshot.appTheme,
     cardFoil: snapshot.cardFoil,
@@ -908,6 +945,10 @@ export async function renderShareCardImage916(
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const classroom = formatClassLabel(account.profile, account.handle);
   const birthdayLabel = formatThaiBirthday(snapshot.birthday);
+  const visibleStudentId =
+    snapshot.showStudentIdOnCard && snapshot.studentId?.trim()
+      ? snapshot.studentId.trim()
+      : '';
   const bioText = snapshot.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์';
 
   const contentRightReserve = syncCode ? (isTicket ? 66 : 54) : 0;
@@ -917,7 +958,9 @@ export async function renderShareCardImage916(
   const bioLines = wrapTextLines(ctx, bioText, innerW, 4);
   const bioHeight = bioLines.length * 46;
   const metaExtraH =
-    (birthdayLabel ? 46 : 0) + (snapshot.todayStatus ? 46 : 0);
+    (visibleStudentId ? 44 : 0) +
+    (birthdayLabel ? 46 : 0) +
+    (snapshot.todayStatus ? 46 : 0);
 
   const cardH = Math.max(
     640,
@@ -1162,6 +1205,14 @@ export async function renderShareCardImage916(
   for (const line of bioLines) {
     ctx.fillText(line, contentX, cursorY);
     cursorY += 46;
+  }
+
+  if (visibleStudentId) {
+    cursorY += 12;
+    ctx.fillStyle = '#334155';
+    ctx.font = `600 28px ${fontStack}`;
+    ctx.fillText(`เลขบัตร ${visibleStudentId}`, contentX, cursorY);
+    cursorY += 38;
   }
 
   if (birthdayLabel) {

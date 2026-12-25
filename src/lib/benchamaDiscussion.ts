@@ -5,6 +5,7 @@ import {
   pushPostToCloud,
   updatePostCommentsInCloud,
   updatePostReactionsInCloud,
+  updatePostShareCountInCloud,
   updatePostTextInCloud,
 } from './benchamaCloudSync';
 
@@ -37,6 +38,8 @@ export interface PostComment {
   reactions?: EmojiReaction[];
 }
 
+export type PostAttachedCard = 'profile' | 'stars';
+
 export interface DiscussionPost {
   id: string;
   createdByAccountId: string;
@@ -44,6 +47,8 @@ export interface DiscussionPost {
   imageDataUrl: string | null;
   fileAttachment: PostFileAttachment | null;
   attachedTaskId: string | null;
+  attachedCard?: PostAttachedCard | null;
+  shareCount?: number;
   reactions: PostReaction[];
   comments: PostComment[];
   createdAt: string;
@@ -137,6 +142,14 @@ function normalizePost(raw: DiscussionPost): DiscussionPost {
     imageDataUrl: raw.imageDataUrl ?? null,
     fileAttachment: raw.fileAttachment ?? null,
     attachedTaskId: raw.attachedTaskId ?? null,
+    attachedCard:
+      raw.attachedCard === 'profile' || raw.attachedCard === 'stars'
+        ? raw.attachedCard
+        : null,
+    shareCount:
+      typeof raw.shareCount === 'number' && raw.shareCount > 0
+        ? Math.round(raw.shareCount)
+        : 0,
     reactions: normalizeReactionArray(raw.reactions),
     comments: Array.isArray(raw.comments)
       ? raw.comments.map((c) => ({
@@ -161,27 +174,31 @@ export function createPost(params: {
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; post: DiscussionPost } | { ok: false; error: string } {
   const text = params.text.trim();
   const hasAttachment =
     Boolean(params.imageDataUrl) ||
     Boolean(params.fileAttachment) ||
-    Boolean(params.attachedTaskId);
+    Boolean(params.attachedTaskId) ||
+    Boolean(params.attachedCard);
 
   if (!text && !hasAttachment) {
     return {
       ok: false,
-      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ หรือชิ้นงานอย่างน้อย 1 อย่าง',
+      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด หรือชิ้นงานอย่างน้อย 1 อย่าง',
     };
   }
 
   const post: DiscussionPost = {
     id: `pst_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     createdByAccountId: params.createdByAccountId,
-    text: text.slice(0, 1200),
+    text: text.slice(0, 4000),
     imageDataUrl: params.imageDataUrl ?? null,
     fileAttachment: params.fileAttachment ?? null,
     attachedTaskId: params.attachedTaskId ?? null,
+    attachedCard: params.attachedCard ?? null,
+    shareCount: 0,
     reactions: [],
     comments: [],
     createdAt: new Date().toISOString(),
@@ -198,6 +215,18 @@ export function createPost(params: {
   }
   void pushPostToCloud(post);
   return { ok: true, post };
+}
+
+export function incrementPostShareCount(postId: string): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === postId);
+  if (idx === -1) return listPosts();
+  const post = normalizePost(posts[idx]);
+  const nextCount = (post.shareCount ?? 0) + 1;
+  posts[idx] = { ...post, shareCount: nextCount };
+  writePosts(posts);
+  void updatePostShareCountInCloud(postId, nextCount);
+  return listPosts();
 }
 
 export function deletePost(postId: string, accountId: string): DiscussionPost[] {
@@ -316,7 +345,7 @@ export function updatePost(params: {
   if (!text && !hasAttachment) {
     return { ok: false, error: 'กรุณาเขียนข้อความอย่างน้อย 1 ตัวอักษร' };
   }
-  const nextText = text.slice(0, 1200);
+  const nextText = text.slice(0, 4000);
   const editedAt = new Date().toISOString();
   posts[idx] = {
     ...existing,

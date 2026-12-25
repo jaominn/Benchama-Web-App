@@ -1,8 +1,14 @@
 import {
+  AtSign,
   CalendarCheck2,
+  ClipboardList,
   Clock,
+  FileText,
+  Image as ImageIcon,
   MapPin,
+  MessageSquareText,
   Star,
+  Trash2,
   User,
   UserCheck,
   UserX,
@@ -24,6 +30,7 @@ import { formatStarCount, useProfileStarCount } from '../lib/benchamaStars';
 import {
   CARD_FOILS,
   resolveCardFoil,
+  resolveCardStyle,
   resolveCardTexture,
   type CardFoilId,
 } from '../lib/benchamaTheme';
@@ -124,12 +131,20 @@ interface DmSharedCardBubbleProps {
   accountsById: Map<string, BenchamaAccount>;
   isMine: boolean;
   onOpenProfile?: (targetAccount: BenchamaAccount) => void;
+  onOpenPost?: (postId: string) => void;
+  onOpenTask?: (taskId: string) => void;
+  existingPostIds?: Set<string>;
+  existingTaskIds?: Set<string>;
 }
 
 export function DmSharedCardBubble({
   card,
   accountsById,
   onOpenProfile,
+  onOpenPost,
+  onOpenTask,
+  existingPostIds,
+  existingTaskIds,
 }: DmSharedCardBubbleProps) {
   const liveAccount = accountsById.get(card.targetAccountId) ?? null;
   const liveStarCount = useProfileStarCount(card.targetAccountId);
@@ -139,12 +154,31 @@ export function DmSharedCardBubble({
     const textureId = resolveCardTexture(
       liveAccount?.profile.cardTexture ?? card.cardTexture
     );
+    const cardStyle = resolveCardStyle(
+      liveAccount?.profile.cardStyle ?? card.cardStyle
+    );
     const displayName = liveAccount?.profile.displayName || card.displayName || card.handle;
     const handle = liveAccount?.handle || card.handle;
     const bio = liveAccount?.profile.bio ?? card.bio;
     const avatarUrl = liveAccount?.profile.avatarDataUrl ?? null;
     const bgUrl = liveAccount?.profile.cardBgDataUrl ?? null;
+    const showStudentId =
+      Boolean(liveAccount?.profile.showStudentIdOnCard) &&
+      Boolean(liveAccount?.profile.studentId?.trim());
+    const studentId = liveAccount?.profile.studentId?.trim() || '';
     const stars = Math.max(liveStarCount, 0);
+    const isTicket = cardStyle === 'ticket';
+    const isReceipt = cardStyle === 'receipt';
+    const shapeCls = isTicket
+      ? 'student-id-shape--ticket-sm'
+      : isReceipt
+        ? 'student-id-shape--receipt-sm'
+        : 'rounded-[22px]';
+    const outerShapeCls = isTicket
+      ? 'student-id-shaped-wrap'
+      : isReceipt
+        ? 'student-id-shaped-wrap'
+        : 'rounded-[24px] p-[2px] shadow-[0_12px_30px_rgba(30,64,175,0.16)]';
 
     return (
       <button
@@ -154,17 +188,23 @@ export function DmSharedCardBubble({
         }}
         disabled={!liveAccount || !onOpenProfile}
         aria-label={`เปิดดูการ์ดโปรไฟล์ของ ${displayName}`}
-        className={`group block w-[268px] sm:w-[292px] max-w-[82vw] text-left rounded-[24px] p-[2px] shadow-[0_12px_30px_rgba(30,64,175,0.16)] transition-transform ${
+        className={`group block w-[268px] sm:w-[292px] max-w-[82vw] text-left transition-transform ${outerShapeCls} ${
           liveAccount && onOpenProfile
             ? 'hover:scale-[1.015] active:scale-[0.985] cursor-pointer'
             : 'cursor-default'
         }`}
         data-foil={foilId}
-        style={{ backgroundImage: getFoilAccentSwatch(foilId) }}
+        style={
+          isTicket || isReceipt
+            ? undefined
+            : { backgroundImage: getFoilAccentSwatch(foilId) }
+        }
       >
         <div
           data-foil={foilId}
-          className="student-id-surface student-id-surface--front relative overflow-hidden rounded-[22px] p-4"
+          className={`student-id-surface student-id-surface--front relative overflow-hidden p-4 ${shapeCls} ${
+            isTicket || isReceipt ? 'px-5' : ''
+          }`}
         >
           {bgUrl && (
             <>
@@ -176,13 +216,13 @@ export function DmSharedCardBubble({
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-white/70 pointer-events-none"
+                className="absolute inset-0 bg-white/62 pointer-events-none"
               />
             </>
           )}
-          <div className="student-id-holo student-id-holo--front student-id-holo--idle absolute inset-0 rounded-[22px]" />
+          <div className="student-id-holo student-id-holo--front student-id-holo--idle absolute inset-0" />
           <div
-            className={`student-id-texture student-id-texture--${textureId} absolute inset-0 rounded-[22px]`}
+            className={`student-id-texture student-id-texture--${textureId} absolute inset-0`}
           />
 
           <div className="relative z-10">
@@ -194,7 +234,7 @@ export function DmSharedCardBubble({
                   BenchamaID
                 </span>
               </div>
-              {card.classroom && !getSpecialSyncCode(card.handle) && (
+              {card.classroom && !getSpecialSyncCode(handle) && (
                 <span className="text-[11.5px] font-semibold text-[#2b3c4f] whitespace-nowrap shrink-0">
                   {card.classroom}
                 </span>
@@ -221,6 +261,11 @@ export function DmSharedCardBubble({
                 <p className="text-[12.5px] font-medium text-[#5f7690] truncate">
                   @{handle}
                 </p>
+                {showStudentId && (
+                  <p className="text-[11px] font-semibold text-[#334155] tabular-nums truncate mt-0.5">
+                    ID: {studentId}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -354,6 +399,215 @@ export function DmSharedCardBubble({
     );
   }
 
+  if (card.kind === 'post') {
+    const isDeleted = Boolean(existingPostIds && !existingPostIds.has(card.postId));
+    if (isDeleted) {
+      return (
+        <div
+          aria-label="โพสต์นี้ถูกลบไปแล้ว"
+          className="w-[264px] sm:w-[290px] max-w-[82vw] rounded-[22px] border border-slate-200 bg-slate-50/90 p-4 text-[#64748b]"
+        >
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-[#64748b] mb-1.5">
+            <MessageSquareText className="w-3.5 h-3.5 shrink-0 opacity-70" />
+            <span>โพสต์พูดคุย</span>
+          </div>
+          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#475569]">
+            <Trash2 className="w-4 h-4 shrink-0 text-[#94a3b8]" />
+            <span>ถูกลบไปแล้ว</span>
+          </div>
+        </div>
+      );
+    }
+    const authorName = liveAccount?.profile.displayName || card.displayName || card.handle;
+    const avatarUrl = liveAccount?.profile.avatarDataUrl ?? null;
+    const canOpen = Boolean(onOpenPost || (liveAccount && onOpenProfile));
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (onOpenPost) {
+            onOpenPost(card.postId);
+          } else if (liveAccount && onOpenProfile) {
+            onOpenProfile(liveAccount);
+          }
+        }}
+        disabled={!canOpen}
+        className="group w-[264px] sm:w-[290px] max-w-[82vw] text-left rounded-[22px] border border-[#bfdbfe] bg-gradient-to-br from-[#eff6ff] via-white to-[#f8fafc] p-4 shadow-[0_8px_22px_rgba(34,102,184,0.1)] hover:scale-[1.01] active:scale-[0.985] transition-transform cursor-pointer disabled:cursor-default"
+      >
+        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#1d4ed8] mb-2.5">
+          <span className="inline-flex items-center gap-1.5">
+            <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
+            <span>โพสต์พูดคุย</span>
+          </span>
+          {onOpenPost && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2563eb]">
+              <span>ดูโพสต์</span>
+              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2.5 mb-2">
+          <div className="w-8 h-8 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={authorName} className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-4 h-4 text-[#5a9fff]" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-bold text-[#1e293b] truncate leading-tight">
+              {authorName}
+            </p>
+            <p className="text-[11px] text-[#64748b] truncate leading-tight">
+              @{liveAccount?.handle || card.handle}
+            </p>
+          </div>
+        </div>
+        {card.text && (
+          <p className="text-[13.5px] text-[#334155] leading-snug line-clamp-4 whitespace-pre-wrap break-words">
+            {card.text}
+          </p>
+        )}
+        {(card.hasImage || card.hasFile) && (
+          <div className="mt-2.5 flex items-center gap-2 text-[11.5px] font-medium text-[#475569]">
+            {card.hasImage && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#e0f2fe] text-[#0369a1] px-2 py-0.5">
+                <ImageIcon className="w-3 h-3" />
+                <span>มีรูปภาพ</span>
+              </span>
+            )}
+            {card.hasFile && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 text-[#475569] px-2 py-0.5">
+                <FileText className="w-3 h-3" />
+                <span>มีไฟล์แนบ</span>
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+    );
+  }
+
+  if (card.kind === 'task') {
+    const isDeleted = Boolean(existingTaskIds && !existingTaskIds.has(card.taskId));
+    if (isDeleted) {
+      return (
+        <div
+          aria-label="งานนี้ถูกลบไปแล้ว"
+          className="w-[264px] sm:w-[290px] max-w-[82vw] rounded-[22px] border border-slate-200 bg-slate-50/90 p-4 text-[#64748b]"
+        >
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-[#64748b] mb-1.5">
+            <ClipboardList className="w-3.5 h-3.5 shrink-0 opacity-70" />
+            <span>งานที่แชร์</span>
+          </div>
+          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#475569]">
+            <Trash2 className="w-4 h-4 shrink-0 text-[#94a3b8]" />
+            <span>ถูกลบไปแล้ว</span>
+          </div>
+        </div>
+      );
+    }
+    const dueLabel = card.dueDate ? formatThaiDateFromKey(card.dueDate, 'short') : '';
+    const assignedLabel = card.assignedDate
+      ? formatThaiDateFromKey(card.assignedDate, 'short')
+      : '';
+    const canOpen = Boolean(onOpenTask || (liveAccount && onOpenProfile));
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (onOpenTask) {
+            onOpenTask(card.taskId);
+          } else if (liveAccount && onOpenProfile) {
+            onOpenProfile(liveAccount);
+          }
+        }}
+        disabled={!canOpen}
+        className="group w-[264px] sm:w-[290px] max-w-[82vw] text-left rounded-[22px] border border-[#fde68a] bg-gradient-to-br from-[#fffbeb] via-white to-[#fef3c7]/60 p-4 shadow-[0_8px_22px_rgba(217,119,6,0.1)] hover:scale-[1.01] active:scale-[0.985] transition-transform cursor-pointer disabled:cursor-default"
+      >
+        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#b45309] mb-2">
+          <span className="inline-flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            <span>งานที่แชร์</span>
+          </span>
+          {card.subject ? (
+            <span className="truncate max-w-[120px] rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px]">
+              {card.subject}
+            </span>
+          ) : onOpenTask ? (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#b45309]">
+              <span>ดูงาน</span>
+              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </span>
+          ) : null}
+        </div>
+        <p className="text-[15.5px] font-bold text-[#1e293b] leading-snug break-words">
+          {card.title}
+        </p>
+        {card.description && (
+          <p className="mt-1.5 text-[13px] text-[#475569] leading-snug line-clamp-3 break-words">
+            {card.description}
+          </p>
+        )}
+        {(dueLabel || assignedLabel || onOpenTask) && (
+          <div className="mt-2.5 pt-2 border-t border-[#fde68a]/80 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#92400e] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {assignedLabel && <span>สั่ง: {assignedLabel}</span>}
+              {dueLabel && <span className="font-semibold">ส่ง: {dueLabel}</span>}
+            </div>
+            {onOpenTask && (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-[#b45309]">
+                <span>ดูงาน</span>
+                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+    );
+  }
+
+  if (card.kind === 'mention') {
+    const label =
+      card.sourceType === 'task'
+        ? 'งาน'
+        : card.sourceType === 'comment'
+          ? 'ความคิดเห็น'
+          : 'โพสต์พูดคุย';
+    const senderName = liveAccount?.profile.displayName || card.displayName || card.handle;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (liveAccount && onOpenProfile) onOpenProfile(liveAccount);
+        }}
+        disabled={!liveAccount || !onOpenProfile}
+        className="w-[260px] sm:w-[286px] max-w-[82vw] text-left rounded-[22px] border border-[#ddd6fe] bg-gradient-to-br from-[#f5f3ff] via-white to-[#ede9fe]/65 p-4 shadow-[0_8px_22px_rgba(124,58,237,0.12)] hover:scale-[1.01] transition-transform cursor-pointer"
+      >
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#6d28d9]">
+            <AtSign className="w-3.5 h-3.5 shrink-0" />
+            <span>แท็กคุณใน{label}</span>
+          </span>
+          {liveAccount && onOpenProfile && (
+            <ChevronRight className="w-4 h-4 text-[#7c3aed] shrink-0" />
+          )}
+        </div>
+        <p className="text-[13.5px] font-bold text-[#2e1065] leading-snug truncate">
+          {senderName}{' '}
+          <span className="font-normal text-[12px] text-[#6d28d9]">
+            @{liveAccount?.handle || card.handle}
+          </span>
+        </p>
+        {card.excerpt && (
+          <p className="mt-1.5 rounded-xl bg-white/85 px-3 py-2 text-[13px] text-[#334155] leading-snug line-clamp-3 break-words border border-[#ede9fe]">
+            {card.excerpt}
+          </p>
+        )}
+      </button>
+    );
+  }
+
   // kind === 'nextClass'
   const isOngoing = card.state === 'ongoing';
   const isEmpty = card.state === 'empty';
@@ -480,6 +734,39 @@ export function DmInboxCardPreview({
         <AttendanceIcon status={card.status} className={`w-3.5 h-3.5 shrink-0 ${st.labelColor}`} />
         <span className={`font-semibold truncate ${st.labelColor}`}>
           วันนี้: {label}
+        </span>
+      </div>
+    );
+  }
+
+  if (card.kind === 'post') {
+    return (
+      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#eff6ff] border border-[#bfdbfe] px-2 py-1 text-[12px]">
+        <MessageSquareText className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+        <span className={`truncate ${unread ? 'font-semibold text-[#1e3a8a]' : 'text-[#1e40af]'}`}>
+          {prefix}โพสต์: {card.text || 'โพสต์พูดคุย'}
+        </span>
+      </div>
+    );
+  }
+
+  if (card.kind === 'task') {
+    return (
+      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#fffbeb] border border-[#fde68a] px-2 py-1 text-[12px]">
+        <ClipboardList className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
+        <span className={`truncate ${unread ? 'font-semibold text-[#78350f]' : 'text-[#92400e]'}`}>
+          {prefix}งาน: {card.title}
+        </span>
+      </div>
+    );
+  }
+
+  if (card.kind === 'mention') {
+    return (
+      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#f5f3ff] border border-[#ddd6fe] px-2 py-1 text-[12px]">
+        <AtSign className="w-3.5 h-3.5 text-[#7c3aed] shrink-0" />
+        <span className={`truncate ${unread ? 'font-semibold text-[#4c1d95]' : 'text-[#5b21b6]'}`}>
+          แท็กคุณ: {card.excerpt}
         </span>
       </div>
     );

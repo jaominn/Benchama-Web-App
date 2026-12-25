@@ -4,6 +4,8 @@ import { BenchamaHeader } from './components/BenchamaHeader';
 import { CreateProfileCard } from './components/CreateProfileCard';
 import { HomeView } from './components/HomeView';
 import { PublicCardView } from './components/PublicCardView';
+import { ProfilePreviewProvider } from './components/ProfilePreviewContext';
+import { SharedContentDetailView } from './components/SharedContentDetailView';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import {
   type BenchamaAccount,
@@ -40,10 +42,20 @@ import {
 } from './lib/benchamaSchedule';
 import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
-import { getShareParamFromLocation } from './lib/benchamaShare';
 import {
+  getShareParamFromLocation,
+  getSharedContentParamFromLocation,
+} from './lib/benchamaShare';
+import { LanguageProvider } from './lib/benchamaI18n';
+import {
+  applyAppBgTextureToDocument,
+  applyAppLanguageToDocument,
   applyAppThemeToDocument,
+  resolveAppBgTexture,
+  resolveAppLanguage,
   resolveAppTheme,
+  type AppBgTextureId,
+  type AppLanguage,
   type AppThemeId,
 } from './lib/benchamaTheme';
 
@@ -72,18 +84,45 @@ function AppContent() {
     code: string | null;
     inlinePayload: string | null;
   }>(() => getShareParamFromLocation());
+  const [sharedContent, setSharedContent] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+  } | null>(() => {
+    const params = getSharedContentParamFromLocation();
+    if (params.postId) return { kind: 'post', id: params.postId };
+    if (params.taskId) return { kind: 'task', id: params.taskId };
+    return null;
+  });
   const [screen, setScreen] = useState<Screen>(initial.screen);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [account, setAccount] = useState<BenchamaAccount | null>(initial.account);
   const [previewAppTheme, setPreviewAppTheme] = useState<AppThemeId | null>(null);
+  const [previewAppBgTexture, setPreviewAppBgTexture] =
+    useState<AppBgTextureId | null>(null);
+  const [previewAppLanguage, setPreviewAppLanguage] =
+    useState<AppLanguage | null>(null);
 
   const activeAppTheme =
     previewAppTheme ??
     (account ? resolveAppTheme(account.profile.appTheme) : 'sky');
+  const activeAppBgTexture =
+    previewAppBgTexture ??
+    (account ? resolveAppBgTexture(account.profile.appBgTexture) : 'none');
+  const activeAppLanguage =
+    previewAppLanguage ??
+    (account ? resolveAppLanguage(account.profile.appLanguage) : 'th');
 
   useEffect(() => {
     applyAppThemeToDocument(activeAppTheme);
   }, [activeAppTheme]);
+
+  useEffect(() => {
+    applyAppBgTextureToDocument(activeAppBgTexture);
+  }, [activeAppBgTexture]);
+
+  useEffect(() => {
+    applyAppLanguageToDocument(activeAppLanguage);
+  }, [activeAppLanguage]);
 
   // One-time migration of pre-existing localStorage data to Firestore, then live sync
   useEffect(() => {
@@ -172,10 +211,14 @@ function AppContent() {
   const handleAccountUpdate = useCallback((updated: BenchamaAccount) => {
     setAccount(updated);
     setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
   }, []);
 
   const handleLoginSuccess = useCallback((loggedIn: BenchamaAccount) => {
     setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
     setAccount(loggedIn);
     if (loggedIn.profileCompleted) {
       setScreen('welcome');
@@ -186,12 +229,16 @@ function AppContent() {
 
   const handleRegisterSuccess = useCallback((created: BenchamaAccount) => {
     setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
     setAccount(created);
     setScreen('create-profile');
   }, []);
 
   const handleProfileComplete = useCallback((updated: BenchamaAccount) => {
     setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
     setAccount(updated);
     setScreen('welcome');
   }, []);
@@ -203,6 +250,8 @@ function AppContent() {
   const handleSignOut = useCallback(() => {
     setSessionAccountId(null);
     setPreviewAppTheme(null);
+    setPreviewAppBgTexture(null);
+    setPreviewAppLanguage(null);
     setAccount(null);
     setAuthMode('login');
     setScreen('auth');
@@ -216,6 +265,14 @@ function AppContent() {
     setSharedLink({ code: null, inlinePayload: null });
   }, []);
 
+  const handleExitSharedContent = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+    setSharedContent(null);
+  }, []);
+
   if (sharedLink.code || sharedLink.inlinePayload) {
     return (
       <PublicCardView
@@ -227,18 +284,48 @@ function AppContent() {
     );
   }
 
+  if (sharedContent) {
+    const view = (
+      <SharedContentDetailView
+        kind={sharedContent.kind}
+        contentId={sharedContent.id}
+        viewerAccount={account}
+        onClose={handleExitSharedContent}
+        onOpenRelated={(nextKind, nextId) =>
+          setSharedContent({ kind: nextKind, id: nextId })
+        }
+      />
+    );
+    return (
+      <LanguageProvider lang={activeAppLanguage}>
+        {account ? (
+          <ProfilePreviewProvider currentAccount={account} todayRecord={null}>
+            {view}
+          </ProfilePreviewProvider>
+        ) : (
+          view
+        )}
+      </LanguageProvider>
+    );
+  }
+
   if (screen === 'welcome') {
     return <WelcomeSplash durationMs={3000} onComplete={handleWelcomeDone} />;
   }
 
   if (screen === 'home' && account) {
     return (
-      <HomeView
-        account={account}
-        onPreviewAppTheme={setPreviewAppTheme}
-        onAccountUpdate={handleAccountUpdate}
-        onSignOut={handleSignOut}
-      />
+      <LanguageProvider lang={activeAppLanguage}>
+        <HomeView
+          account={account}
+          activeAppBgTexture={activeAppBgTexture}
+          onPreviewAppTheme={setPreviewAppTheme}
+          onPreviewAppBgTexture={setPreviewAppBgTexture}
+          onPreviewAppLanguage={setPreviewAppLanguage}
+          onAccountUpdate={handleAccountUpdate}
+          onSignOut={handleSignOut}
+        />
+      </LanguageProvider>
     );
   }
 

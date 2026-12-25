@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Send, User, X } from 'lucide-react';
+import { Check, Link2, Send, User, X } from 'lucide-react';
 import {
   formatClassLabel,
   listAllAccounts,
@@ -11,6 +11,11 @@ import {
   sendDirectMessage,
   type DmSharedCard,
 } from '../lib/benchamaDm';
+import {
+  buildPostShareUrl,
+  buildTaskShareUrl,
+  copyTextToClipboard,
+} from '../lib/benchamaShare';
 import { DmSharedCardBubble } from './DmSharedCardView';
 import { SearchUicon } from './Uicons';
 import { ViewportPortal } from './ViewportPortal';
@@ -21,6 +26,7 @@ interface ShareToDmPickerModalProps {
   title?: string;
   onClose: () => void;
   onSent: (peer: BenchamaAccount) => void;
+  onCopyLink?: () => void;
 }
 
 export function ShareToDmPickerModal({
@@ -29,10 +35,12 @@ export function ShareToDmPickerModal({
   title = 'แชร์เข้า DM',
   onClose,
   onSent,
+  onCopyLink,
 }: ShareToDmPickerModalProps) {
   const [query, setQuery] = useState('');
   const [accountsVersion, setAccountsVersion] = useState(0);
   const [sendingToId, setSendingToId] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => setAccountsVersion((v) => v + 1));
@@ -95,6 +103,22 @@ export function ShareToDmPickerModal({
     }
   };
 
+  const shareLinkUrl =
+    sharedCard.kind === 'post'
+      ? buildPostShareUrl(sharedCard.postId)
+      : sharedCard.kind === 'task'
+        ? buildTaskShareUrl(sharedCard.taskId)
+        : null;
+
+  const handleCopyLink = async () => {
+    if (!shareLinkUrl) return;
+    const ok = await copyTextToClipboard(shareLinkUrl);
+    if (!ok) return;
+    setCopiedLink(true);
+    onCopyLink?.();
+    window.setTimeout(() => setCopiedLink(false), 2000);
+  };
+
   return (
     <ViewportPortal lockScroll>
       <div
@@ -126,12 +150,35 @@ export function ShareToDmPickerModal({
           </header>
 
           {/* Compact preview of the card being sent */}
-          <div className="px-5 py-3.5 bg-[#f4f7fb] flex justify-center border-b border-slate-100">
+          <div className="px-5 py-3.5 bg-[#f4f7fb] flex flex-col items-center gap-2.5 border-b border-slate-100">
             <DmSharedCardBubble
               card={sharedCard}
               accountsById={accountsById}
               isMine
             />
+            {shareLinkUrl && (
+              <button
+                type="button"
+                onClick={() => void handleCopyLink()}
+                className={`w-full max-w-[290px] h-[42px] px-4 rounded-full text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer shadow-xs ${
+                  copiedLink
+                    ? 'bg-[#dcfce7] text-[#166534] border border-[#bbf7d0]'
+                    : 'bg-white hover:bg-[#eff6ff] text-[var(--app-accent)] border border-[#dbeafe]'
+                }`}
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+                    <span>คัดลอกลิงก์แล้ว</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                    <span>คัดลอกลิงก์</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
           {/* Search users */}

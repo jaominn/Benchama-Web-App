@@ -11,15 +11,24 @@ import {
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   getDmPreviewText,
+  isDmMessageUnreadFor,
   listAllDirectMessages,
   purgeExpiredDmImages,
+  readLastReadMap,
   useDmUnreadCount,
 } from '../lib/benchamaDm';
-import type { AppThemeId } from '../lib/benchamaTheme';
+import type {
+  AppBgTextureId,
+  AppLanguage,
+  AppThemeId,
+} from '../lib/benchamaTheme';
 import { BenchamaIdTab } from './BenchamaIdTab';
 import { BottomNav, type AppTab } from './BottomNav';
 import { DmTab } from './DmTab';
 import { HomeTab } from './HomeTab';
+import { updateAccountLastActive } from '../lib/benchamaCloudSync';
+import { NotificationsProvider } from './NotificationsCenter';
+import { ProfilePreviewProvider } from './ProfilePreviewContext';
 import { SearchUsersTab } from './SearchUsersTab';
 import { TaskFeedTab } from './TaskFeedTab';
 import { ViewportPortal } from './ViewportPortal';
@@ -63,14 +72,20 @@ function playIncomingDmChime(): void {
 
 interface HomeViewProps {
   account: BenchamaAccount;
+  activeAppBgTexture: AppBgTextureId;
   onPreviewAppTheme: (theme: AppThemeId | null) => void;
+  onPreviewAppBgTexture: (texture: AppBgTextureId | null) => void;
+  onPreviewAppLanguage: (lang: AppLanguage | null) => void;
   onAccountUpdate: (account: BenchamaAccount) => void;
   onSignOut: () => void;
 }
 
 export function HomeView({
   account,
+  activeAppBgTexture,
   onPreviewAppTheme,
+  onPreviewAppBgTexture,
+  onPreviewAppLanguage,
   onAccountUpdate,
   onSignOut,
 }: HomeViewProps) {
@@ -127,32 +142,85 @@ export function HomeView({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Watch for newly arrived incoming DMs across all tabs
+  // Presence heartbeat: update lastActiveAt every 60s while app tab is visible
   useEffect(() => {
+    let lastSentAt = 0;
+    const ping = (force = false) => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (!force && now - lastSentAt < 50_000) return;
+      lastSentAt = now;
+      void updateAccountLastActive(account.id);
+    };
+    ping(true);
+    const interval = window.setInterval(() => ping(false), 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') ping(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [account.id]);
+
+  // Watch for newly arrived incoming DMs across all tabs (never re-alert read or sent messages)
+  useEffect(() => {
+    const seenStorageKey = `benchamaid_dm_notified_v1_${account.id}`;
+    const loadSeen = (): Set<string> => {
+      const base = new Set(listAllDirectMessages().map((m) => m.id));
+      try {
+        const raw = localStorage.getItem(seenStorageKey);
+        if (raw) {
+          const arr = JSON.parse(raw) as unknown;
+          if (Array.isArray(arr)) {
+            for (const id of arr) {
+              if (typeof id === 'string') base.add(id);
+            }
+          }
+        }
+      } catch {
+        // Ignore
+      }
+      return base;
+    };
+    const persistSeen = (set: Set<string>) => {
+      try {
+        const arr = Array.from(set).slice(-300);
+        localStorage.setItem(seenStorageKey, JSON.stringify(arr));
+      } catch {
+        // Ignore
+      }
+    };
+
     hydratedAtRef.current = Date.now();
-    seenDmIdsRef.current = new Set(
-      listAllDirectMessages().map((m) => m.id)
-    );
+    const initialSeen = loadSeen();
+    seenDmIdsRef.current = initialSeen;
+    persistSeen(initialSeen);
 
     const onDirectMessages = () => {
       const all = listAllDirectMessages();
       const seen = seenDmIdsRef.current;
       if (!seen) {
-        seenDmIdsRef.current = new Set(all.map((m) => m.id));
+        const nextSet = new Set(all.map((m) => m.id));
+        seenDmIdsRef.current = nextSet;
+        persistSeen(nextSet);
         return;
       }
 
-      // On the very first cloud hydration window (first 2.5s when starting empty),
-      // seed IDs silently so old messages don't spam notifications on load.
-      const isInitialBurst =
-        seen.size === 0 && Date.now() - hydratedAtRef.current < 2500;
+      // First cloud hydration window (4s after mount): record IDs silently
+      const isInitialBurst = Date.now() - hydratedAtRef.current < 4000;
       const freshIncoming = all.filter((m) => !seen.has(m.id));
-      for (const m of all) seen.add(m.id);
+      if (freshIncoming.length > 0) {
+        for (const m of freshIncoming) seen.add(m.id);
+        persistSeen(seen);
+      }
 
       if (isInitialBurst || freshIncoming.length === 0) return;
 
+      const readMap = readLastReadMap(account.id);
       const latest = freshIncoming
-        .filter((m) => m.recipientAccountId === account.id)
+        .filter((m) => isDmMessageUnreadFor(m, account.id, readMap))
         .filter(
           (m) =>
             !(
@@ -284,8 +352,21 @@ export function HomeView({
   }, []);
 
   return (
-    <div className="min-h-dvh w-full benchama-backdrop flex flex-col">
-      <main key={activeTab} className="flex-1 w-full animate-benchama-page">
+    <ProfilePreviewProvider
+      currentAccount={account}
+      todayRecord={todayRecord}
+      onTodayRecordChange={setTodayRecord}
+      onOpenDm={handleOpenDm}
+    >
+    <NotificationsProvider account={account} onOpenDm={handleOpenDm}>
+    <div className="relative min-h-dvh w-full benchama-backdrop flex flex-col">
+      {activeAppBgTexture !== 'none' && (
+        <div
+          aria-hidden="true"
+          className={`benchama-bg-texture benchama-bg-texture--${activeAppBgTexture}`}
+        />
+      )}
+      <main key={activeTab} className="relative z-10 flex-1 w-full animate-benchama-page">
         {activeTab === 'home' && (
           <HomeTab
             account={account}
@@ -331,6 +412,8 @@ export function HomeView({
             onUploadSchedule={handleUploadSchedule}
             onClearScanError={handleClearScanError}
             onPreviewAppTheme={onPreviewAppTheme}
+            onPreviewAppBgTexture={onPreviewAppBgTexture}
+            onPreviewAppLanguage={onPreviewAppLanguage}
             onSchedulesChange={handleSchedulesChange}
             onAccountUpdate={onAccountUpdate}
             onTodayRecordChange={setTodayRecord}
@@ -400,5 +483,7 @@ export function HomeView({
         </ViewportPortal>
       )}
     </div>
+    </NotificationsProvider>
+    </ProfilePreviewProvider>
   );
 }

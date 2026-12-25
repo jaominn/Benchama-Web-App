@@ -28,6 +28,7 @@ import {
   type EmojiReaction,
 } from './benchamaReactions';
 import {
+  deleteDirectMessageFromCloud,
   expireDirectMessageImageInCloud,
   markDirectMessagesReadInCloud,
   pushDirectMessageToCloud,
@@ -97,11 +98,49 @@ export interface DmStarsCard {
   cardFoil: CardFoilId;
 }
 
+export interface DmPostCard {
+  kind: 'post';
+  targetAccountId: string;
+  displayName: string;
+  handle: string;
+  postId: string;
+  text: string;
+  hasImage: boolean;
+  hasFile: boolean;
+  createdAt: string;
+}
+
+export interface DmTaskCard {
+  kind: 'task';
+  targetAccountId: string;
+  displayName: string;
+  handle: string;
+  taskId: string;
+  title: string;
+  subject: string;
+  description: string;
+  assignedDate: string;
+  dueDate: string;
+}
+
+export interface DmMentionCard {
+  kind: 'mention';
+  targetAccountId: string;
+  displayName: string;
+  handle: string;
+  sourceType: 'post' | 'task' | 'comment';
+  sourceId: string;
+  excerpt: string;
+}
+
 export type DmSharedCard =
   | DmAttendanceCard
   | DmProfileCard
   | DmNextClassCard
-  | DmStarsCard;
+  | DmStarsCard
+  | DmPostCard
+  | DmTaskCard
+  | DmMentionCard;
 
 export type DmSendStatus = 'sending' | 'sent' | 'failed';
 
@@ -124,6 +163,16 @@ export interface DirectMessage {
 }
 
 export const DM_IMAGE_EXPIRE_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
+export const DM_DELETE_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
+export const DM_MAX_PINNED_PEERS = 3;
+
+export type DmThemeAnimationKey =
+  | 'christmas'
+  | 'aurora'
+  | 'starry'
+  | 'sakura'
+  | 'grid'
+  | 'bubbles';
 
 export type DmThemePresetId =
   | 'default'
@@ -133,6 +182,12 @@ export type DmThemePresetId =
   | 'peach'
   | 'butter'
   | 'night'
+  | 'christmas'
+  | 'aurora'
+  | 'starry'
+  | 'sakura'
+  | 'grid'
+  | 'bubbles'
   | 'custom';
 
 export interface DmThemePreset {
@@ -143,6 +198,8 @@ export interface DmThemePreset {
   bgCss: string;
   swatchCss: string;
   isDark?: boolean;
+  animationKey?: DmThemeAnimationKey;
+  badge?: string;
 }
 
 export const DM_THEME_PRESETS: DmThemePreset[] = [
@@ -159,49 +216,123 @@ export const DM_THEME_PRESETS: DmThemePreset[] = [
     label: 'ฟ้าใส',
     accent: '#0284c7',
     accentDark: '#0369a1',
-    bgCss: 'linear-gradient(160deg, #eff8ff 0%, #e0f2fe 52%, #dbeafe 100%)',
-    swatchCss: 'linear-gradient(135deg, #7dd3fc 0%, #0284c7 100%)',
+    bgCss:
+      'radial-gradient(circle at 18% 12%, rgba(255,255,255,0.92) 0%, transparent 45%), radial-gradient(circle at 86% 24%, rgba(125,211,252,0.48) 0%, transparent 50%), radial-gradient(circle at 22% 84%, rgba(147,197,253,0.42) 0%, transparent 48%), linear-gradient(160deg, #dff3ff 0%, #cbe8ff 46%, #e8f3ff 100%)',
+    swatchCss: 'linear-gradient(135deg, #bae6fd 0%, #38bdf8 48%, #0284c7 100%)',
   },
   {
     id: 'mint',
     label: 'มิ้นต์',
     accent: '#0d9488',
     accentDark: '#0f766e',
-    bgCss: 'linear-gradient(160deg, #f0fdfa 0%, #ccfbf1 55%, #ecfdf5 100%)',
-    swatchCss: 'linear-gradient(135deg, #5eead4 0%, #0d9488 100%)',
+    bgCss:
+      'radial-gradient(circle at 82% 14%, rgba(255,255,255,0.85) 0%, transparent 42%), radial-gradient(circle at 16% 32%, rgba(94,234,212,0.42) 0%, transparent 48%), radial-gradient(circle at 76% 86%, rgba(110,231,183,0.38) 0%, transparent 50%), linear-gradient(160deg, #e6fffb 0%, #c6f7ee 52%, #e9fdf5 100%)',
+    swatchCss: 'linear-gradient(135deg, #99f6e4 0%, #2dd4bf 50%, #0d9488 100%)',
   },
   {
     id: 'lavender',
     label: 'ลาเวนเดอร์',
     accent: '#7c3aed',
     accentDark: '#6d28d9',
-    bgCss: 'linear-gradient(160deg, #faf5ff 0%, #ede9fe 55%, #e0e7ff 100%)',
-    swatchCss: 'linear-gradient(135deg, #c4b5fd 0%, #7c3aed 100%)',
+    bgCss:
+      'radial-gradient(circle at 20% 18%, rgba(255,255,255,0.88) 0%, transparent 42%), radial-gradient(circle at 84% 28%, rgba(216,180,254,0.5) 0%, transparent 48%), radial-gradient(circle at 28% 84%, rgba(165,180,252,0.45) 0%, transparent 50%), linear-gradient(160deg, #f5efff 0%, #e5dcff 52%, #dde7ff 100%)',
+    swatchCss: 'linear-gradient(135deg, #e9d5ff 0%, #a78bfa 50%, #7c3aed 100%)',
   },
   {
     id: 'peach',
     label: 'พีช',
-    accent: '#ea580c',
-    accentDark: '#c2410c',
-    bgCss: 'linear-gradient(160deg, #fff7ed 0%, #ffedd5 55%, #ffe4e6 100%)',
-    swatchCss: 'linear-gradient(135deg, #fdba74 0%, #f43f5e 100%)',
+    accent: '#e11d48',
+    accentDark: '#be123c',
+    bgCss:
+      'radial-gradient(circle at 80% 16%, rgba(255,255,255,0.88) 0%, transparent 42%), radial-gradient(circle at 18% 26%, rgba(253,186,116,0.45) 0%, transparent 48%), radial-gradient(circle at 72% 84%, rgba(251,164,185,0.46) 0%, transparent 52%), linear-gradient(160deg, #fff2e6 0%, #ffe0d6 48%, #ffdce8 100%)',
+    swatchCss: 'linear-gradient(135deg, #fed7aa 0%, #fb7185 55%, #e11d48 100%)',
   },
   {
     id: 'butter',
     label: 'ครีมเหลือง',
     accent: '#ca8a04',
     accentDark: '#a16207',
-    bgCss: 'linear-gradient(160deg, #fefce8 0%, #fef9c3 55%, #fffbeb 100%)',
-    swatchCss: 'linear-gradient(135deg, #fde047 0%, #ca8a04 100%)',
+    bgCss:
+      'radial-gradient(circle at 18% 16%, rgba(255,255,255,0.92) 0%, transparent 42%), radial-gradient(circle at 82% 28%, rgba(253,224,71,0.38) 0%, transparent 48%), radial-gradient(circle at 30% 88%, rgba(251,191,36,0.28) 0%, transparent 50%), linear-gradient(160deg, #fffdf0 0%, #fef4be 52%, #ffedd5 100%)',
+    swatchCss: 'linear-gradient(135deg, #fef08a 0%, #facc15 55%, #ca8a04 100%)',
   },
   {
     id: 'night',
     label: 'กลางคืน',
-    accent: '#3b82f6',
+    accent: '#60a5fa',
     accentDark: '#2563eb',
-    bgCss: 'linear-gradient(160deg, #0f172a 0%, #1e293b 55%, #0f172a 100%)',
-    swatchCss: 'linear-gradient(135deg, #334155 0%, #0f172a 100%)',
+    bgCss:
+      'radial-gradient(circle at 22% 16%, rgba(56,189,248,0.22) 0%, transparent 45%), radial-gradient(circle at 80% 78%, rgba(99,102,241,0.24) 0%, transparent 48%), linear-gradient(160deg, #0b1224 0%, #16223d 52%, #0c1428 100%)',
+    swatchCss: 'linear-gradient(135deg, #3b82f6 0%, #1e293b 55%, #090e1a 100%)',
     isDark: true,
+  },
+  {
+    id: 'christmas',
+    label: 'คริสต์มาส',
+    accent: '#dc2626',
+    accentDark: '#991b1b',
+    bgCss:
+      'radial-gradient(circle at 20% 10%, rgba(254,240,138,0.26) 0%, transparent 38%), radial-gradient(circle at 84% 20%, rgba(220,38,38,0.34) 0%, transparent 44%), radial-gradient(circle at 50% 96%, rgba(22,163,74,0.38) 0%, transparent 52%), linear-gradient(175deg, #102a2e 0%, #1b3f36 42%, #2a2130 78%, #3c1824 100%)',
+    swatchCss: 'linear-gradient(135deg, #dc2626 0%, #166534 56%, #0f172a 100%)',
+    isDark: true,
+    animationKey: 'christmas',
+    badge: '❄️',
+  },
+  {
+    id: 'aurora',
+    label: 'ออโรรา',
+    accent: '#2dd4bf',
+    accentDark: '#0f766e',
+    bgCss:
+      'linear-gradient(165deg, #071929 0%, #0e2e3d 48%, #1a2444 100%)',
+    swatchCss: 'linear-gradient(135deg, #2dd4bf 0%, #818cf8 55%, #0f172a 100%)',
+    isDark: true,
+    animationKey: 'aurora',
+    badge: '✨',
+  },
+  {
+    id: 'starry',
+    label: 'ดวงดาว',
+    accent: '#818cf8',
+    accentDark: '#4f46e5',
+    bgCss:
+      'radial-gradient(circle at 50% 18%, rgba(129,140,248,0.26) 0%, transparent 48%), linear-gradient(180deg, #090d24 0%, #171d45 55%, #0d1330 100%)',
+    swatchCss: 'linear-gradient(135deg, #6366f1 0%, #1e1b4b 60%, #090d24 100%)',
+    isDark: true,
+    animationKey: 'starry',
+    badge: '⭐',
+  },
+  {
+    id: 'sakura',
+    label: 'ซากุระ',
+    accent: '#ec4899',
+    accentDark: '#be185d',
+    bgCss:
+      'radial-gradient(circle at 18% 12%, rgba(255,255,255,0.92) 0%, transparent 45%), radial-gradient(circle at 82% 76%, rgba(249,168,212,0.45) 0%, transparent 52%), linear-gradient(165deg, #fff1f6 0%, #ffdbe9 52%, #ffeaf2 100%)',
+    swatchCss: 'linear-gradient(135deg, #fbcfe8 0%, #f472b6 55%, #db2777 100%)',
+    animationKey: 'sakura',
+    badge: '🌸',
+  },
+  {
+    id: 'grid',
+    label: 'ตารางพาสเทล',
+    accent: '#0ea5e9',
+    accentDark: '#0369a1',
+    bgCss:
+      'linear-gradient(165deg, #f3f9ff 0%, #e6f1ff 54%, #f4f0ff 100%)',
+    swatchCss: 'linear-gradient(135deg, #e0f2fe 0%, #7dd3fc 50%, #a5b4fc 100%)',
+    animationKey: 'grid',
+  },
+  {
+    id: 'bubbles',
+    label: 'ฟองสบู่',
+    accent: '#0891b2',
+    accentDark: '#0e7490',
+    bgCss:
+      'linear-gradient(175deg, #e0f7fa 0%, #cceeff 52%, #e0e7ff 100%)',
+    swatchCss: 'linear-gradient(135deg, #a5f3fc 0%, #38bdf8 55%, #0891b2 100%)',
+    animationKey: 'bubbles',
+    badge: '🫧',
   },
 ];
 
@@ -209,6 +340,62 @@ export interface DmThreadTheme {
   presetId: DmThemePresetId;
   accentColor: string | null;
   bgImageDataUrl: string | null;
+}
+
+const DM_NICKNAMES_PREFIX = 'benchamaid_dm_nicknames_v1_';
+
+export function getDmNicknamesMap(ownerAccountId: string): Record<string, string> {
+  if (!ownerAccountId) return {};
+  try {
+    const raw = localStorage.getItem(`${DM_NICKNAMES_PREFIX}${ownerAccountId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.trim()) {
+        out[k] = v.trim().slice(0, 40);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getDmNickname(ownerAccountId: string, peerAccountId: string): string {
+  return getDmNicknamesMap(ownerAccountId)[peerAccountId] ?? '';
+}
+
+export function setDmNickname(
+  ownerAccountId: string,
+  peerAccountId: string,
+  nickname: string
+): void {
+  if (!ownerAccountId || !peerAccountId) return;
+  const map = getDmNicknamesMap(ownerAccountId);
+  const clean = nickname.trim().slice(0, 40);
+  if (clean) {
+    map[peerAccountId] = clean;
+  } else {
+    delete map[peerAccountId];
+  }
+  try {
+    localStorage.setItem(`${DM_NICKNAMES_PREFIX}${ownerAccountId}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+  emitDmUpdated();
+}
+
+export function getDmDisplayName(
+  ownerAccountId: string,
+  peer: Pick<BenchamaAccount, 'id' | 'handle' | 'profile'> | null | undefined
+): string {
+  if (!peer) return 'ผู้ใช้';
+  const nick = getDmNickname(ownerAccountId, peer.id);
+  if (nick) return nick;
+  return peer.profile.displayName || peer.handle;
 }
 
 const DM_THEME_PREFIX = 'benchamaid_dm_theme_v1_';
@@ -389,6 +576,12 @@ export interface DmThreadSummary {
   peerAccountId: string;
   lastMessage: DirectMessage;
   unreadCount: number;
+  isPinned: boolean;
+}
+
+export interface DmInboxPrefs {
+  pinnedPeers: string[];
+  hiddenThreads: Record<string, number>;
 }
 
 export const DM_MAX_FILE_BYTES = 500 * 1024; // 500 KB raw (~667 KB base64)
@@ -397,6 +590,7 @@ export const DM_MAX_VOICE_SECONDS = 45;
 
 const DM_STORAGE_KEY = 'benchamaid_direct_messages_v1';
 const DM_READS_PREFIX = 'benchamaid_dm_reads_v1_';
+const DM_INBOX_PREFS_PREFIX = 'benchamaid_dm_inbox_prefs_v1_';
 
 let cachedDmRaw: string | null = null;
 let cachedDmList: DirectMessage[] = [];
@@ -479,7 +673,7 @@ export function replaceDirectMessagesFromCloud(messages: DirectMessage[]): void 
   emitDmUpdated();
 }
 
-function readLastReadMap(accountId: string): Record<string, number> {
+export function readLastReadMap(accountId: string): Record<string, number> {
   try {
     const raw = localStorage.getItem(`${DM_READS_PREFIX}${accountId}`);
     if (!raw) return {};
@@ -490,11 +684,111 @@ function readLastReadMap(accountId: string): Record<string, number> {
   }
 }
 
+export function getDmInboxPrefs(accountId: string): DmInboxPrefs {
+  if (!accountId) return { pinnedPeers: [], hiddenThreads: {} };
+  try {
+    const raw = localStorage.getItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`);
+    if (!raw) return { pinnedPeers: [], hiddenThreads: {} };
+    const parsed = JSON.parse(raw) as Partial<DmInboxPrefs>;
+    const pinnedPeers = Array.isArray(parsed.pinnedPeers)
+      ? parsed.pinnedPeers.filter((id): id is string => typeof id === 'string').slice(0, DM_MAX_PINNED_PEERS)
+      : [];
+    const hiddenThreads: Record<string, number> = {};
+    if (parsed.hiddenThreads && typeof parsed.hiddenThreads === 'object') {
+      for (const [k, v] of Object.entries(parsed.hiddenThreads)) {
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          hiddenThreads[k] = v;
+        }
+      }
+    }
+    return { pinnedPeers, hiddenThreads };
+  } catch {
+    return { pinnedPeers: [], hiddenThreads: {} };
+  }
+}
+
+function saveDmInboxPrefs(accountId: string, prefs: DmInboxPrefs): void {
+  try {
+    localStorage.setItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage errors
+  }
+  emitDmUpdated();
+}
+
+export function togglePinDmPeer(
+  accountId: string,
+  peerAccountId: string
+): { ok: boolean; pinned: boolean; error?: string } {
+  const prefs = getDmInboxPrefs(accountId);
+  const exists = prefs.pinnedPeers.includes(peerAccountId);
+  if (exists) {
+    saveDmInboxPrefs(accountId, {
+      ...prefs,
+      pinnedPeers: prefs.pinnedPeers.filter((id) => id !== peerAccountId),
+    });
+    return { ok: true, pinned: false };
+  }
+  if (prefs.pinnedPeers.length >= DM_MAX_PINNED_PEERS) {
+    return {
+      ok: false,
+      pinned: false,
+      error: `ปักหมุดได้สูงสุด ${DM_MAX_PINNED_PEERS} คน กรุณาเลิกปักหมุดแชตอื่นก่อน`,
+    };
+  }
+  saveDmInboxPrefs(accountId, {
+    ...prefs,
+    pinnedPeers: [...prefs.pinnedPeers, peerAccountId],
+  });
+  return { ok: true, pinned: true };
+}
+
+export function hideDmThread(accountId: string, peerAccountId: string): void {
+  if (!accountId || !peerAccountId) return;
+  const threadId = getDmThreadId(accountId, peerAccountId);
+  const all = listAllDirectMessages();
+  const maxThreadMs = all.reduce(
+    (max, m) => (m.threadId === threadId && m.createdAtMs > max ? m.createdAtMs : max),
+    0
+  );
+  const prefs = getDmInboxPrefs(accountId);
+  const hideAt = Math.max(Date.now(), maxThreadMs);
+  saveDmInboxPrefs(accountId, {
+    pinnedPeers: prefs.pinnedPeers.filter((id) => id !== peerAccountId),
+    hiddenThreads: {
+      ...prefs.hiddenThreads,
+      [threadId]: hideAt,
+    },
+  });
+  // Also mark read so hidden history won't count as unread
+  markDmThreadRead(accountId, peerAccountId);
+}
+
+export function isDmMessageUnreadFor(
+  msg: DirectMessage,
+  accountId: string,
+  readMap?: Record<string, number>
+): boolean {
+  if (!accountId) return false;
+  if (msg.senderAccountId === accountId) return false;
+  if (msg.recipientAccountId !== accountId) return false;
+  if (msg.sendStatus === 'failed' || msg.sendStatus === 'sending') return false;
+  if (typeof msg.readAtMs === 'number' && msg.readAtMs > 0) return false;
+  const reads = readMap ?? readLastReadMap(accountId);
+  const lastRead = reads[msg.threadId] ?? 0;
+  return msg.createdAtMs > lastRead;
+}
+
 export function markDmThreadRead(accountId: string, peerAccountId: string): void {
   if (!accountId || !peerAccountId) return;
   const threadId = getDmThreadId(accountId, peerAccountId);
-  const nowMs = Date.now();
+  const all = listAllDirectMessages();
+  const maxThreadMs = all.reduce(
+    (max, m) => (m.threadId === threadId && m.createdAtMs > max ? m.createdAtMs : max),
+    0
+  );
   const map = readLastReadMap(accountId);
+  const nowMs = Math.max(Date.now(), maxThreadMs, map[threadId] ?? 0);
   map[threadId] = nowMs;
   try {
     localStorage.setItem(`${DM_READS_PREFIX}${accountId}`, JSON.stringify(map));
@@ -502,7 +796,6 @@ export function markDmThreadRead(accountId: string, peerAccountId: string): void
     // Ignore storage errors
   }
 
-  const all = listAllDirectMessages();
   const newlyReadIds: string[] = [];
   let updatedAny = false;
   const next = all.map((m) => {
@@ -531,25 +824,32 @@ export function markDmThreadRead(accountId: string, peerAccountId: string): void
 
 export function listThreadMessages(accountId: string, peerAccountId: string): DirectMessage[] {
   const threadId = getDmThreadId(accountId, peerAccountId);
+  const prefs = getDmInboxPrefs(accountId);
+  const hiddenAt = prefs.hiddenThreads[threadId] ?? 0;
   return listAllDirectMessages()
-    .filter((m) => m.threadId === threadId)
+    .filter((m) => m.threadId === threadId && m.createdAtMs > hiddenAt)
     .sort((a, b) => a.createdAtMs - b.createdAtMs);
 }
 
 export function listDmThreads(accountId: string): DmThreadSummary[] {
   const all = listAllDirectMessages();
   const readMap = readLastReadMap(accountId);
+  const prefs = getDmInboxPrefs(accountId);
+  const pinOrder = new Map<string, number>();
+  prefs.pinnedPeers.forEach((id, idx) => pinOrder.set(id, idx));
   const byThread = new Map<string, DmThreadSummary>();
 
   for (const msg of all) {
     if (msg.senderAccountId !== accountId && msg.recipientAccountId !== accountId) {
       continue;
     }
+    const hiddenAt = prefs.hiddenThreads[msg.threadId] ?? 0;
+    if (msg.createdAtMs <= hiddenAt) {
+      continue;
+    }
     const peerAccountId =
       msg.senderAccountId === accountId ? msg.recipientAccountId : msg.senderAccountId;
-    const isUnread =
-      msg.recipientAccountId === accountId &&
-      msg.createdAtMs > (readMap[msg.threadId] ?? 0);
+    const isUnread = isDmMessageUnreadFor(msg, accountId, readMap);
 
     const existing = byThread.get(msg.threadId);
     if (!existing) {
@@ -558,6 +858,7 @@ export function listDmThreads(accountId: string): DmThreadSummary[] {
         peerAccountId,
         lastMessage: msg,
         unreadCount: isUnread ? 1 : 0,
+        isPinned: pinOrder.has(peerAccountId),
       });
     } else {
       if (msg.createdAtMs >= existing.lastMessage.createdAtMs) {
@@ -569,9 +870,12 @@ export function listDmThreads(accountId: string): DmThreadSummary[] {
     }
   }
 
-  return Array.from(byThread.values()).sort(
-    (a, b) => b.lastMessage.createdAtMs - a.lastMessage.createdAtMs
-  );
+  return Array.from(byThread.values()).sort((a, b) => {
+    const pinA = pinOrder.has(a.peerAccountId) ? pinOrder.get(a.peerAccountId)! : Infinity;
+    const pinB = pinOrder.has(b.peerAccountId) ? pinOrder.get(b.peerAccountId)! : Infinity;
+    if (pinA !== pinB) return pinA - pinB;
+    return b.lastMessage.createdAtMs - a.lastMessage.createdAtMs;
+  });
 }
 
 export function getTotalUnreadDmCount(accountId: string): number {
@@ -690,6 +994,54 @@ export function buildNextClassDmCard(account: BenchamaAccount): DmNextClassCard 
   };
 }
 
+export function buildPostDmCard(params: {
+  postId: string;
+  authorAccountId: string;
+  authorName: string;
+  authorHandle: string;
+  text: string;
+  hasImage: boolean;
+  hasFile: boolean;
+  createdAt: string;
+}): DmPostCard {
+  return {
+    kind: 'post',
+    targetAccountId: params.authorAccountId,
+    displayName: (params.authorName || params.authorHandle).slice(0, 60),
+    handle: params.authorHandle.slice(0, 40),
+    postId: params.postId,
+    text: params.text.slice(0, 400),
+    hasImage: params.hasImage,
+    hasFile: params.hasFile,
+    createdAt: params.createdAt,
+  };
+}
+
+export function buildTaskDmCard(params: {
+  taskId: string;
+  authorAccountId: string;
+  authorName: string;
+  authorHandle: string;
+  title: string;
+  subject: string;
+  description: string;
+  assignedDate: string;
+  dueDate: string;
+}): DmTaskCard {
+  return {
+    kind: 'task',
+    targetAccountId: params.authorAccountId,
+    displayName: (params.authorName || params.authorHandle).slice(0, 60),
+    handle: params.authorHandle.slice(0, 40),
+    taskId: params.taskId,
+    title: params.title.slice(0, 120),
+    subject: params.subject.slice(0, 80),
+    description: params.description.slice(0, 300),
+    assignedDate: params.assignedDate,
+    dueDate: params.dueDate,
+  };
+}
+
 export async function sendDirectMessage(params: {
   senderAccountId: string;
   recipientAccountId: string;
@@ -782,6 +1134,42 @@ export function cancelDirectMessage(messageId: string): void {
   }
 }
 
+export function canDeleteDirectMessage(
+  msg: DirectMessage,
+  accountId: string,
+  nowMs = Date.now()
+): boolean {
+  if (!accountId || msg.senderAccountId !== accountId) return false;
+  if (msg.sendStatus === 'failed' || msg.sendStatus === 'sending') return true;
+  return nowMs - msg.createdAtMs <= DM_DELETE_WINDOW_MS;
+}
+
+export async function deleteDirectMessage(
+  messageId: string,
+  accountId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const all = listAllDirectMessages();
+  const target = all.find((m) => m.id === messageId);
+  if (!target) return { ok: false, error: 'ไม่พบข้อความนี้' };
+  if (target.senderAccountId !== accountId) {
+    return { ok: false, error: 'ลบได้เฉพาะข้อความของตนเอง' };
+  }
+  if (!canDeleteDirectMessage(target, accountId)) {
+    return { ok: false, error: 'เกินเวลา 3 ชั่วโมงแล้ว ไม่สามารถลบข้อความได้' };
+  }
+
+  const next = all.filter((m) => m.id !== messageId);
+  writeDirectMessages(next);
+  if (target.sendStatus === 'failed' || target.sendStatus === 'sending') {
+    return { ok: true };
+  }
+  const ok = await deleteDirectMessageFromCloud(messageId);
+  if (!ok) {
+    return { ok: false, error: 'ลบจากระบบไม่สำเร็จ กรุณาลองใหม่' };
+  }
+  return { ok: true };
+}
+
 export function toggleDirectMessageReaction(
   messageId: string,
   accountId: string,
@@ -822,6 +1210,21 @@ export function getDmPreviewText(msg: DirectMessage): string {
       return c.state === 'empty'
         ? 'ยังไม่มีตารางเรียน'
         : `${c.kindLabel}: ${c.subject}`;
+    }
+    if (c.kind === 'post') {
+      return `แชร์โพสต์: ${c.text.slice(0, 60) || 'โพสต์พูดคุย'}`;
+    }
+    if (c.kind === 'task') {
+      return `แชร์งาน: ${c.title || 'รายการงาน'}`;
+    }
+    if (c.kind === 'mention') {
+      const label =
+        c.sourceType === 'task'
+          ? 'งาน'
+          : c.sourceType === 'comment'
+            ? 'ความคิดเห็น'
+            : 'โพสต์พูดคุย';
+      return `แท็กคุณใน${label}: ${c.excerpt.slice(0, 50)}`;
     }
   }
   if (msg.text.trim()) return msg.text.trim();

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Plus, Users } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Globe, Plus, Users } from 'lucide-react';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import {
   formatThaiDateFromKey,
@@ -7,6 +7,7 @@ import {
   parseDateKeyLocal,
   type TaskItem,
 } from '../lib/benchamaData';
+import { useProfilePreview } from './ProfilePreviewContext';
 
 interface TaskCalendarViewProps {
   tasks: TaskItem[];
@@ -42,6 +43,7 @@ export function TaskCalendarView({
   onInspectCompletions,
   onQuickAddForDate,
 }: TaskCalendarViewProps) {
+  const { openProfile } = useProfilePreview();
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const initialDate = parseDateKeyLocal(selectedDateKey) ?? new Date();
   const [viewYear, setViewYear] = useState(initialDate.getFullYear());
@@ -297,8 +299,22 @@ export function TaskCalendarView({
                       <p className="mt-0.5 text-[16px] font-bold text-[#2b3036] break-words">
                         {task.title}
                       </p>
-                      <p className="mt-0.5 text-[12.5px] text-[#7c8c9e]">
-                        โดย {creatorName}
+                      <p className="mt-0.5 text-[12.5px] text-[#7c8c9e] flex flex-wrap items-center gap-x-1">
+                        <span>โดย</span>
+                        <button
+                          type="button"
+                          onClick={() => openProfile(task.createdByAccountId)}
+                          className="font-medium text-[#5f7690] hover:text-[var(--app-accent)] hover:underline cursor-pointer"
+                        >
+                          {creatorName}
+                        </button>
+                        {task.isPublic && (
+                          <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#0284c7]">
+                            <span>·</span>
+                            <Globe className="w-3 h-3" />
+                            <span>สาธารณะ</span>
+                          </span>
+                        )}
                         {task.assignedDate && !isAssignedToday && (
                           <> · สั่ง {formatThaiDateFromKey(task.assignedDate)}</>
                         )}

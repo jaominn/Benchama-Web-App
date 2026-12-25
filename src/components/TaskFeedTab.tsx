@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import {
   AlertCircle,
   Check,
+  Globe,
   ImagePlus,
+  MessageCircle,
   MoreHorizontal,
   Pencil,
   Plus,
+  Share2,
   Trash2,
   User,
   Users,
@@ -13,27 +16,45 @@ import {
 } from 'lucide-react';
 import { ViewportPortal } from './ViewportPortal';
 import {
+  formatRoomSyncCode,
   listAllAccounts,
   resizeImageFileToDataUrl,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import {
+  addTaskComment,
   createTask,
   deleteTask,
+  deleteTaskComment,
   formatThaiDateFromKey,
   formatThaiDateTimeShort,
   getTodayDateKey,
+  incrementTaskShareCount,
+  isTaskVisibleToRoom,
   listTasks,
+  toggleHideTaskComment,
+  toggleTaskCommentReaction,
   toggleTaskCompletion,
   toggleTaskReaction,
   updateTask,
+  updateTaskComment,
   type TaskItem,
 } from '../lib/benchamaData';
+import { buildTaskDmCard, type DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { CommentsModal } from './CommentsModal';
 import { DiscussionFeedView } from './DiscussionFeedView';
 import { EmojiReactionControl } from './EmojiReactionBar';
+import {
+  MentionSuggestions,
+  sendMentionNotifications,
+} from './MentionTools';
+import { RichTextContent, RichTextToolbar } from './RichTextTools';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { TaskCalendarView } from './TaskCalendarView';
 
 interface TaskFeedTabProps {
@@ -43,6 +64,8 @@ interface TaskFeedTabProps {
 type FeedSubTab = 'list' | 'calendar' | 'discussion';
 
 export function TaskFeedTab({ account }: TaskFeedTabProps) {
+  const { t } = useAppLanguage();
+  const { openProfile } = useProfilePreview();
   const [subTab, setSubTab] = useState<FeedSubTab>('list');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() =>
     getTodayDateKey()
@@ -54,16 +77,26 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
   const [isComposePostOpen, setIsComposePostOpen] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
+  const [commentTaskId, setCommentTaskId] = useState<string | null>(null);
+  const [shareTaskState, setShareTaskState] = useState<{
+    taskId: string;
+    card: DmSharedCard;
+  } | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
+  const [descCursor, setDescCursor] = useState(0);
   const [assignedDate, setAssignedDate] = useState(() => getTodayDateKey());
   const [dueDate, setDueDate] = useState('');
+  const [isPublic, setIsPublic] = useState(false);
   const [taskImage, setTaskImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [descPreview, setDescPreview] = useState(false);
   const taskImageInputRef = useRef<HTMLInputElement | null>(null);
+  const descRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const onTasks = () => setTasks(listTasks());
@@ -77,18 +110,44 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!shareNotice) return;
+    const t = window.setTimeout(() => setShareNotice(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [shareNotice]);
+
+  const accountsList = useMemo(() => {
+    return listAllAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks, accountsVersion, isAddOpen, isComposePostOpen, inspectTaskId, commentTaskId, account]);
+
   const accountsMap = useMemo(() => {
     const map = new Map<string, BenchamaAccount>();
-    for (const acc of listAllAccounts()) {
+    for (const acc of accountsList) {
       map.set(acc.id, acc);
     }
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, accountsVersion, isAddOpen, isComposePostOpen, inspectTaskId, account]);
+  }, [accountsList]);
+
+  const viewerSyncCode = useMemo(
+    () => formatRoomSyncCode(account.profile, account.handle),
+    [account.profile, account.handle]
+  );
+
+  // Room-scoped visibility: same BJM0R00C, own task, legacy task (no roomSyncCode), or public
+  const visibleTasks = useMemo(
+    () => tasks.filter((t) => isTaskVisibleToRoom(t, account.id, viewerSyncCode)),
+    [tasks, account.id, viewerSyncCode]
+  );
 
   const inspectedTask = useMemo(
-    () => tasks.find((t) => t.id === inspectTaskId) ?? null,
-    [tasks, inspectTaskId]
+    () => visibleTasks.find((t) => t.id === inspectTaskId) ?? null,
+    [visibleTasks, inspectTaskId]
+  );
+
+  const commentedTask = useMemo(
+    () => visibleTasks.find((t) => t.id === commentTaskId) ?? null,
+    [visibleTasks, commentTaskId]
   );
 
   const openAddModal = (presetAssignedDate?: string) => {
@@ -96,8 +155,10 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     setTitle('');
     setSubject('');
     setDescription('');
+    setDescCursor(0);
     setAssignedDate(presetAssignedDate || getTodayDateKey());
     setDueDate('');
+    setIsPublic(false);
     setTaskImage(null);
     setError(null);
     setIsAddOpen(true);
@@ -109,8 +170,10 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     setTitle(task.title);
     setSubject(task.subject);
     setDescription(task.description);
+    setDescCursor(task.description.length);
     setAssignedDate(task.assignedDate);
     setDueDate(task.dueDate || '');
+    setIsPublic(Boolean(task.isPublic));
     setTaskImage(task.imageDataUrl ?? null);
     setError(null);
     setIsAddOpen(true);
@@ -143,6 +206,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
         description,
         assignedDate,
         dueDate,
+        isPublic,
       });
       if (!res.ok) {
         setError(res.error);
@@ -162,12 +226,23 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       dueDate,
       imageDataUrl: taskImage,
       createdByAccountId: account.id,
+      roomSyncCode: viewerSyncCode,
+      isPublic,
     });
 
     if (!res.ok) {
       setError(res.error);
       return;
     }
+
+    sendMentionNotifications({
+      text: `${title} ${description}`,
+      authorAccount: account,
+      sourceType: 'task',
+      sourceId: res.task.id,
+      excerpt: `${title}${description ? ` — ${description}` : ''}`,
+      allAccounts: accountsList,
+    });
 
     setTasks(listTasks());
     setIsAddOpen(false);
@@ -197,35 +272,46 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
 
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
-      <div className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto px-5 sm:px-6 md:px-8 pt-12 sm:pt-14 pb-28">
-      {/* Header */}
-      <header className="flex items-center justify-between gap-4 mb-5">
-        <div className="min-w-0">
-          <h1 className="text-[28px] sm:text-[30px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-            ฟีดงาน
-          </h1>
-          <p className="text-[14.5px] text-[#5c6d80] mt-0.5 tabular-nums">
-            {subTab === 'discussion'
-              ? 'พูดคุย แชร์รูป ไฟล์ และชิ้นงาน'
-              : `ทั้งหมด ${tasks.length} งาน`}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (subTab === 'discussion') {
-              setIsComposePostOpen(true);
-            } else {
-              openAddModal(subTab === 'calendar' ? selectedDateKey : undefined);
-            }
-          }}
-          aria-label={subTab === 'discussion' ? 'โพสต์พูดคุยใหม่' : 'เพิ่มงานใหม่'}
-          className="benchama-primary-btn w-[48px] h-[48px] flex items-center justify-center shrink-0 cursor-pointer"
+      {/* Fixed transparent header matching DM inbox */}
+      <ViewportPortal>
+        <header
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
-          <Plus className="w-6 h-6" strokeWidth={2.5} />
-        </button>
-      </header>
+          <div className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto flex items-center justify-between gap-4">
+            <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+              <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
+                {t('ฟีดงาน', 'Task Feed')}
+              </h1>
+              <p className="text-[13.5px] sm:text-[14.5px] text-[#5c6d80] mt-0.5 tabular-nums truncate">
+                {subTab === 'discussion'
+                  ? t('พูดคุย แชร์รูป ไฟล์ และชิ้นงาน', 'Discuss, share photos, files & tasks')
+                  : t(`ทั้งหมด ${visibleTasks.length} งาน`, `${visibleTasks.length} tasks total`)}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (subTab === 'discussion') {
+                  setIsComposePostOpen(true);
+                } else {
+                  openAddModal(subTab === 'calendar' ? selectedDateKey : undefined);
+                }
+              }}
+              aria-label={subTab === 'discussion' ? 'โพสต์พูดคุยใหม่' : 'เพิ่มงานใหม่'}
+              className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+            >
+              <Plus className="w-6 h-6" strokeWidth={2.5} />
+            </button>
+          </div>
+        </header>
+      </ViewportPortal>
+
+      <div
+        className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6rem)' }}
+      >
 
       {/* Segmented pill toggle: งาน | ปฏิทิน | พูดคุย */}
       <div
@@ -252,7 +338,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             subTab === 'list' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
           }`}
         >
-          งาน
+          {t('งาน', 'Tasks')}
         </button>
         <button
           type="button"
@@ -279,18 +365,19 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       </div>
 
       {/* Discussion, Calendar, or Task List */}
+      <div key={subTab} className="animate-benchama-page">
       {subTab === 'discussion' ? (
         <DiscussionFeedView
           account={account}
           accountsMap={accountsMap}
-          tasks={tasks}
+          tasks={visibleTasks}
           isComposeOpen={isComposePostOpen}
           onOpenCompose={() => setIsComposePostOpen(true)}
           onCloseCompose={() => setIsComposePostOpen(false)}
         />
       ) : subTab === 'calendar' ? (
         <TaskCalendarView
-          tasks={tasks}
+          tasks={visibleTasks}
           currentAccountId={account.id}
           accountsMap={accountsMap}
           selectedDateKey={selectedDateKey}
@@ -299,7 +386,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           onInspectCompletions={setInspectTaskId}
           onQuickAddForDate={(dateKey) => openAddModal(dateKey)}
         />
-      ) : tasks.length === 0 ? (
+      ) : visibleTasks.length === 0 ? (
         <section className="benchama-card animate-benchama-card px-6 py-10 text-center">
           <p className="text-[17px] font-semibold text-[#313538]">
             ยังไม่มีงานในฟีด
@@ -314,8 +401,8 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           </button>
         </section>
       ) : (
-        <div className="space-y-4">
-          {tasks.map((task) => {
+        <div className="space-y-4 benchama-stagger">
+          {visibleTasks.map((task) => {
             const creator = accountsMap.get(task.createdByAccountId);
             const creatorName =
               creator?.profile.displayName || creator?.handle || 'ผู้ใช้';
@@ -324,6 +411,8 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             );
             const isOwner = task.createdByAccountId === account.id;
             const previewCompletions = task.completions.slice(0, 3);
+            const commentCount = task.comments?.length ?? 0;
+            const shareCount = task.shareCount ?? 0;
 
             return (
               <article
@@ -333,7 +422,12 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 {/* Author avatar + name + soft blue subject & due-date tags */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="w-11 h-11 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openProfile(creator ?? task.createdByAccountId)}
+                      aria-label={`ดูโปรไฟล์ ${creatorName}`}
+                      className="w-11 h-11 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:ring-2 hover:ring-[var(--app-accent-soft)] transition-all"
+                    >
                       {creator?.profile.avatarDataUrl ? (
                         <img
                           src={creator.profile.avatarDataUrl}
@@ -343,11 +437,15 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                       ) : (
                         <User className="w-5 h-5 text-[#5c6d80]" />
                       )}
-                    </div>
+                    </button>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold text-[#7c8c9e] truncate leading-snug">
+                      <button
+                        type="button"
+                        onClick={() => openProfile(creator ?? task.createdByAccountId)}
+                        className="text-[15px] font-semibold text-[#7c8c9e] hover:text-[var(--app-accent)] hover:underline underline-offset-2 truncate leading-snug cursor-pointer text-left max-w-full"
+                      >
                         {creatorName}
-                      </p>
+                      </button>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium">
                           {task.subject}
@@ -357,6 +455,12 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                             ? formatThaiDateFromKey(task.dueDate)
                             : 'ไม่มีกำหนดส่ง'}
                         </span>
+                        {task.isPublic && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#047857] text-[11.5px] font-semibold">
+                            <Globe className="w-3 h-3" />
+                            <span>สาธารณะ</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -385,13 +489,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                           />
                           <div
                             role="menu"
-                            className="absolute right-0 top-9 z-40 min-w-[144px] rounded-2xl bg-white border border-slate-100 shadow-[0_12px_30px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
+                            className="animate-benchama-modal origin-top-right absolute right-0 top-9 z-40 min-w-[148px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
                           >
                             <button
                               type="button"
                               role="menuitem"
                               onClick={() => openEditModal(task)}
-                              className="w-full h-9 px-3 rounded-xl flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
+                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
                             >
                               <Pencil className="w-4 h-4 text-[#5f7690]" />
                               <span>แก้ไข</span>
@@ -400,7 +504,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                               type="button"
                               role="menuitem"
                               onClick={() => handleDeleteTask(task.id)}
-                              className="w-full h-9 px-3 rounded-xl flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
+                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                               <span>ลบทิ้ง</span>
@@ -417,9 +521,11 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 </h2>
 
                 {task.description && (
-                  <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#4b5b6c] whitespace-pre-wrap break-words">
-                    {task.description}
-                  </p>
+                  <RichTextContent
+                    text={task.description}
+                    accountsMap={accountsMap}
+                    className="mt-1.5 text-[14.5px] text-[#4b5b6c]"
+                  />
                 )}
 
                 {task.imageDataUrl && (
@@ -476,6 +582,39 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                       accountsMap={accountsMap}
                       onReact={(emoji) => handleTaskReact(task.id, emoji)}
                     />
+
+                    <button
+                      type="button"
+                      onClick={() => setCommentTaskId(task.id)}
+                      aria-label={`ความคิดเห็น (${commentCount})`}
+                      className="h-[36px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#313538] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                      <span>{commentCount}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const card = buildTaskDmCard({
+                          taskId: task.id,
+                          authorAccountId: task.createdByAccountId,
+                          authorName: creatorName,
+                          authorHandle: creator?.handle || 'user',
+                          title: task.title,
+                          subject: task.subject,
+                          description: task.description,
+                          assignedDate: task.assignedDate,
+                          dueDate: task.dueDate,
+                        });
+                        setShareTaskState({ taskId: task.id, card });
+                      }}
+                      aria-label={`แชร์งาน (${shareCount})`}
+                      className="h-[36px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#313538] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                      <span>{shareCount > 0 ? shareCount : 'แชร์'}</span>
+                    </button>
                   </div>
 
                   <button
@@ -516,12 +655,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           })}
         </div>
       )}
+      </div>
 
       {/* Add Task Modal */}
       {isAddOpen && (
         <ViewportPortal lockScroll>
           <div
-            className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            className="animate-benchama-backdrop fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[4px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-task-title"
@@ -607,16 +747,57 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   htmlFor="task-description"
                   className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-2"
                 >
-                  คำอธิบาย
+                  คำอธิบาย (พิมพ์ @ เพื่อแท็กผู้ใช้)
                 </label>
-                <textarea
-                  id="task-description"
-                  rows={3}
-                  maxLength={600}
+                <RichTextToolbar
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="รายละเอียดงาน กำหนดส่ง หรือหมายเหตุเพิ่มเติม"
-                  className="w-full rounded-[20px] bg-[#e8edf2] px-5 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
+                  onChange={setDescription}
+                  textareaRef={descRef}
+                  preview={descPreview}
+                  onTogglePreview={() => setDescPreview((v) => !v)}
+                />
+                {descPreview ? (
+                  <div className="min-h-[96px] w-full rounded-[20px] bg-[#f8fafc] border border-[#e2e8f0] px-4 py-3 text-[15px] text-[#24292f]">
+                    {description.trim() ? (
+                      <RichTextContent text={description} accountsMap={accountsMap} />
+                    ) : (
+                      <span className="text-[#8492a2]">ยังไม่มีข้อความสำหรับแสดงตัวอย่าง</span>
+                    )}
+                  </div>
+                ) : (
+                  <textarea
+                    ref={descRef}
+                    id="task-description"
+                    rows={3}
+                    maxLength={4000}
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      setDescCursor(e.target.selectionStart ?? e.target.value.length);
+                    }}
+                    onKeyUp={(e) =>
+                      setDescCursor(e.currentTarget.selectionStart ?? description.length)
+                    }
+                    onClick={(e) =>
+                      setDescCursor(e.currentTarget.selectionStart ?? description.length)
+                    }
+                    placeholder="รายละเอียดงาน กำหนดส่ง หรือหมายเหตุเพิ่มเติม"
+                    className="w-full rounded-[20px] bg-[#e8edf2] px-5 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
+                  />
+                )}
+                <MentionSuggestions
+                  text={description}
+                  cursorPos={descCursor}
+                  accounts={accountsList}
+                  excludeAccountId={account.id}
+                  onSelect={(next, cur) => {
+                    setDescription(next);
+                    setDescCursor(cur);
+                    window.requestAnimationFrame(() => {
+                      descRef.current?.focus();
+                      descRef.current?.setSelectionRange(cur, cur);
+                    });
+                  }}
                 />
               </div>
 
@@ -660,6 +841,26 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   />
                 </div>
               </div>
+
+              {/* Room visibility checkbox */}
+              <label className="flex items-start gap-3 rounded-2xl bg-[#f4f7fb] px-4 py-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isPublic}
+                  onChange={(e) => setIsPublic(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded accent-[var(--app-accent)] shrink-0 cursor-pointer"
+                />
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-semibold text-[#1e293b] leading-snug">
+                    แสดงให้ห้องและระดับชั้นอื่นเห็น
+                  </p>
+                  <p className="text-[11.5px] text-[#64748b] leading-snug mt-0.5">
+                    {isPublic
+                      ? 'ผู้ใช้ทุกคนทุกระดับชั้นจะเห็นงานและปฏิทินนี้'
+                      : `เห็นเฉพาะผู้ใช้ที่มีรหัส ${viewerSyncCode} เดียวกัน`}
+                  </p>
+                </div>
+              </label>
 
               {/* Optional Task Image Upload (create only) */}
               {!editingTaskId && (
@@ -728,7 +929,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       {inspectedTask && (
         <ViewportPortal lockScroll>
           <div
-            className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+            className="animate-benchama-backdrop fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[4px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="task-completions-title"
@@ -777,7 +978,11 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                       key={entry.accountId}
                       className="py-3 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openProfile(user ?? entry.accountId)}
+                        className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-80 transition-opacity"
+                      >
                         <div className="w-10 h-10 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
                           {user?.profile.avatarDataUrl ? (
                             <img
@@ -805,7 +1010,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                             </p>
                           )}
                         </div>
-                      </div>
+                      </button>
 
                       <div className="text-right shrink-0">
                         <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#15803d]">
@@ -858,6 +1063,89 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
               onClick={(e) => e.stopPropagation()}
               className="max-w-full max-h-[86vh] rounded-2xl object-contain"
             />
+          </div>
+        </ViewportPortal>
+      )}
+      {/* Task Comments Popup Sheet */}
+      {commentedTask && (
+        <CommentsModal
+          open={Boolean(commentedTask)}
+          onClose={() => setCommentTaskId(null)}
+          title={commentedTask.title}
+          subtitle={commentedTask.subject}
+          sourceType="task"
+          sourceId={commentedTask.id}
+          ownerAccountId={commentedTask.createdByAccountId}
+          currentAccount={account}
+          comments={commentedTask.comments ?? []}
+          accountsList={accountsList}
+          accountsMap={accountsMap}
+          onAddComment={(txt) => {
+            const res = addTaskComment({
+              taskId: commentedTask.id,
+              accountId: account.id,
+              text: txt,
+            });
+            if (res.ok) setTasks(res.tasks);
+          }}
+          onUpdateComment={(commentId, txt) => {
+            const res = updateTaskComment({
+              taskId: commentedTask.id,
+              commentId,
+              accountId: account.id,
+              text: txt,
+            });
+            if (res.ok) setTasks(res.tasks);
+          }}
+          onDeleteComment={(commentId) => {
+            setTasks(deleteTaskComment(commentedTask.id, commentId, account.id));
+          }}
+          onToggleHideComment={(commentId) => {
+            setTasks(
+              toggleHideTaskComment({
+                taskId: commentedTask.id,
+                commentId,
+                accountId: account.id,
+              })
+            );
+          }}
+          onReactComment={(commentId, emoji) => {
+            setTasks(
+              toggleTaskCommentReaction(commentedTask.id, commentId, account.id, emoji)
+            );
+          }}
+        />
+      )}
+
+      {/* Share Task to DM Picker */}
+      {shareTaskState && (
+        <ShareToDmPickerModal
+          currentAccount={account}
+          sharedCard={shareTaskState.card}
+          onClose={() => setShareTaskState(null)}
+          onCopyLink={() => {
+            setTasks(incrementTaskShareCount(shareTaskState.taskId));
+            setShareNotice('คัดลอกลิงก์งานแล้ว');
+          }}
+          onSent={(peer) => {
+            setTasks(incrementTaskShareCount(shareTaskState.taskId));
+            setShareTaskState(null);
+            setShareNotice(`แชร์งานให้ ${peer.profile.displayName || peer.handle} แล้ว`);
+          }}
+        />
+      )}
+
+      {shareNotice && (
+        <ViewportPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-1/2 -translate-x-1/2 z-[95] px-4 max-w-[calc(100vw-2rem)]"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
+          >
+            <div className="animate-benchama-modal rounded-full bg-[#166534] text-white px-4 py-2 text-[13.5px] font-semibold shadow-lg whitespace-nowrap">
+              {shareNotice}
+            </div>
           </div>
         </ViewportPortal>
       )}

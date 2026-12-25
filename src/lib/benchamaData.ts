@@ -5,10 +5,13 @@ import {
   deleteTaskFromCloud,
   pushAttendanceToCloud,
   pushTaskToCloud,
+  updateTaskCommentsInCloud,
   updateTaskCompletionsInCloud,
   updateTaskDetailsInCloud,
   updateTaskReactionsInCloud,
+  updateTaskShareCountInCloud,
 } from './benchamaCloudSync';
+import type { PostComment } from './benchamaDiscussion';
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'holiday' | 'other';
 
@@ -39,6 +42,10 @@ export interface TaskItem {
   editedAt?: string;
   completions: TaskCompletion[];
   reactions?: EmojiReaction[];
+  comments?: PostComment[];
+  shareCount?: number;
+  roomSyncCode?: string;
+  isPublic?: boolean;
 }
 
 export const ATTENDANCE_META: Record<
@@ -429,7 +436,28 @@ function normalizeTask(raw: TaskItem): TaskItem {
     imageDataUrl: raw.imageDataUrl ?? null,
     completions: Array.isArray(raw.completions) ? raw.completions : [],
     reactions: Array.isArray(raw.reactions) ? raw.reactions : [],
+    comments: Array.isArray(raw.comments)
+      ? raw.comments.map((c) => ({
+          ...c,
+          reactions: Array.isArray(c.reactions) ? c.reactions : [],
+        }))
+      : [],
+    shareCount: typeof raw.shareCount === 'number' && raw.shareCount > 0 ? Math.round(raw.shareCount) : 0,
+    roomSyncCode: typeof raw.roomSyncCode === 'string' ? raw.roomSyncCode : '',
+    isPublic: Boolean(raw.isPublic),
   };
+}
+
+export function isTaskVisibleToRoom(
+  task: TaskItem,
+  viewerAccountId: string,
+  viewerSyncCode: string
+): boolean {
+  if (task.createdByAccountId === viewerAccountId) return true;
+  if (task.isPublic) return true;
+  if (!task.roomSyncCode) return true; // Legacy tasks created before room scoping
+  if (!viewerSyncCode) return false;
+  return task.roomSyncCode === viewerSyncCode;
 }
 
 export function listTasks(): TaskItem[] {
@@ -448,6 +476,8 @@ export function createTask(params: {
   dueDate?: string;
   imageDataUrl?: string | null;
   createdByAccountId: string;
+  roomSyncCode?: string;
+  isPublic?: boolean;
 }): { ok: true; task: TaskItem } | { ok: false; error: string } {
   const title = params.title.trim();
   const subject = params.subject.trim();
@@ -469,7 +499,7 @@ export function createTask(params: {
     id: `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: title.slice(0, 120),
     subject: subject.slice(0, 80),
-    description: description.slice(0, 600),
+    description: description.slice(0, 4000),
     assignedDate,
     dueDate,
     imageDataUrl: params.imageDataUrl ?? null,
@@ -477,6 +507,10 @@ export function createTask(params: {
     createdAt: new Date().toISOString(),
     completions: [],
     reactions: [],
+    comments: [],
+    shareCount: 0,
+    roomSyncCode: (params.roomSyncCode ?? '').trim().slice(0, 40),
+    isPublic: Boolean(params.isPublic),
   };
 
   const tasks = readTasks();
@@ -550,6 +584,135 @@ export function deleteTask(taskId: string, accountId: string): TaskItem[] {
   return listTasks();
 }
 
+export function addTaskComment(params: {
+  taskId: string;
+  accountId: string;
+  text: string;
+}): { ok: true; tasks: TaskItem[]; comment: PostComment } | { ok: false; error: string } {
+  const clean = params.text.trim();
+  if (!clean) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  }
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === params.taskId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบงานที่ต้องการแสดงความคิดเห็น' };
+  }
+  const task = normalizeTask(tasks[idx]);
+  const comment: PostComment = {
+    id: `tcm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    accountId: params.accountId,
+    text: clean.slice(0, 500),
+    createdAt: new Date().toISOString(),
+    reactions: [],
+  };
+  const nextComments = [...(task.comments ?? []), comment];
+  tasks[idx] = { ...task, comments: nextComments };
+  writeTasks(tasks);
+  void updateTaskCommentsInCloud(params.taskId, nextComments);
+  return { ok: true, tasks: listTasks(), comment };
+}
+
+export function updateTaskComment(params: {
+  taskId: string;
+  commentId: string;
+  accountId: string;
+  text: string;
+}): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
+  const clean = params.text.trim();
+  if (!clean) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  }
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === params.taskId);
+  if (idx === -1) return { ok: false, error: 'ไม่พบงาน' };
+  const task = normalizeTask(tasks[idx]);
+  const editedAt = new Date().toISOString();
+  const nextComments = (task.comments ?? []).map((c) =>
+    c.id === params.commentId && c.accountId === params.accountId
+      ? { ...c, text: clean.slice(0, 500), editedAt }
+      : c
+  );
+  tasks[idx] = { ...task, comments: nextComments };
+  writeTasks(tasks);
+  void updateTaskCommentsInCloud(params.taskId, nextComments);
+  return { ok: true, tasks: listTasks() };
+}
+
+export function deleteTaskComment(
+  taskId: string,
+  commentId: string,
+  accountId: string
+): TaskItem[] {
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) return listTasks();
+  const task = normalizeTask(tasks[idx]);
+  const nextComments = (task.comments ?? []).filter(
+    (c) =>
+      !(
+        c.id === commentId &&
+        (c.accountId === accountId || task.createdByAccountId === accountId)
+      )
+  );
+  tasks[idx] = { ...task, comments: nextComments };
+  writeTasks(tasks);
+  void updateTaskCommentsInCloud(taskId, nextComments);
+  return listTasks();
+}
+
+export function toggleHideTaskComment(params: {
+  taskId: string;
+  commentId: string;
+  accountId: string;
+}): TaskItem[] {
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === params.taskId);
+  if (idx === -1) return listTasks();
+  const task = normalizeTask(tasks[idx]);
+  if (task.createdByAccountId !== params.accountId) return listTasks();
+  const nextComments = (task.comments ?? []).map((c) =>
+    c.id === params.commentId ? { ...c, hidden: !c.hidden } : c
+  );
+  tasks[idx] = { ...task, comments: nextComments };
+  writeTasks(tasks);
+  void updateTaskCommentsInCloud(params.taskId, nextComments);
+  return listTasks();
+}
+
+export function toggleTaskCommentReaction(
+  taskId: string,
+  commentId: string,
+  accountId: string,
+  emoji: string
+): TaskItem[] {
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) return listTasks();
+  const task = normalizeTask(tasks[idx]);
+  const nextComments = (task.comments ?? []).map((c) =>
+    c.id === commentId
+      ? { ...c, reactions: toggleEmojiInList(c.reactions, accountId, emoji) }
+      : c
+  );
+  tasks[idx] = { ...task, comments: nextComments };
+  writeTasks(tasks);
+  void updateTaskCommentsInCloud(taskId, nextComments);
+  return listTasks();
+}
+
+export function incrementTaskShareCount(taskId: string): TaskItem[] {
+  const tasks = readTasks();
+  const idx = tasks.findIndex((t) => t.id === taskId);
+  if (idx === -1) return listTasks();
+  const task = normalizeTask(tasks[idx]);
+  const nextCount = (task.shareCount ?? 0) + 1;
+  tasks[idx] = { ...task, shareCount: nextCount };
+  writeTasks(tasks);
+  void updateTaskShareCountInCloud(taskId, nextCount);
+  return listTasks();
+}
+
 export function updateTask(params: {
   taskId: string;
   accountId: string;
@@ -558,6 +721,7 @@ export function updateTask(params: {
   description: string;
   assignedDate: string;
   dueDate: string;
+  isPublic?: boolean;
 }): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
   const title = params.title.trim();
   const subject = params.subject.trim();
@@ -586,7 +750,9 @@ export function updateTask(params: {
   const editedAt = new Date().toISOString();
   const nextTitle = title.slice(0, 120);
   const nextSubject = subject.slice(0, 80);
-  const nextDescription = description.slice(0, 600);
+  const nextDescription = description.slice(0, 4000);
+  const nextIsPublic =
+    params.isPublic !== undefined ? Boolean(params.isPublic) : Boolean(tasks[idx].isPublic);
   tasks[idx] = {
     ...tasks[idx],
     title: nextTitle,
@@ -594,6 +760,7 @@ export function updateTask(params: {
     description: nextDescription,
     assignedDate,
     dueDate,
+    isPublic: nextIsPublic,
     editedAt,
   };
   writeTasks(tasks);
@@ -603,6 +770,7 @@ export function updateTask(params: {
     description: nextDescription,
     assignedDate,
     dueDate,
+    isPublic: nextIsPublic,
     editedAt,
   });
   return { ok: true, tasks: listTasks() };

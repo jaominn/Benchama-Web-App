@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
-import { Cake, Star, User } from 'lucide-react';
+import { Cake, IdCard, Star, User } from 'lucide-react';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -459,6 +459,10 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   const classroom = formatClassLabel(account.profile, account.handle);
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const birthdayLabel = formatThaiBirthday(account.profile.birthday);
+  const visibleStudentId =
+    account.profile.showStudentIdOnCard && account.profile.studentId?.trim()
+      ? account.profile.studentId.trim()
+      : '';
   const cardBgDataUrl = account.profile.cardBgDataUrl ?? null;
   const cardBackBgDataUrl = account.profile.cardBackBgDataUrl ?? null;
   const activeTexture = textureId ?? resolveCardTexture(account.profile.cardTexture);
@@ -618,6 +622,12 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
             </span>
             <span>{account.profile.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์'}</span>
           </p>
+          {visibleStudentId && (
+            <p className="mt-2 inline-flex items-center gap-1.5 mr-3 text-[12.5px] font-semibold text-[#334155] tabular-nums">
+              <IdCard className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
+              <span>เลขบัตร {visibleStudentId}</span>
+            </p>
+          )}
           {birthdayLabel && (
             <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-[#4e6073] tabular-nums">
               <Cake className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />

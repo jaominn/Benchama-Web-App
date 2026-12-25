@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   ATTENDANCE_META,
   ATTENDANCE_ORDER,
@@ -30,6 +31,7 @@ import {
 } from '../lib/benchamaSchedule';
 import { ActivityHistoryModal } from './ActivityOverviewCard';
 import { BenchamaEmblem } from './BenchamaHeader';
+import { NotificationBellButton } from './NotificationsCenter';
 import { PullToRefresh } from './PullToRefresh';
 import { ClassEntryEditModal } from './ScheduleUploadSection';
 import { ViewportPortal } from './ViewportPortal';
@@ -238,6 +240,7 @@ export function HomeTab({
     setError(null);
   };
 
+  const { t } = useAppLanguage();
   const handlePullRefresh = () => {
     setNow(new Date());
     return onRefresh?.();
@@ -248,7 +251,10 @@ export function HomeTab({
       <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-12 sm:pt-14 md:pt-16 pb-28">
       {/* Greeting header */}
       <header className="mb-7 sm:mb-8">
-        <BenchamaEmblem className="h-[68px] sm:h-[76px] w-auto mb-2.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
+        <div className="flex items-start justify-between gap-3">
+          <BenchamaEmblem className="h-[68px] sm:h-[76px] w-auto mb-2.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
+          <NotificationBellButton className="mt-1" />
+        </div>
         <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words">
           {getTimeGreeting(now)} {displayName}
         </h1>
@@ -262,7 +268,7 @@ export function HomeTab({
         <section className="benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
         <div className="flex items-baseline justify-between gap-3 mb-4">
           <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
-            วันนี้มาเรียนไหม?
+            {t('วันนี้มาเรียนไหม?', 'Attending today?')}
           </h2>
           <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
             {formatThaiDate()}

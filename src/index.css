@@ -11,6 +11,13 @@
   --color-benchama-input: #e8edf2;
   --color-benchama-ink: #303438;
   --color-benchama-muted: #607286;
+
+  /* Standardized Concentric Corner Radius Scale (r_inner = r_outer - padding) */
+  --radius-card: 28px;       /* primary cards, dialogs, top sheets */
+  --radius-card-sm: 24px;    /* compact list cards & menus */
+  --radius-inner: 16px;      /* nested content inside 28px card with 12px pad */
+  --radius-inner-md: 12px;   /* nested items inside 24px card with 12px pad or 18px with 6px pad */
+  --radius-btn: 9999px;      /* all primary/secondary/icon/tab buttons are pill/circle */
 }
 
 /* Dynamic App Color Themes */
@@ -93,7 +100,10 @@
     background-color: #ffffff;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: none;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   button,
@@ -126,11 +136,13 @@
 
 .benchama-card {
   background: #ffffff;
-  border-radius: 32px;
+  border-radius: var(--radius-card);
   contain: layout style;
   box-shadow:
-    0 18px 50px var(--app-card-shadow),
-    0 4px 16px rgba(15, 23, 42, 0.05);
+    0 16px 44px var(--app-card-shadow),
+    0 3px 12px rgba(15, 23, 42, 0.045);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .benchama-input {
@@ -180,37 +192,90 @@
   box-shadow: 0 0 0 3px var(--app-accent-ring);
 }
 
-/* Smooth, subtle app-wide animations */
+/* Smooth, refined app-wide luxury motion system */
 @keyframes benchama-fade-up {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate3d(0, 12px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes benchama-page-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 16px, 0) scale(0.988);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes benchama-slide-right-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes benchama-slide-left-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes benchama-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes benchama-modal-enter {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.93) translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes benchama-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes benchama-card-preview-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translate3d(0, 20px, 0) rotateX(6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0) rotateX(0deg);
   }
 }
 
@@ -235,19 +300,53 @@
 }
 
 .animate-benchama-card {
-  animation: benchama-fade-up 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: benchama-fade-up 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
+.benchama-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.benchama-stagger > *:nth-child(2) { animation-delay: 45ms; }
+.benchama-stagger > *:nth-child(3) { animation-delay: 90ms; }
+.benchama-stagger > *:nth-child(4) { animation-delay: 135ms; }
+.benchama-stagger > *:nth-child(5) { animation-delay: 180ms; }
+.benchama-stagger > *:nth-child(6) { animation-delay: 225ms; }
+
 .animate-benchama-page {
-  animation: benchama-page-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: benchama-page-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-benchama-slide-right {
+  animation: benchama-slide-right-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-benchama-slide-left {
+  animation: benchama-slide-left-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-benchama-sheet {
+  animation: benchama-sheet-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  will-change: transform, opacity;
 }
 
 .animate-benchama-modal {
-  animation: benchama-modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: benchama-modal-enter 300ms cubic-bezier(0.18, 1.15, 0.32, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-benchama-backdrop {
+  animation: benchama-backdrop-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-benchama-card-preview {
+  animation: benchama-card-preview-enter 420ms cubic-bezier(0.18, 1.12, 0.32, 1) backwards;
+  will-change: transform, opacity;
 }
 
 .animate-benchama-welcome {
-  animation: benchama-welcome-in 500ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: benchama-welcome-in 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-benchama-progress {
@@ -964,13 +1063,21 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-benchama-card,
   .animate-benchama-page,
+  .animate-benchama-slide-right,
+  .animate-benchama-slide-left,
+  .animate-benchama-sheet,
   .animate-benchama-modal,
+  .animate-benchama-backdrop,
+  .animate-benchama-card-preview,
   .animate-benchama-welcome,
   .student-id-holo--idle,
   .student-id-beam,
   .benchama-share-screen,
   .benchama-share-orb--a,
-  .benchama-share-orb--b {
+  .benchama-share-orb--b,
+  .benchama-bg-texture,
+  .benchama-bg-texture::before,
+  .benchama-bg-texture::after {
     animation: none !important;
   }
   .student-id-body {
@@ -980,4 +1087,267 @@
     animation: none;
     transform: scaleX(1);
   }
+}
+
+/* ---------- Animated App Background Textures (3 moving styles) ---------- */
+@keyframes benchama-bg-aurora-move {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+}
+
+@keyframes benchama-bg-grid-drift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 48px 48px, 48px 48px;
+  }
+}
+
+@keyframes benchama-bg-bubbles-drift {
+  0% {
+    background-position: 0 0, 24px 36px;
+  }
+  100% {
+    background-position: 96px -96px, -48px 120px;
+  }
+}
+
+.benchama-bg-texture {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.benchama-bg-texture--aurora::before,
+.benchama-bg-texture--aurora::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(56px);
+  opacity: 0.58;
+  will-change: transform;
+  animation: benchama-bg-aurora-move 14s ease-in-out infinite;
+}
+
+.benchama-bg-texture--aurora::before {
+  width: 62vw;
+  height: 62vw;
+  max-width: 520px;
+  max-height: 520px;
+  top: -12%;
+  left: -14%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, var(--app-bg-1) 48%, transparent 74%);
+}
+
+.benchama-bg-texture--aurora::after {
+  width: 68vw;
+  height: 68vw;
+  max-width: 560px;
+  max-height: 560px;
+  bottom: -16%;
+  right: -14%;
+  animation-duration: 18s;
+  animation-direction: reverse;
+  background: radial-gradient(circle, var(--app-accent-soft) 0%, var(--app-bg-3) 45%, transparent 72%);
+}
+
+.benchama-bg-texture--grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 11%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 11%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.38) 58%, rgba(0, 0, 0, 0.14) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.38) 58%, rgba(0, 0, 0, 0.14) 100%);
+  animation: benchama-bg-grid-drift 10s linear infinite;
+}
+
+.benchama-bg-texture--bubbles {
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.78) 0 4px, transparent 5px),
+    radial-gradient(circle at 68% 64%, color-mix(in srgb, var(--app-accent) 26%, transparent) 0 6px, transparent 7px);
+  background-size: 96px 96px, 120px 120px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.18) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.18) 100%);
+  animation: benchama-bg-bubbles-drift 16s linear infinite;
+}
+
+/* Mini swatch previews for General Settings */
+.benchama-bg-preview {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--app-bg-1) 0%, var(--app-bg-3) 65%, #ffffff 100%);
+}
+
+.benchama-bg-preview--aurora::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.9) 0%, transparent 42%),
+    radial-gradient(circle at 75% 65%, var(--app-accent-soft) 0%, transparent 48%);
+  animation: benchama-bg-aurora-move 8s ease-in-out infinite;
+}
+
+.benchama-bg-preview--grid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 24%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 24%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+  animation: benchama-bg-grid-drift 6s linear infinite;
+}
+
+.benchama-bg-preview--bubbles::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 24% 30%, rgba(255, 255, 255, 0.9) 0 3px, transparent 4px),
+    radial-gradient(circle at 72% 68%, color-mix(in srgb, var(--app-accent) 34%, transparent) 0 4px, transparent 5px);
+  background-size: 32px 32px, 44px 44px;
+  animation: benchama-bg-bubbles-drift 8s linear infinite;
+}
+
+/* ---------- Animated DM Chat Theme Overlays ---------- */
+@keyframes dm-snow-fall {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.95);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(18px, 52vh, 0) scale(1);
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-12px, 108vh, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-twinkle-anim {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes dm-aurora-drift {
+  0% {
+    transform: translate3d(-8%, -4%, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) rotate(12deg) scale(1.1);
+  }
+  100% {
+    transform: translate3d(-8%, -4%, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes dm-sakura-fall {
+  0% {
+    transform: translate3d(0, -12px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(28px, 52vh, 0) rotate(160deg);
+  }
+  100% {
+    transform: translate3d(-18px, 106vh, 0) rotate(320deg);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-bubble-up {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.85);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  55% {
+    transform: translate3d(-14px, -55vh, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(10px, -110vh, 0) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.dm-snow-flake {
+  animation: dm-snow-fall 10s linear infinite;
+  will-change: transform, opacity;
+}
+
+.dm-twinkle {
+  animation: dm-twinkle-anim 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dm-aurora-wave {
+  animation: dm-aurora-drift 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.dm-aurora-wave-alt {
+  animation: dm-aurora-drift 19s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.dm-sakura-petal {
+  animation: dm-sakura-fall 11s linear infinite;
+  will-change: transform, opacity;
+}
+
+.dm-grid-pan {
+  animation: benchama-bg-grid-drift 12s linear infinite;
+}
+
+.dm-bubble-rise {
+  animation: dm-bubble-up 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-snow-flake,
+  .dm-twinkle,
+  .dm-aurora-wave,
+  .dm-aurora-wave-alt,
+  .dm-sakura-petal,
+  .dm-grid-pan,
+  .dm-bubble-rise {
+    animation: none !important;
+  }
+}
+
+/* Hide scrollbar utility for horizontal rich-text toolbar */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

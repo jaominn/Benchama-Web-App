@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
@@ -11,18 +12,23 @@ import {
   AlertCircle,
   BookOpen,
   CalendarCheck2,
+  Camera,
   Check,
   CheckCheck,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Download,
   FileText,
   IdCard,
   Image as ImageIcon,
   ImageOff,
+  MessageSquareText,
   Mic,
   MoreHorizontal,
   Paperclip,
+  Pin,
+  PinOff,
   Plus,
   RotateCcw,
   RotateCw,
@@ -37,29 +43,49 @@ import {
 } from 'lucide-react';
 import {
   formatClassLabel,
+  formatRoomSyncCode,
+  isAccountActiveNow,
   listAllAccounts,
   resizeImageFileToDataUrl,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   ATTENDANCE_META,
+  formatThaiDateFromKey,
   getTodayAttendance,
+  incrementTaskShareCount,
+  isTaskVisibleToRoom,
+  listTasks,
+  type TaskItem,
 } from '../lib/benchamaData';
 import {
+  incrementPostShareCount,
+  listPosts,
+  type DiscussionPost,
+} from '../lib/benchamaDiscussion';
+import {
+  DM_MAX_PINNED_PEERS,
   DM_MAX_VOICE_BASE64_LEN,
   DM_MAX_VOICE_SECONDS,
   DM_THEME_PRESETS,
   buildAttendanceDmCard,
   buildNextClassDmCard,
+  buildPostDmCard,
   buildProfileDmCard,
   buildStarsDmCard,
+  buildTaskDmCard,
+  canDeleteDirectMessage,
   cancelDirectMessage,
+  deleteDirectMessage,
   extractDominantAccentColor,
   formatDmFileSize,
+  getDmDisplayName,
   getDmPreviewText,
   getDmThreadId,
   getDmThreadTheme,
+  hideDmThread,
   isDmImageExpired,
   listDmThreads,
   listThreadMessages,
@@ -71,9 +97,11 @@ import {
   saveDmThreadTheme,
   sendDirectMessage,
   toggleDirectMessageReaction,
+  togglePinDmPeer,
   type DirectMessage,
   type DmFileAttachment,
   type DmSharedCard,
+  type DmThreadSummary,
   type DmThreadTheme,
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
@@ -94,13 +122,18 @@ import {
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
+import { DmEditChatPage } from './DmEditChatPage';
 import { DmEmojiModal } from './DmEmojiModal';
 import {
   DmInboxCardPreview,
   DmSharedCardBubble,
 } from './DmSharedCardView';
+import { DmThemeBackdrop } from './DmThemeBackdrop';
+import { DmWaveformAudioPlayer } from './DmWaveformAudioPlayer';
+import { MentionText } from './MentionTools';
 import { PullToRefresh } from './PullToRefresh';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
+import { SharedContentDetailView } from './SharedContentDetailView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
 import { UserPostsSection } from './UserPostsSection';
@@ -163,9 +196,12 @@ export function DmTab({
   onPeerChange,
   onGoToSearch,
 }: DmTabProps) {
+  const { t } = useAppLanguage();
   const [accountsVersion, setAccountsVersion] = useState(0);
   const [dmVersion, setDmVersion] = useState(0);
   const [starVersion, setStarVersion] = useState(0);
+  const [actionThread, setActionThread] = useState<DmThreadSummary | null>(null);
+  const [inboxNotice, setInboxNotice] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => setAccountsVersion((v) => v + 1));
@@ -185,6 +221,12 @@ export function DmTab({
       window.removeEventListener(DATA_EVENTS.profileStars, onStars);
     };
   }, []);
+
+  useEffect(() => {
+    if (!inboxNotice) return;
+    const t = window.setTimeout(() => setInboxNotice(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [inboxNotice]);
 
   const accountsById = useMemo(() => {
     const map = new Map<string, BenchamaAccount>();
@@ -220,26 +262,39 @@ export function DmTab({
 
   return (
     <PullToRefresh onRefresh={() => setDmVersion((v) => v + 1)}>
-      <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto px-5 sm:px-6 pt-10 sm:pt-12 md:pt-14 pb-28">
-        <header className="mb-5 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-              DM
-            </h1>
-            <p className="mt-0.5 text-[14px] text-[#5c6d80] tabular-nums">
-              {threads.length > 0 ? `${threads.length} แชท` : 'ข้อความส่วนตัว'}
-            </p>
-          </div>
+      <ViewportPortal>
+        <header
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
+          <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto flex items-center justify-between gap-3">
+            <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+              <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
+                DM
+              </h1>
+              <p className="mt-0.5 text-[13.5px] text-[#5c6d80] tabular-nums">
+                {threads.length > 0
+                  ? t(`${threads.length} แชท`, `${threads.length} chats`)
+                  : t('ข้อความส่วนตัว', 'Direct messages')}
+              </p>
+            </div>
 
-          <button
-            type="button"
-            onClick={onGoToSearch}
-            className="benchama-primary-btn h-[42px] px-4 text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
-          >
-            <SearchUicon className="w-4 h-4" strokeWidth={2.5} />
-            <span>ค้นหาผู้ใช้</span>
-          </button>
+            <button
+              type="button"
+              onClick={onGoToSearch}
+              className="pointer-events-auto benchama-primary-btn h-[42px] px-4 text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+            >
+              <SearchUicon className="w-4 h-4" strokeWidth={2.5} />
+              <span>{t('ค้นหาผู้ใช้', 'Search')}</span>
+            </button>
+          </div>
         </header>
+      </ViewportPortal>
+
+      <div
+        className="w-full max-w-[440px] md:max-w-[760px] mx-auto px-5 sm:px-6 pb-28"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6rem)' }}
+      >
 
         {threads.length === 0 ? (
           <div className="benchama-card animate-benchama-card px-6 py-10 text-center">
@@ -259,102 +314,289 @@ export function DmTab({
             </button>
           </div>
         ) : (
-          <ul className="space-y-2.5">
+          <ul className="space-y-2.5 benchama-stagger">
             {threads.map((thread) => {
               const peer = accountsById.get(thread.peerAccountId);
               if (!peer) return null;
-              const peerName = peer.profile.displayName || peer.handle;
-              const isMine = thread.lastMessage.senderAccountId === account.id;
-              const sharedCard = thread.lastMessage.sharedCard ?? null;
-              const preview = getDmPreviewText(thread.lastMessage);
-              const unread = thread.unreadCount > 0;
               return (
-                <li key={thread.threadId}>
-                  <button
-                    type="button"
-                    onClick={() => onPeerChange(peer.id)}
-                    className="benchama-card w-full px-4 py-3.5 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:scale-[0.99] transition-all text-left cursor-pointer"
-                  >
-                    <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
-                      {peer.profile.avatarDataUrl ? (
-                        <img
-                          src={peer.profile.avatarDataUrl}
-                          alt={peerName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-6 h-6 text-[#5a9fff]" />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[15.5px] font-bold text-[#2b3036] truncate">
-                          {peerName}
-                        </p>
-                        <span className="text-[11.5px] text-[#7c8c9e] shrink-0 tabular-nums">
-                          {formatShortTime(thread.lastMessage.createdAtMs)}
-                        </span>
-                      </div>
-
-                      <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          {sharedCard ? (
-                            <DmInboxCardPreview
-                              card={sharedCard}
-                              accountsById={accountsById}
-                              isMine={isMine}
-                              unread={unread}
-                            />
-                          ) : (
-                            <p
-                              className={`text-[13.5px] truncate ${
-                                unread
-                                  ? 'font-semibold text-[#2b3036]'
-                                  : 'text-[#64748b]'
-                              }`}
-                            >
-                              {isMine ? 'คุณ: ' : ''}
-                              {preview}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {isMine && thread.lastMessage.sendStatus === 'failed' && (
-                            <span className="text-[11px] font-semibold text-[#dc2626]">
-                              ส่งไม่สำเร็จ
-                            </span>
-                          )}
-                          {isMine &&
-                            thread.lastMessage.sendStatus !== 'failed' &&
-                            thread.lastMessage.sendStatus !== 'sending' &&
-                            (thread.lastMessage.readAtMs ? (
-                              <span className="text-[11px] font-semibold text-[var(--app-accent)]">
-                                อ่านแล้ว
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-[#7c8c9e]">
-                                ส่งแล้ว
-                              </span>
-                            ))}
-                          {unread ? (
-                            <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[var(--app-accent)] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
-                              {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
-                            </span>
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-[#98a6b5] shrink-0" />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                </li>
+                <DmInboxRow
+                  key={thread.threadId}
+                  accountId={account.id}
+                  thread={thread}
+                  peer={peer}
+                  accountsById={accountsById}
+                  onOpen={() => onPeerChange(peer.id)}
+                  onOpenActions={() => setActionThread(thread)}
+                />
               );
             })}
           </ul>
         )}
       </div>
+
+      {/* Long-press / ••• Inbox Actions Sheet (Pin up to 3 & Delete/Hide history) */}
+      {actionThread && (() => {
+        const peer = accountsById.get(actionThread.peerAccountId);
+        const peerName = getDmDisplayName(account.id, peer);
+        const isPinned = actionThread.isPinned;
+        return (
+          <ViewportPortal lockScroll>
+            <div
+              className="animate-benchama-backdrop fixed inset-0 z-[88] bg-slate-900/40 backdrop-blur-[4px] flex items-end sm:items-center justify-center sm:p-6"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`จัดการแชตกับ ${peerName}`}
+              onClick={() => setActionThread(null)}
+            >
+              <div
+                className="animate-benchama-sheet sm:animate-benchama-modal w-full max-w-[380px] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] p-5 space-y-2.5"
+                style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="sm:hidden -mt-2 mb-2 flex justify-center">
+                  <span className="w-10 h-1 rounded-full bg-slate-300" />
+                </div>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="min-w-0">
+                    <p className="text-[16px] font-bold text-[#1e293b] truncate">
+                      {peerName}
+                    </p>
+                    {peer?.handle && (
+                      <p className="text-[12.5px] text-[#64748b] truncate">
+                        @{peer.handle}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActionThread(null)}
+                    aria-label="ปิด"
+                    className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = togglePinDmPeer(account.id, actionThread.peerAccountId);
+                    setActionThread(null);
+                    if (!res.ok) {
+                      setInboxNotice(res.error || `ปักหมุดได้สูงสุด ${DM_MAX_PINNED_PEERS} คน`);
+                    } else {
+                      setInboxNotice(
+                        res.pinned ? `ปักหมุดแชตกับ ${peerName} แล้ว` : 'เลิกปักหมุดแล้ว'
+                      );
+                    }
+                  }}
+                  className="w-full h-[46px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#1e293b] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                >
+                  {isPinned ? (
+                    <>
+                      <PinOff className="w-4.5 h-4.5 text-[#64748b] shrink-0" />
+                      <span>เลิกปักหมุดแชต</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pin className="w-4.5 h-4.5 text-[var(--app-accent)] shrink-0" />
+                      <span>ปักหมุดไว้ด้านบน (สูงสุด {DM_MAX_PINNED_PEERS} คน)</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    hideDmThread(account.id, actionThread.peerAccountId);
+                    setActionThread(null);
+                    setInboxNotice('ลบประวัติและซ่อนแชตแล้ว');
+                  }}
+                  className="w-full h-[46px] px-4 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4.5 h-4.5 shrink-0" />
+                  <span>ลบประวัติการแชต</span>
+                </button>
+              </div>
+            </div>
+          </ViewportPortal>
+        );
+      })()}
+
+      {inboxNotice && (
+        <ViewportPortal>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-1/2 -translate-x-1/2 z-[95] px-4 max-w-[calc(100vw-2rem)]"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
+          >
+            <div className="animate-benchama-modal rounded-full bg-[#1e293b] text-white px-4 py-2 text-[13.5px] font-semibold shadow-lg whitespace-nowrap">
+              {inboxNotice}
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
     </PullToRefresh>
+  );
+}
+
+function DmInboxRow({
+  accountId,
+  thread,
+  peer,
+  accountsById,
+  onOpen,
+  onOpenActions,
+}: {
+  accountId: string;
+  thread: DmThreadSummary;
+  peer: BenchamaAccount;
+  accountsById: Map<string, BenchamaAccount>;
+  onOpen: () => void;
+  onOpenActions: () => void;
+}) {
+  const timerRef = useRef<number | null>(null);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startRef.current = null;
+  };
+
+  useEffect(() => clearTimer, []);
+
+  const peerName = getDmDisplayName(accountId, peer);
+  const isMine = thread.lastMessage.senderAccountId === accountId;
+  const sharedCard = thread.lastMessage.sharedCard ?? null;
+  const preview = getDmPreviewText(thread.lastMessage);
+  const unread = thread.unreadCount > 0;
+
+  return (
+    <li className="group relative">
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          longPressedRef.current = false;
+          startRef.current = { x: e.clientX, y: e.clientY };
+          timerRef.current = window.setTimeout(() => {
+            longPressedRef.current = true;
+            timerRef.current = null;
+            if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+              try {
+                navigator.vibrate(14);
+              } catch {
+                // Ignore
+              }
+            }
+            onOpenActions();
+          }, 480);
+        }}
+        onPointerMove={(e) => {
+          if (!startRef.current) return;
+          if (
+            Math.hypot(e.clientX - startRef.current.x, e.clientY - startRef.current.y) > 10
+          ) {
+            clearTimer();
+          }
+        }}
+        onPointerUp={clearTimer}
+        onPointerCancel={clearTimer}
+        onPointerLeave={clearTimer}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          clearTimer();
+          onOpenActions();
+        }}
+        onClick={() => {
+          if (longPressedRef.current) {
+            longPressedRef.current = false;
+            return;
+          }
+          onOpen();
+        }}
+        className={`benchama-card w-full px-4 py-3.5 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:scale-[0.99] transition-all text-left cursor-pointer select-none sm:select-text ${
+          thread.isPinned ? 'ring-1 ring-[var(--app-accent-ring)]' : ''
+        }`}
+      >
+        <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+          {peer.profile.avatarDataUrl ? (
+            <img
+              src={peer.profile.avatarDataUrl}
+              alt={peerName}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <User className="w-6 h-6 text-[#5a9fff]" />
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[15.5px] font-bold text-[#2b3036] truncate flex items-center gap-1.5">
+              {thread.isPinned && (
+                <Pin className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
+              )}
+              <span className="truncate">{peerName}</span>
+            </p>
+            <span className="text-[11.5px] text-[#7c8c9e] shrink-0 tabular-nums">
+              {formatShortTime(thread.lastMessage.createdAtMs)}
+            </span>
+          </div>
+
+          <div className="mt-0.5 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              {sharedCard ? (
+                <DmInboxCardPreview
+                  card={sharedCard}
+                  accountsById={accountsById}
+                  isMine={isMine}
+                  unread={unread}
+                />
+              ) : (
+                <p
+                  className={`text-[13.5px] truncate ${
+                    unread ? 'font-semibold text-[#2b3036]' : 'text-[#64748b]'
+                  }`}
+                >
+                  {isMine ? 'คุณ: ' : ''}
+                  {preview}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isMine && thread.lastMessage.sendStatus === 'failed' && (
+                <span className="text-[11px] font-semibold text-[#dc2626]">
+                  ส่งไม่สำเร็จ
+                </span>
+              )}
+              {isMine &&
+                thread.lastMessage.sendStatus !== 'failed' &&
+                thread.lastMessage.sendStatus !== 'sending' &&
+                (thread.lastMessage.readAtMs ? (
+                  <span className="text-[11px] font-semibold text-[var(--app-accent)]">
+                    อ่านแล้ว
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-[#7c8c9e]">ส่งแล้ว</span>
+                ))}
+              {unread ? (
+                <span className="min-w-[20px] h-[20px] px-1.5 rounded-full bg-[var(--app-accent)] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                  {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
+                </span>
+              ) : (
+                <ChevronRight className="w-4 h-4 text-[#98a6b5] shrink-0" />
+              )}
+            </div>
+          </div>
+        </div>
+      </button>
+    </li>
   );
 }
 
@@ -380,6 +622,13 @@ function DmChatOverlay({
   const [pendingFile, setPendingFile] = useState<DmFileAttachment | null>(null);
   const [showEmojiInsertModal, setShowEmojiInsertModal] = useState(false);
   const [showAttachSheet, setShowAttachSheet] = useState(false);
+  const [attachMenuStyle, setAttachMenuStyle] = useState<CSSProperties | null>(null);
+  const [contentPickerKind, setContentPickerKind] = useState<'post' | 'task' | null>(null);
+  const [openedSharedContent, setOpenedSharedContent] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+  } | null>(null);
+  const [contentVersion, setContentVersion] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
@@ -465,7 +714,83 @@ function DmChatOverlay({
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachBtnRef = useRef<HTMLButtonElement | null>(null);
   const endOfMessagesRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const bump = () => setContentVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.posts, bump);
+    window.addEventListener(DATA_EVENTS.tasks, bump);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.posts, bump);
+      window.removeEventListener(DATA_EVENTS.tasks, bump);
+    };
+  }, []);
+
+  const existingPostIds = useMemo(() => {
+    void contentVersion;
+    return new Set(listPosts().map((p) => p.id));
+  }, [contentVersion]);
+
+  const existingTaskIds = useMemo(() => {
+    void contentVersion;
+    return new Set(listTasks().map((t) => t.id));
+  }, [contentVersion]);
+
+  useEffect(() => {
+    if (!showAttachSheet) {
+      setAttachMenuStyle(null);
+      return;
+    }
+    const updatePosition = () => {
+      const btn = attachBtnRef.current;
+      const vv = window.visualViewport;
+      const vpTop = vv?.offsetTop ?? 0;
+      const vpLeft = vv?.offsetLeft ?? 0;
+      const vpWidth = vv?.width ?? window.innerWidth;
+      const vpHeight = vv?.height ?? window.innerHeight;
+      const vpBottom = vpTop + vpHeight;
+      const margin = 12;
+      const menuWidth = Math.min(376, Math.max(240, vpWidth - margin * 2));
+
+      let anchorBottom = vpBottom - 84;
+      let preferredLeft = vpLeft + (vpWidth - menuWidth) / 2;
+
+      if (btn) {
+        const rect = btn.getBoundingClientRect();
+        if (rect.height > 0) {
+          anchorBottom = Math.min(rect.top - 10, vpBottom - margin);
+          preferredLeft = rect.left - 8;
+        }
+      }
+
+      const minLeft = vpLeft + margin;
+      const maxLeft = Math.max(minLeft, vpLeft + vpWidth - menuWidth - margin);
+      const clampedLeft = Math.min(Math.max(preferredLeft, minLeft), maxLeft);
+      const maxAllowedHeight = Math.max(160, anchorBottom - (vpTop + margin));
+      const cssBottom = Math.max(margin, window.innerHeight - anchorBottom);
+
+      setAttachMenuStyle({
+        left: `${Math.round(clampedLeft)}px`,
+        width: `${Math.round(menuWidth)}px`,
+        bottom: `${Math.round(cssBottom)}px`,
+        maxHeight: `${Math.round(maxAllowedHeight)}px`,
+      });
+    };
+
+    updatePosition();
+    const vv = window.visualViewport;
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    vv?.addEventListener('resize', updatePosition);
+    vv?.addEventListener('scroll', updatePosition);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      vv?.removeEventListener('resize', updatePosition);
+      vv?.removeEventListener('scroll', updatePosition);
+    };
+  }, [showAttachSheet]);
 
   useEffect(() => {
     setPrefs(getUserReactionPrefs(account.id));
@@ -740,8 +1065,9 @@ function DmChatOverlay({
     }
   };
 
-  const peerName = peer.profile.displayName || peer.handle;
+  const peerName = getDmDisplayName(account.id, peer);
   const peerClass = formatClassLabel(peer.profile, peer.handle);
+  const peerActiveNow = isAccountActiveNow(peer);
   const canSend = Boolean(text.trim() || pendingImage || pendingFile);
   const recentFiltered = prefs.recentEmojis
     .filter((e) => !prefs.quickEmojis.includes(e))
@@ -775,15 +1101,15 @@ function DmChatOverlay({
   return (
     <ViewportPortal lockScroll>
       <div
-        className={`fixed inset-0 z-50 flex flex-col ${
+        className={`animate-benchama-slide-right fixed inset-0 z-50 flex flex-col ${
           activePreset?.bgCss || chatTheme.presetId === 'custom'
             ? ''
             : 'benchama-backdrop'
         }`}
         style={themeBgStyle}
       >
-        {/* Custom uploaded wallpaper background */}
-        {chatTheme.presetId === 'custom' && chatTheme.bgImageDataUrl && (
+        {/* Custom uploaded wallpaper background OR animated theme overlay */}
+        {chatTheme.presetId === 'custom' && chatTheme.bgImageDataUrl ? (
           <>
             <img
               src={chatTheme.bgImageDataUrl}
@@ -796,6 +1122,8 @@ function DmChatOverlay({
               className="pointer-events-none fixed inset-0 bg-slate-950/28"
             />
           </>
+        ) : (
+          <DmThemeBackdrop animationKey={activePreset?.animationKey} />
         )}
 
         <input
@@ -807,24 +1135,20 @@ function DmChatOverlay({
           tabIndex={-1}
         />
 
-        {/* Top bar */}
+        {/* Fixed transparent top bar */}
         <header
-          className={`relative z-10 shrink-0 backdrop-blur-md border-b px-3 sm:px-5 py-2.5 transition-colors ${
-            isDarkTheme
-              ? 'bg-slate-900/65 border-white/15 text-white'
-              : 'bg-white/88 border-slate-200/70 text-[#222831]'
-          }`}
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-3 sm:px-5 pb-2 transition-colors"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.625rem)' }}
         >
-          <div className="w-full max-w-[720px] mx-auto flex items-center gap-2.5">
+          <div className="w-full max-w-[720px] mx-auto flex items-center gap-2">
             <button
               type="button"
               onClick={onBack}
               aria-label="กลับหน้ารวมแชท"
-              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer ${
+              className={`pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
-                  ? 'hover:bg-white/15 text-white'
-                  : 'hover:bg-slate-100 text-[#2b3036]'
+                  ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
+                  : 'bg-white/92 hover:bg-white text-[#2b3036]'
               }`}
             >
               <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
@@ -833,9 +1157,13 @@ function DmChatOverlay({
             <button
               type="button"
               onClick={() => setPreviewProfile(peer)}
-              className="min-w-0 flex-1 flex items-center gap-2.5 text-left hover:opacity-85 transition-opacity cursor-pointer"
+              className={`pointer-events-auto min-w-0 max-w-full flex items-center gap-2.5 text-left pl-1.5 pr-3.5 py-1 rounded-full transition-all active:scale-[0.98] cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.1)] ${
+                isDarkTheme
+                  ? 'bg-slate-900/60 hover:bg-slate-900/75 text-white'
+                  : 'bg-white/92 hover:bg-white text-[#222831]'
+              }`}
             >
-              <div className="w-10 h-10 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
                 {peer.profile.avatarDataUrl ? (
                   <img
                     src={peer.profile.avatarDataUrl}
@@ -843,37 +1171,54 @@ function DmChatOverlay({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <User className="w-5 h-5 text-[#5a9fff]" />
+                  <User className="w-4.5 h-4.5 text-[#5a9fff]" />
                 )}
               </div>
 
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0">
                 <p
-                  className={`text-[15.5px] font-bold leading-tight truncate ${
+                  className={`text-[14.5px] font-bold leading-tight truncate ${
                     isDarkTheme ? 'text-white' : 'text-[#222831]'
                   }`}
                 >
                   {peerName}
                 </p>
                 <p
-                  className={`text-[12px] leading-tight truncate ${
-                    isDarkTheme ? 'text-white/75' : 'text-[#64748b]'
+                  className={`text-[11.5px] leading-tight truncate flex items-center gap-1 ${
+                    peerActiveNow
+                      ? isDarkTheme
+                        ? 'text-[#4ade80] font-semibold'
+                        : 'text-[#16a34a] font-semibold'
+                      : isDarkTheme
+                        ? 'text-white/75'
+                        : 'text-[#64748b]'
                   }`}
                 >
-                  @{peer.handle}
-                  {peerClass ? ` · ${peerClass}` : ''}
+                  {peerActiveNow ? (
+                    <>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] shrink-0" />
+                      <span>กำลังใช้งาน</span>
+                    </>
+                  ) : (
+                    <span>
+                      @{peer.handle}
+                      {peerClass ? ` · ${peerClass}` : ''}
+                    </span>
+                  )}
                 </p>
               </div>
             </button>
 
+            <div className="flex-1" aria-hidden="true" />
+
             <button
               type="button"
               onClick={() => setShowThemeSheet(true)}
-              aria-label="ตั้งค่าธีมแชต"
-              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer ${
+              aria-label="แก้ไขแชต"
+              className={`pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
-                  ? 'hover:bg-white/15 text-white'
-                  : 'hover:bg-slate-100 text-[#2b3036]'
+                  ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
+                  : 'bg-white/92 hover:bg-white text-[#2b3036]'
               }`}
             >
               <MoreHorizontal className="w-5 h-5" strokeWidth={2.3} />
@@ -883,7 +1228,11 @@ function DmChatOverlay({
 
         {/* Messages stream */}
         <div
-          className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-5 py-4"
+          className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-5"
+          style={{
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)',
+            paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)',
+          }}
           onClick={() => {
             if (showAttachSheet) setShowAttachSheet(false);
           }}
@@ -900,43 +1249,72 @@ function DmChatOverlay({
                 </p>
               </div>
             ) : (
-              messages.map((msg) => (
-                <DmMessageBubble
-                  key={msg.id}
-                  msg={msg}
-                  isMine={msg.senderAccountId === account.id}
-                  isLastMineSent={msg.id === lastMineSentId}
-                  bubbleAccent={activeAccent}
-                  isDarkTheme={isDarkTheme}
-                  accountsById={accountsById}
-                  onPreviewImage={setLightboxImage}
-                  onOpenProfile={setPreviewProfile}
-                  onLongPressReact={(target) => setReactTargetMsg(target)}
-                  onInspectReactions={(target) => setInspectReactionsMsg(target)}
-                  onRetrySend={(target) => void retryDirectMessage(target.id)}
-                  onCancelSend={(target) => cancelDirectMessage(target.id)}
-                />
-              ))
+              messages.map((msg, idx) => {
+                const prev = idx > 0 ? messages[idx - 1] : null;
+                const showGroupTimestamp =
+                  !prev || msg.createdAtMs - prev.createdAtMs > 3 * 60 * 1000;
+                return (
+                  <div key={msg.id} className="space-y-1.5">
+                    {showGroupTimestamp && (
+                      <div className="pt-2 pb-1 flex justify-center">
+                        <span
+                          className={`text-[11.5px] font-medium tabular-nums px-2.5 py-0.5 rounded-full ${
+                            isDarkTheme
+                              ? 'bg-black/28 text-white/85 backdrop-blur-xs'
+                              : 'bg-white/65 text-[#64748b] backdrop-blur-xs'
+                          }`}
+                        >
+                          {formatShortTime(msg.createdAtMs)}
+                        </span>
+                      </div>
+                    )}
+                    <DmMessageBubble
+                      msg={msg}
+                      isMine={msg.senderAccountId === account.id}
+                      isLastMineSent={msg.id === lastMineSentId}
+                      bubbleAccent={activeAccent}
+                      isDarkTheme={isDarkTheme}
+                      accountsById={accountsById}
+                      existingPostIds={existingPostIds}
+                      existingTaskIds={existingTaskIds}
+                      onPreviewImage={setLightboxImage}
+                      onOpenProfile={setPreviewProfile}
+                      onOpenPost={(postId) => setOpenedSharedContent({ kind: 'post', id: postId })}
+                      onOpenTask={(taskId) => setOpenedSharedContent({ kind: 'task', id: taskId })}
+                      onLongPressReact={(target) => setReactTargetMsg(target)}
+                      onInspectReactions={(target) => setInspectReactionsMsg(target)}
+                      onRetrySend={(target) => void retryDirectMessage(target.id)}
+                      onCancelSend={(target) => cancelDirectMessage(target.id)}
+                    />
+                  </div>
+                );
+              })
             )}
             <div ref={endOfMessagesRef} />
           </div>
         </div>
 
-        {/* Share notice toast */}
+        {/* Share notice toast (floating above composer capsule) */}
         {shareNotice && (
-          <div className="relative z-20 shrink-0 px-4 pb-2 flex justify-center">
-            <div className="rounded-full bg-[#166534] text-white px-4 py-1.5 text-[13px] font-semibold shadow-md">
+          <div
+            className="fixed inset-x-0 z-[80] px-4 flex justify-center pointer-events-none"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5rem)' }}
+          >
+            <div className="rounded-full bg-[#166534] text-white px-4 py-1.5 text-[13px] font-semibold shadow-lg">
               {shareNotice}
             </div>
           </div>
         )}
 
-        {/* Error banner */}
+        {/* Error banner (floating above composer capsule) */}
         {errorMsg && (
-          <div className="relative z-20 shrink-0 px-4 pb-2">
+          <div
+            className="fixed inset-x-0 z-[80] px-4 pointer-events-auto"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5rem)' }}
+          >
             <div
               role="alert"
-              className="w-full max-w-[720px] mx-auto flex items-center gap-2 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] px-3.5 py-2 text-[13px] text-[#b42318]"
+              className="w-full max-w-[720px] mx-auto flex items-center gap-2 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] px-3.5 py-2 text-[13px] text-[#b42318] shadow-md"
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span className="flex-1">{errorMsg}</span>
@@ -952,22 +1330,229 @@ function DmChatOverlay({
           </div>
         )}
 
-        {/* Transparent backdrop to dismiss + sheet when tapping outside */}
+        {/* + Attach & Share Sheet rendered inside ViewportPortal so messages can NEVER cover or block taps */}
         {showAttachSheet && (
-          <button
-            type="button"
-            aria-label="ปิดเมนูแนบไฟล์"
-            onClick={() => setShowAttachSheet(false)}
-            className="fixed inset-0 z-20 bg-transparent cursor-default"
+          <ViewportPortal lockScroll>
+            <div
+              className="animate-benchama-backdrop fixed inset-0 z-[85] bg-slate-900/20 backdrop-blur-[2px]"
+              onClick={() => setShowAttachSheet(false)}
+              aria-hidden="true"
+            />
+            <div
+              className="fixed z-[90] rounded-[28px] bg-white p-2.5 shadow-[0_22px_56px_rgba(15,23,42,0.22)] border border-slate-100 space-y-2.5 animate-benchama-modal overflow-y-auto overscroll-contain"
+              style={
+                attachMenuStyle ?? {
+                  left: '12px',
+                  width: 'min(376px, calc(100vw - 24px))',
+                  bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5rem)',
+                  maxHeight: '60dvh',
+                }
+              }
+              role="dialog"
+              aria-modal="true"
+              aria-label="แนบไฟล์และแชร์การ์ด"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Row 1: Media attachments */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (imageInputRef.current) imageInputRef.current.value = '';
+                    imageInputRef.current?.click();
+                  }}
+                  className="h-11 px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                  <span>รูปภาพ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                    fileInputRef.current?.click();
+                  }}
+                  className="h-11 px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Paperclip className="w-4 h-4 text-[#64748b] shrink-0" />
+                  <span>แนบไฟล์</span>
+                </button>
+              </div>
+
+              {/* Row 2: Send Discussion Post or Task */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAttachSheet(false);
+                    setContentPickerKind('post');
+                  }}
+                  className="h-11 px-3 rounded-full bg-[#eff6ff] hover:bg-[#dbeafe] text-[#1d4ed8] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <MessageSquareText className="w-4 h-4 shrink-0" />
+                  <span>ส่งโพสต์พูดคุย</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAttachSheet(false);
+                    setContentPickerKind('task');
+                  }}
+                  className="h-11 px-3 rounded-full bg-[#fffbeb] hover:bg-[#fef3c7] text-[#b45309] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ClipboardList className="w-4 h-4 shrink-0" />
+                  <span>ส่งงาน</span>
+                </button>
+              </div>
+
+              {/* Row 3: BenchamaID status & star cards */}
+              <div className="pt-2.5 border-t border-slate-100">
+                <p className="text-[12px] font-semibold text-[#64748b] mb-2 pl-1">
+                  แชร์สถานะและข้อมูล BenchamaID
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() =>
+                      void handleSendSharedCard(buildAttendanceDmCard(account))
+                    }
+                    className="p-2.5 rounded-[18px] bg-[#ecfdf5]/85 hover:bg-[#d1fae5]/80 disabled:opacity-60 border border-[#a7f3d0]/80 text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#10b981] text-white flex items-center justify-center shrink-0">
+                      <CalendarCheck2 className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#065f46] leading-tight truncate">
+                        วันนี้มาไหม
+                      </p>
+                      <p className="text-[11px] text-[#047857] truncate">
+                        {liveTodayAtt
+                          ? ATTENDANCE_META[liveTodayAtt.status].label
+                          : 'ยังไม่เช็กชื่อ'}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() =>
+                      void handleSendSharedCard(buildNextClassDmCard(account))
+                    }
+                    className="p-2.5 rounded-[18px] bg-[#eff6ff]/90 hover:bg-[#dbeafe]/85 disabled:opacity-60 border border-[#bfdbfe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#2563eb] text-white flex items-center justify-center shrink-0">
+                      <BookOpen className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#1e3a8a] leading-tight truncate">
+                        คาบถัดไป
+                      </p>
+                      <p className="text-[11px] text-[#1d4ed8] truncate">
+                        {liveNextClassPreview.state === 'empty'
+                          ? 'ยังไม่เพิ่มตาราง'
+                          : liveNextClassPreview.subject}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() =>
+                      void handleSendSharedCard(buildProfileDmCard(account))
+                    }
+                    className="p-2.5 rounded-[18px] bg-[#f5f3ff]/90 hover:bg-[#ede9fe] disabled:opacity-60 border border-[#ddd6fe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#7c3aed] text-white flex items-center justify-center shrink-0">
+                      <IdCard className="w-4.5 h-4.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#4c1d95] leading-tight truncate">
+                        การ์ดโปรไฟล์
+                      </p>
+                      <p className="text-[11px] text-[#6d28d9] truncate">
+                        @{account.handle}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() =>
+                      void handleSendSharedCard(buildStarsDmCard(account))
+                    }
+                    className="p-2.5 rounded-[18px] bg-[#fffdf0] hover:bg-[#fef9c3]/80 disabled:opacity-60 border border-[#fde68a] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-white border border-[#fde68a] flex items-center justify-center shrink-0">
+                      <Star className="w-5 h-5" weight="fill" color="#facc15" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#422006] leading-tight truncate">
+                        การ์ดดาว
+                      </p>
+                      <p className="text-[11px] text-[#854d0e] tabular-nums truncate">
+                        {formatStarCount(liveMyStars)} ดาว
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </ViewportPortal>
+        )}
+
+        {/* Picker Modal for sending a Discussion Post or Task into DM */}
+        {contentPickerKind && (
+          <DmContentSharePicker
+            kind={contentPickerKind}
+            account={account}
+            accountsById={accountsById}
+            onClose={() => setContentPickerKind(null)}
+            onSelectPost={(post) => {
+              const author = accountsById.get(post.createdByAccountId);
+              const card = buildPostDmCard({
+                postId: post.id,
+                authorAccountId: post.createdByAccountId,
+                authorName: author?.profile.displayName || author?.handle || 'ผู้ใช้',
+                authorHandle: author?.handle || 'user',
+                text: post.text,
+                hasImage: Boolean(post.imageDataUrl),
+                hasFile: Boolean(post.fileAttachment),
+                createdAt: post.createdAt,
+              });
+              setContentPickerKind(null);
+              incrementPostShareCount(post.id);
+              void handleSendSharedCard(card);
+            }}
+            onSelectTask={(task) => {
+              const author = accountsById.get(task.createdByAccountId);
+              const card = buildTaskDmCard({
+                taskId: task.id,
+                authorAccountId: task.createdByAccountId,
+                authorName: author?.profile.displayName || author?.handle || 'ผู้ใช้',
+                authorHandle: author?.handle || 'user',
+                title: task.title,
+                subject: task.subject,
+                description: task.description,
+                assignedDate: task.assignedDate,
+                dueDate: task.dueDate,
+              });
+              setContentPickerKind(null);
+              incrementTaskShareCount(task.id);
+              void handleSendSharedCard(card);
+            }}
           />
         )}
 
-        {/* Composer */}
+        {/* Floating Frosted-Glass Capsule Composer (NO bottom strip bar) */}
         <div
-          className="relative z-30 shrink-0 bg-white/92 backdrop-blur-md border-t border-slate-200/70 px-3 sm:px-5 pt-2.5 pb-3"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
+          className="fixed bottom-0 inset-x-0 z-30 pointer-events-none px-3.5 sm:px-5"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
         >
-          <div className="w-full max-w-[720px] mx-auto relative">
+          <div className="w-full max-w-[720px] mx-auto relative pointer-events-auto">
             {/* Hidden file inputs */}
             <input
               ref={imageInputRef}
@@ -985,146 +1570,11 @@ function DmChatOverlay({
               tabIndex={-1}
             />
 
-            {/* Attach & Share BenchamaID Status Cards Sheet */}
-            {showAttachSheet && (
-              <div
-                className="absolute bottom-full left-0 right-0 sm:right-auto sm:w-[360px] mb-2.5 rounded-[26px] bg-white p-3.5 shadow-[0_18px_46px_rgba(15,23,42,0.18)] border border-slate-100 z-40 space-y-3 animate-benchama-modal"
-                role="dialog"
-                aria-label="แนบไฟล์และแชร์การ์ด"
-              >
-                {/* Row 1: Media attachments */}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (imageInputRef.current) imageInputRef.current.value = '';
-                      imageInputRef.current?.click();
-                    }}
-                    className="h-11 px-3 rounded-2xl bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <ImageIcon className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                    <span>รูปภาพ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                      fileInputRef.current?.click();
-                    }}
-                    className="h-11 px-3 rounded-2xl bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <Paperclip className="w-4 h-4 text-[#64748b] shrink-0" />
-                    <span>แนบไฟล์</span>
-                  </button>
-                </div>
-
-                {/* Row 2: BenchamaID status & star cards */}
-                <div className="pt-2.5 border-t border-slate-100">
-                  <p className="text-[12px] font-semibold text-[#64748b] mb-2 pl-1">
-                    แชร์สถานะและข้อมูล BenchamaID
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={sending}
-                      onClick={() =>
-                        void handleSendSharedCard(buildAttendanceDmCard(account))
-                      }
-                      className="p-2.5 rounded-2xl bg-[#ecfdf5]/85 hover:bg-[#d1fae5]/80 disabled:opacity-60 border border-[#a7f3d0]/80 text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-[#10b981] text-white flex items-center justify-center shrink-0">
-                        <CalendarCheck2 className="w-4.5 h-4.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-[#065f46] leading-tight truncate">
-                          วันนี้มาไหม
-                        </p>
-                        <p className="text-[11px] text-[#047857] truncate">
-                          {liveTodayAtt
-                            ? ATTENDANCE_META[liveTodayAtt.status].label
-                            : 'ยังไม่เช็กชื่อ'}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={sending}
-                      onClick={() =>
-                        void handleSendSharedCard(buildNextClassDmCard(account))
-                      }
-                      className="p-2.5 rounded-2xl bg-[#eff6ff]/90 hover:bg-[#dbeafe]/85 disabled:opacity-60 border border-[#bfdbfe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-[#2563eb] text-white flex items-center justify-center shrink-0">
-                        <BookOpen className="w-4.5 h-4.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-[#1e3a8a] leading-tight truncate">
-                          คาบถัดไป
-                        </p>
-                        <p className="text-[11px] text-[#1d4ed8] truncate">
-                          {liveNextClassPreview.state === 'empty'
-                            ? 'ยังไม่เพิ่มตาราง'
-                            : liveNextClassPreview.subject}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={sending}
-                      onClick={() =>
-                        void handleSendSharedCard(buildProfileDmCard(account))
-                      }
-                      className="p-2.5 rounded-2xl bg-[#f5f3ff]/90 hover:bg-[#ede9fe] disabled:opacity-60 border border-[#ddd6fe] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-[#7c3aed] text-white flex items-center justify-center shrink-0">
-                        <IdCard className="w-4.5 h-4.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-[#4c1d95] leading-tight truncate">
-                          การ์ดโปรไฟล์
-                        </p>
-                        <p className="text-[11px] text-[#6d28d9] truncate">
-                          @{account.handle}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={sending}
-                      onClick={() =>
-                        void handleSendSharedCard(buildStarsDmCard(account))
-                      }
-                      className="p-2.5 rounded-2xl bg-[#fffdf0] hover:bg-[#fef9c3]/80 disabled:opacity-60 border border-[#fde68a] text-left flex items-center gap-2.5 transition-colors active:scale-[0.97] cursor-pointer"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-white border border-[#fde68a] flex items-center justify-center shrink-0">
-                        <Star
-                          className="w-5 h-5"
-                          fill="#facc15"
-                          stroke="none"
-                        />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-bold text-[#422006] leading-tight truncate">
-                          การ์ดดาว
-                        </p>
-                        <p className="text-[11px] text-[#854d0e] tabular-nums truncate">
-                          {formatStarCount(liveMyStars)} ดาว
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Pending attachments preview */}
+            {/* Pending attachments preview floating cleanly above capsule */}
             {(pendingImage || pendingFile) && (
-              <div className="mb-2 flex items-center gap-2 flex-wrap">
+              <div className="mb-2 flex items-center gap-2 flex-wrap px-1">
                 {pendingImage && (
-                  <div className="relative w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
+                  <div className="relative w-16 h-16 rounded-2xl overflow-hidden border border-white/60 bg-white/80 backdrop-blur-md shadow-md">
                     <img
                       src={pendingImage}
                       alt="รูปที่แนบ"
@@ -1141,7 +1591,7 @@ function DmChatOverlay({
                   </div>
                 )}
                 {pendingFile && (
-                  <div className="flex items-center gap-2 rounded-2xl bg-[#f1f5f9] px-3 py-2 text-[12.5px] text-[#2b3036] max-w-full">
+                  <div className="flex items-center gap-2 rounded-2xl bg-white/85 backdrop-blur-md px-3 py-2 text-[12.5px] text-[#2b3036] max-w-full shadow-md border border-white/60">
                     <FileText className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
                     <span className="truncate max-w-[180px] font-medium">
                       {pendingFile.name}
@@ -1162,14 +1612,14 @@ function DmChatOverlay({
               </div>
             )}
 
-            {/* Active voice recording bar OR clean spacious input bar */}
+            {/* Active voice recording capsule OR floating frosted-glass capsule */}
             {isRecording ? (
-              <div className="h-[48px] px-2.5 rounded-full bg-[#fff1f2] border border-[#fecdd3] flex items-center gap-2.5">
+              <div className="h-[52px] px-2 rounded-full bg-[#fff1f2]/92 backdrop-blur-xl border border-[#fecdd3] shadow-[0_12px_32px_rgba(15,23,42,0.18)] flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => stopVoiceRecording(true)}
                   aria-label="ยกเลิกคลิปเสียง"
-                  className="w-9 h-9 rounded-full bg-white hover:bg-rose-50 text-[#b42318] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-white hover:bg-rose-50 text-[#b42318] flex items-center justify-center shrink-0 cursor-pointer shadow-xs"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -1189,41 +1639,36 @@ function DmChatOverlay({
                 </button>
               </div>
             ) : (
-              <div className="flex items-end gap-1.5 rounded-[26px] bg-[#f4f7fb] border border-[#e2e8f0] pl-1.5 pr-1.5 py-1.5">
-                <div className="flex items-center shrink-0 gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowAttachSheet((v) => !v)}
-                    aria-label="แนบไฟล์และแชร์การ์ด"
-                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                      showAttachSheet
-                        ? 'bg-[var(--app-accent)] text-white rotate-45'
-                        : 'hover:bg-white text-[#52657a]'
-                    }`}
-                  >
-                    <Plus className="w-5 h-5" strokeWidth={2.3} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAttachSheet(false);
-                      setShowEmojiInsertModal(true);
-                    }}
-                    aria-label="เลือกอิโมจิ"
-                    className="w-9 h-9 rounded-full hover:bg-white text-[#52657a] flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    <Smile className="w-[19px] h-[19px]" />
-                  </button>
-                </div>
+              <div
+                className={`flex items-end gap-1.5 rounded-full pl-1.5 pr-2 py-1.5 backdrop-blur-2xl transition-colors ${
+                  isDarkTheme
+                    ? 'bg-slate-900/42 border border-white/22 shadow-[0_14px_38px_rgba(0,0,0,0.34)]'
+                    : 'bg-white/62 border border-white/80 shadow-[0_12px_34px_rgba(15,23,42,0.14)]'
+                }`}
+              >
+                {/* Left circular Camera/Photo button matching screenshot 3 */}
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  aria-label="เลือกรูปภาพ"
+                  className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] transition-transform cursor-pointer shadow-sm"
+                  style={{ backgroundColor: activeAccent }}
+                >
+                  <Camera className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </button>
 
                 <textarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={handleComposerKeyDown}
                   rows={1}
-                  placeholder="พิมพ์ข้อความ..."
+                  placeholder="ส่งข้อความ..."
                   maxLength={2000}
-                  className="flex-1 min-w-0 max-h-[110px] py-2 px-1 bg-transparent text-[14.5px] text-[#222831] placeholder:text-[#8492a2] resize-none focus:outline-none leading-snug"
+                  className={`flex-1 min-w-0 max-h-[110px] py-[7px] px-1.5 bg-transparent text-[15px] resize-none focus:outline-none leading-snug ${
+                    isDarkTheme
+                      ? 'text-white placeholder:text-white/55'
+                      : 'text-[#1e293b] placeholder:text-[#64748b]/75'
+                  }`}
                 />
 
                 {canSend ? (
@@ -1232,19 +1677,56 @@ function DmChatOverlay({
                     onClick={() => void handleSend()}
                     disabled={sending}
                     aria-label="ส่งข้อความ"
-                    className="w-9 h-9 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white flex items-center justify-center shrink-0 active:scale-[0.94] disabled:opacity-60 transition-all cursor-pointer"
+                    className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] disabled:opacity-60 transition-all cursor-pointer shadow-sm"
+                    style={{ backgroundColor: activeAccent }}
                   >
                     <Send className="w-4 h-4 -translate-x-[0.5px]" />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void startVoiceRecording()}
-                    aria-label="อัดคลิปเสียง"
-                    className="w-9 h-9 rounded-full bg-white hover:bg-[#eef5ff] text-[#2b3036] flex items-center justify-center shrink-0 shadow-xs active:scale-[0.94] transition-all cursor-pointer"
-                  >
-                    <Mic className="w-[18px] h-[18px]" />
-                  </button>
+                  <div className="flex items-center shrink-0 gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void startVoiceRecording()}
+                      aria-label="อัดคลิปเสียง"
+                      className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-[0.92] transition-all cursor-pointer ${
+                        isDarkTheme
+                          ? 'text-white/90 hover:bg-white/15'
+                          : 'text-[#1e293b] hover:bg-black/6'
+                      }`}
+                    >
+                      <Mic className="w-[19px] h-[19px]" strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAttachSheet(false);
+                        setShowEmojiInsertModal(true);
+                      }}
+                      aria-label="เลือกอิโมจิ"
+                      className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-[0.92] transition-all cursor-pointer ${
+                        isDarkTheme
+                          ? 'text-white/90 hover:bg-white/15'
+                          : 'text-[#1e293b] hover:bg-black/6'
+                      }`}
+                    >
+                      <Smile className="w-[19px] h-[19px]" strokeWidth={2} />
+                    </button>
+                    <button
+                      ref={attachBtnRef}
+                      type="button"
+                      onClick={() => setShowAttachSheet((v) => !v)}
+                      aria-label="แนบไฟล์และแชร์การ์ด"
+                      className={`w-9 h-9 rounded-full flex items-center justify-center active:scale-[0.92] transition-all cursor-pointer ${
+                        showAttachSheet
+                          ? 'bg-[var(--app-accent)] text-white rotate-45'
+                          : isDarkTheme
+                            ? 'text-white/90 hover:bg-white/15'
+                            : 'text-[#1e293b] hover:bg-black/6'
+                      }`}
+                    >
+                      <Plus className="w-5 h-5" strokeWidth={2.2} />
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -1272,69 +1754,93 @@ function DmChatOverlay({
               onClick={() => setReactTargetMsg(null)}
             >
               <div
-                className="animate-benchama-modal max-w-[calc(100vw-2rem)] rounded-full bg-white shadow-[0_18px_42px_rgba(15,23,42,0.18)] border border-slate-100 px-2.5 py-2 flex items-center gap-1 overflow-x-auto"
+                className="flex flex-col items-center gap-2.5"
                 onClick={(e) => e.stopPropagation()}
               >
-                {prefs.quickEmojis.map((emoji) => {
-                  const active = reactTargetMyEmoji === emoji;
-                  return (
-                    <button
-                      key={`q-${emoji}`}
-                      type="button"
-                      onClick={() => handleApplyReaction(reactTargetMsg, emoji)}
-                      aria-label={`แสดงความรู้สึก ${emoji}`}
-                      className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[22px] sm:text-[24px] transition-transform hover:scale-115 active:scale-95 shrink-0 cursor-pointer ${
-                        active
-                          ? 'bg-[var(--app-accent-tint)] ring-2 ring-[var(--app-accent-soft)]'
-                          : 'hover:bg-slate-100'
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  );
-                })}
+                <div className="animate-benchama-modal max-w-[calc(100vw-2rem)] rounded-full bg-white shadow-[0_18px_42px_rgba(15,23,42,0.18)] border border-slate-100 px-2.5 py-2 flex items-center gap-1 overflow-x-auto">
+                  {prefs.quickEmojis.map((emoji) => {
+                    const active = reactTargetMyEmoji === emoji;
+                    return (
+                      <button
+                        key={`q-${emoji}`}
+                        type="button"
+                        onClick={() => handleApplyReaction(reactTargetMsg, emoji)}
+                        aria-label={`แสดงความรู้สึก ${emoji}`}
+                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[22px] sm:text-[24px] transition-transform hover:scale-115 active:scale-95 shrink-0 cursor-pointer ${
+                          active
+                            ? 'bg-[var(--app-accent-tint)] ring-2 ring-[var(--app-accent-soft)]'
+                            : 'hover:bg-slate-100'
+                        }`}
+                      >
+                        {emoji}
+                      </button>
+                    );
+                  })}
 
-                {recentFiltered.length > 0 && (
-                  <>
-                    <span
-                      aria-hidden="true"
-                      className="px-1 text-[16px] font-bold text-[#b8c4d1] select-none shrink-0"
-                    >
-                      •
-                    </span>
-                    {recentFiltered.map((emoji) => {
-                      const active = reactTargetMyEmoji === emoji;
-                      return (
-                        <button
-                          key={`r-${emoji}`}
-                          type="button"
-                          onClick={() => handleApplyReaction(reactTargetMsg, emoji)}
-                          aria-label={`แสดงความรู้สึก ${emoji}`}
-                          className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[22px] sm:text-[24px] transition-transform hover:scale-115 active:scale-95 shrink-0 cursor-pointer ${
-                            active
-                              ? 'bg-[var(--app-accent-tint)] ring-2 ring-[var(--app-accent-soft)]'
-                              : 'hover:bg-slate-100'
-                          }`}
-                        >
-                          {emoji}
-                        </button>
-                      );
-                    })}
-                  </>
+                  {recentFiltered.length > 0 && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="px-1 text-[16px] font-bold text-[#b8c4d1] select-none shrink-0"
+                      >
+                        •
+                      </span>
+                      {recentFiltered.map((emoji) => {
+                        const active = reactTargetMyEmoji === emoji;
+                        return (
+                          <button
+                            key={`r-${emoji}`}
+                            type="button"
+                            onClick={() => handleApplyReaction(reactTargetMsg, emoji)}
+                            aria-label={`แสดงความรู้สึก ${emoji}`}
+                            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[22px] sm:text-[24px] transition-transform hover:scale-115 active:scale-95 shrink-0 cursor-pointer ${
+                              active
+                                ? 'bg-[var(--app-accent-tint)] ring-2 ring-[var(--app-accent-soft)]'
+                                : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            {emoji}
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = reactTargetMsg;
+                      setReactTargetMsg(null);
+                      setFullReactTargetMsg(msg);
+                    }}
+                    aria-label="เลือกอีโมจิเพิ่มเติม"
+                    className="ml-0.5 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#e8edf2] hover:bg-[#dce4ed] text-[#313538] flex items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-5 h-5" strokeWidth={2.4} />
+                  </button>
+                </div>
+
+                {/* Delete own message within 3 hours */}
+                {canDeleteDirectMessage(reactTargetMsg, account.id) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = reactTargetMsg.id;
+                      setReactTargetMsg(null);
+                      void deleteDirectMessage(targetId, account.id).then((res) => {
+                        if (res.ok) {
+                          setShareNotice('ลบข้อความแล้ว');
+                        } else if (res.error) {
+                          setErrorMsg(res.error);
+                        }
+                      });
+                    }}
+                    className="animate-benchama-modal h-10 px-4 rounded-full bg-white hover:bg-[#fff1f2] text-[#b42318] shadow-[0_12px_30px_rgba(15,23,42,0.18)] border border-[#fecdd3] inline-flex items-center gap-2 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>ลบข้อความนี้</span>
+                  </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const msg = reactTargetMsg;
-                    setReactTargetMsg(null);
-                    setFullReactTargetMsg(msg);
-                  }}
-                  aria-label="เลือกอีโมจิเพิ่มเติม"
-                  className="ml-0.5 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#e8edf2] hover:bg-[#dce4ed] text-[#313538] flex items-center justify-center transition-colors active:scale-95 shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-5 h-5" strokeWidth={2.4} />
-                </button>
               </div>
             </div>
           </ViewportPortal>
@@ -1532,119 +2038,46 @@ function DmChatOverlay({
           />
         )}
 
-        {/* Chat Theme Settings Sheet (•••) */}
-        {showThemeSheet && (
+        {/* Full-screen shared post / task detail view */}
+        {openedSharedContent && (
           <ViewportPortal lockScroll>
-            <div
-              className="fixed inset-0 z-[88] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
-              role="dialog"
-              aria-modal="true"
-              aria-label="ตั้งค่าธีมแชต"
-              onClick={() => setShowThemeSheet(false)}
-            >
-              <div
-                className="animate-benchama-modal w-full max-w-[400px] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] p-5 sm:p-6"
-                style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="sm:hidden -mt-2 mb-3 flex justify-center">
-                  <span className="w-10 h-1.5 rounded-full bg-slate-200" />
-                </div>
-
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <h3 className="text-[19px] font-bold text-[#222831]">
-                    ธีมแชต
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowThemeSheet(false)}
-                    aria-label="ปิดหน้าต่าง"
-                    className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2.5 mb-4">
-                  {DM_THEME_PRESETS.map((preset) => {
-                    const active = chatTheme.presetId === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() =>
-                          applyChatTheme({
-                            presetId: preset.id,
-                            accentColor: null,
-                            bgImageDataUrl: null,
-                          })
-                        }
-                        className={`flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl transition-all active:scale-95 cursor-pointer ${
-                          active ? 'bg-[#f1f5f9]' : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <span
-                          className={`w-11 h-11 rounded-full shadow-sm ${
-                            active ? 'ring-2 ring-[#222831] ring-offset-2' : ''
-                          }`}
-                          style={{ backgroundImage: preset.swatchCss }}
-                        />
-                        <span className="text-[11.5px] font-semibold text-[#334155] whitespace-nowrap">
-                          {preset.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => themeBgInputRef.current?.click()}
-                    className={`flex flex-col items-center gap-1.5 py-2 px-1 rounded-2xl transition-all active:scale-95 cursor-pointer ${
-                      chatTheme.presetId === 'custom' ? 'bg-[#f1f5f9]' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <span
-                      className={`w-11 h-11 rounded-full bg-[#eef5ff] border border-dashed border-[#93c5fd] text-[var(--app-accent)] flex items-center justify-center overflow-hidden ${
-                        chatTheme.presetId === 'custom'
-                          ? 'ring-2 ring-[#222831] ring-offset-2 border-solid'
-                          : ''
-                      }`}
-                    >
-                      {chatTheme.bgImageDataUrl ? (
-                        <img
-                          src={chatTheme.bgImageDataUrl}
-                          alt="ภาพพื้นหลังแชต"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <ImageIcon className="w-5 h-5" />
-                      )}
-                    </span>
-                    <span className="text-[11.5px] font-semibold text-[#334155] whitespace-nowrap">
-                      อัปโหลด
-                    </span>
-                  </button>
-                </div>
-
-                {(chatTheme.presetId !== 'default' || chatTheme.bgImageDataUrl) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      applyChatTheme({
-                        presetId: 'default',
-                        accentColor: null,
-                        bgImageDataUrl: null,
-                      })
-                    }
-                    className="w-full h-[42px] rounded-full border border-[#d6dfe9] bg-white hover:bg-slate-50 text-[#475569] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>รีเซ็ตธีมเริ่มต้น</span>
-                  </button>
-                )}
-              </div>
+            <div className="fixed inset-0 z-[92] overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y">
+              <SharedContentDetailView
+                kind={openedSharedContent.kind}
+                contentId={openedSharedContent.id}
+                viewerAccount={account}
+                onClose={() => setOpenedSharedContent(null)}
+                onOpenRelated={(nextKind, nextId) =>
+                  setOpenedSharedContent({ kind: nextKind, id: nextId })
+                }
+                onOpenProfile={(target) => {
+                  const resolved =
+                    typeof target === 'string' ? accountsById.get(target) ?? null : target;
+                  if (resolved) {
+                    setOpenedSharedContent(null);
+                    setPreviewProfile(resolved);
+                  }
+                }}
+              />
             </div>
           </ViewportPortal>
+        )}
+
+        {/* Full-screen Edit Chat Page (•••) completely replaces chat stream */}
+        {showThemeSheet && (
+          <DmEditChatPage
+            account={account}
+            peer={peer}
+            chatTheme={chatTheme}
+            onApplyTheme={applyChatTheme}
+            onPickWallpaper={() => themeBgInputRef.current?.click()}
+            onBack={() => setShowThemeSheet(false)}
+            onOpenProfile={(target) => {
+              setShowThemeSheet(false);
+              setPreviewProfile(target);
+            }}
+            onNotice={(msg) => setShareNotice(msg)}
+          />
         )}
 
         {/* Full-screen image preview lightbox with Save-to-Photos button */}
@@ -1699,8 +2132,12 @@ function DmMessageBubble({
   bubbleAccent,
   isDarkTheme,
   accountsById,
+  existingPostIds,
+  existingTaskIds,
   onPreviewImage,
   onOpenProfile,
+  onOpenPost,
+  onOpenTask,
   onLongPressReact,
   onInspectReactions,
   onRetrySend,
@@ -1712,8 +2149,12 @@ function DmMessageBubble({
   bubbleAccent: string;
   isDarkTheme: boolean;
   accountsById: Map<string, BenchamaAccount>;
+  existingPostIds: Set<string>;
+  existingTaskIds: Set<string>;
   onPreviewImage: (url: string) => void;
   onOpenProfile: (target: BenchamaAccount) => void;
+  onOpenPost: (postId: string) => void;
+  onOpenTask: (taskId: string) => void;
   onLongPressReact: (msg: DirectMessage) => void;
   onInspectReactions: (msg: DirectMessage) => void;
   onRetrySend: (msg: DirectMessage) => void;
@@ -1825,12 +2266,28 @@ function DmMessageBubble({
                 card={msg.sharedCard}
                 accountsById={accountsById}
                 isMine={isMine}
+                existingPostIds={existingPostIds}
+                existingTaskIds={existingTaskIds}
                 onOpenProfile={(target) => {
                   if (longPressedRef.current) {
                     longPressedRef.current = false;
                     return;
                   }
                   onOpenProfile(target);
+                }}
+                onOpenPost={(postId) => {
+                  if (longPressedRef.current) {
+                    longPressedRef.current = false;
+                    return;
+                  }
+                  onOpenPost(postId);
+                }}
+                onOpenTask={(taskId) => {
+                  if (longPressedRef.current) {
+                    longPressedRef.current = false;
+                    return;
+                  }
+                  onOpenTask(taskId);
                 }}
               />
               {msg.text && (
@@ -1926,17 +2383,12 @@ function DmMessageBubble({
                   )}
 
                   {msg.voiceAttachment && (
-                    <div className="space-y-1 min-w-[200px]">
-                      <audio
-                        controls
-                        preload="metadata"
-                        src={msg.voiceAttachment.dataUrl}
-                        className="w-full h-9 max-w-[240px]"
-                      />
-                      <p className="text-[11px] opacity-80 tabular-nums px-1">
-                        {formatDuration(msg.voiceAttachment.durationSec)}
-                      </p>
-                    </div>
+                    <DmWaveformAudioPlayer
+                      src={msg.voiceAttachment.dataUrl}
+                      durationSec={msg.voiceAttachment.durationSec}
+                      seedKey={msg.id}
+                      isMine={isMine}
+                    />
                   )}
 
                   {msg.text && (
@@ -1947,7 +2399,11 @@ function DmMessageBubble({
                           : 'text-[14.5px] leading-relaxed whitespace-pre-wrap break-words'
                       }
                     >
-                      {msg.text}
+                      {bigEmoji ? (
+                        msg.text
+                      ) : (
+                        <MentionText text={msg.text} accountsMap={accountsById} />
+                      )}
                     </p>
                   )}
                 </div>
@@ -2009,35 +2465,165 @@ function DmMessageBubble({
           </div>
         </div>
       ) : (
-        <div
-          className={`mt-1 px-1.5 flex items-center gap-1.5 text-[11px] tabular-nums clear-both ${
-            isDarkTheme ? 'text-white/75' : 'text-[#7c8c9e]'
-          }`}
-        >
-          <span>{formatShortTime(msg.createdAtMs)}</span>
-          {isMine && msg.sendStatus === 'sending' && (
-            <span className="opacity-85">กำลังส่ง...</span>
-          )}
-          {isMine &&
-            isLastMineSent &&
-            msg.sendStatus !== 'sending' &&
-            (msg.readAtMs ? (
-              <span
-                className={`inline-flex items-center gap-0.5 font-semibold ${
-                  isDarkTheme ? 'text-white/95' : 'text-[var(--app-accent)]'
-                }`}
-              >
-                <CheckCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
-                <span>อ่านแล้ว</span>
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-0.5">
-                <Check className="w-3.5 h-3.5 shrink-0 opacity-85" strokeWidth={2.2} />
-                <span>ส่งแล้ว</span>
-              </span>
-            ))}
-        </div>
+        isMine &&
+        (msg.sendStatus === 'sending' || isLastMineSent) && (
+          <div
+            className={`mt-1 px-1.5 flex items-center gap-1.5 text-[11px] tabular-nums clear-both ${
+              isDarkTheme ? 'text-white/75' : 'text-[#7c8c9e]'
+            }`}
+          >
+            {msg.sendStatus === 'sending' && (
+              <span className="opacity-85">กำลังส่ง...</span>
+            )}
+            {isLastMineSent &&
+              msg.sendStatus !== 'sending' &&
+              (msg.readAtMs ? (
+                <span
+                  className={`inline-flex items-center gap-0.5 font-semibold ${
+                    isDarkTheme ? 'text-white/95' : 'text-[var(--app-accent)]'
+                  }`}
+                >
+                  <CheckCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+                  <span>อ่านแล้ว</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-0.5">
+                  <Check className="w-3.5 h-3.5 shrink-0 opacity-85" strokeWidth={2.2} />
+                  <span>ส่งแล้ว</span>
+                </span>
+              ))}
+          </div>
+        )
       )}
     </div>
+  );
+}
+
+function DmContentSharePicker({
+  kind,
+  account,
+  accountsById,
+  onClose,
+  onSelectPost,
+  onSelectTask,
+}: {
+  kind: 'post' | 'task';
+  account: BenchamaAccount;
+  accountsById: Map<string, BenchamaAccount>;
+  onClose: () => void;
+  onSelectPost: (post: DiscussionPost) => void;
+  onSelectTask: (task: TaskItem) => void;
+}) {
+  const viewerSyncCode = formatRoomSyncCode(account.profile, account.handle);
+  const posts = useMemo(() => (kind === 'post' ? listPosts().slice(0, 40) : []), [kind]);
+  const tasks = useMemo(
+    () =>
+      kind === 'task'
+        ? listTasks()
+            .filter((t) => isTaskVisibleToRoom(t, account.id, viewerSyncCode))
+            .slice(0, 40)
+        : [],
+    [kind, account.id, viewerSyncCode]
+  );
+
+  return (
+    <ViewportPortal lockScroll>
+      <div
+        className="fixed inset-0 z-[92] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label={kind === 'post' ? 'เลือกโพสต์พูดคุย' : 'เลือกงานที่ต้องการส่ง'}
+        onClick={onClose}
+      >
+        <div
+          className="animate-benchama-sheet sm:animate-benchama-modal w-full sm:max-w-[440px] max-h-[75dvh] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.24)] flex flex-col overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+            <span className="w-10 h-1 rounded-full bg-slate-300" />
+          </div>
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <h3 className="text-[17px] font-bold text-[#1e293b]">
+              {kind === 'post' ? 'ส่งโพสต์พูดคุยเข้าแชต' : 'ส่งงานเข้าแชต'}
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิด"
+              className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div
+            className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
+          >
+            {kind === 'post' ? (
+              posts.length === 0 ? (
+                <p className="py-10 text-center text-[14px] text-[#64748b]">
+                  ยังไม่มีโพสต์พูดคุย
+                </p>
+              ) : (
+                posts.map((post) => {
+                  const author = accountsById.get(post.createdByAccountId);
+                  const authorName =
+                    author?.profile.displayName || author?.handle || 'ผู้ใช้';
+                  return (
+                    <button
+                      key={post.id}
+                      type="button"
+                      onClick={() => onSelectPost(post)}
+                      className="w-full p-3.5 rounded-2xl bg-[#f4f7fb] hover:bg-[#eff6ff] border border-transparent hover:border-[#bfdbfe] text-left transition-colors cursor-pointer"
+                    >
+                      <p className="text-[12.5px] font-bold text-[#1e293b] truncate">
+                        {authorName}
+                      </p>
+                      <p className="mt-0.5 text-[13px] text-[#475569] line-clamp-2">
+                        {post.text || (post.imageDataUrl ? 'รูปภาพ' : 'ไฟล์แนบ')}
+                      </p>
+                    </button>
+                  );
+                })
+              )
+            ) : tasks.length === 0 ? (
+              <p className="py-10 text-center text-[14px] text-[#64748b]">
+                ยังไม่มีงานที่สามารถแชร์ได้
+              </p>
+            ) : (
+              tasks.map((task) => {
+                const due = task.dueDate
+                  ? formatThaiDateFromKey(task.dueDate, 'short')
+                  : '';
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => onSelectTask(task)}
+                    className="w-full p-3.5 rounded-2xl bg-[#fffdf5] hover:bg-[#fef3c7]/60 border border-[#fde68a]/80 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[14px] font-bold text-[#1e293b] truncate">
+                        {task.title}
+                      </p>
+                      {task.subject && (
+                        <span className="shrink-0 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">
+                          {task.subject}
+                        </span>
+                      )}
+                    </div>
+                    {due && (
+                      <p className="mt-0.5 text-[12px] text-[#92400e] tabular-nums">
+                        กำหนดส่ง: {due}
+                      </p>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+    </ViewportPortal>
   );
 }

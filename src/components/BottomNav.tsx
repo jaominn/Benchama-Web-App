@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Send } from 'lucide-react';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import { SearchUicon } from './Uicons';
 
 export type AppTab = 'home' | 'feed' | 'dm' | 'search' | 'id';
@@ -12,14 +13,15 @@ interface BottomNavProps {
 
 const NAV_ITEMS: Array<{
   id: AppTab;
-  label: string;
+  labelTh: string;
+  labelEn: string;
   spriteClass?: string;
 }> = [
-  { id: 'home', label: 'หน้าหลัก', spriteClass: 'benchama-nav-sprite--home' },
-  { id: 'feed', label: 'ฟีดงาน', spriteClass: 'benchama-nav-sprite--feed' },
-  { id: 'dm', label: 'DM' },
-  { id: 'search', label: 'ค้นหาผู้ใช้' },
-  { id: 'id', label: 'BenchamaID', spriteClass: 'benchama-nav-sprite--id' },
+  { id: 'home', labelTh: 'หน้าหลัก', labelEn: 'Home', spriteClass: 'benchama-nav-sprite--home' },
+  { id: 'feed', labelTh: 'ฟีดงาน', labelEn: 'Feed', spriteClass: 'benchama-nav-sprite--feed' },
+  { id: 'dm', labelTh: 'DM', labelEn: 'DM' },
+  { id: 'search', labelTh: 'ค้นหาผู้ใช้', labelEn: 'Search' },
+  { id: 'id', labelTh: 'BenchamaID', labelEn: 'BenchamaID', spriteClass: 'benchama-nav-sprite--id' },
 ];
 
 export const BottomNav = memo(function BottomNav({
@@ -27,6 +29,7 @@ export const BottomNav = memo(function BottomNav({
   onChange,
   unreadDmCount = 0,
 }: BottomNavProps) {
+  const { t } = useAppLanguage();
   const activeIndex = Math.max(
     0,
     NAV_ITEMS.findIndex((item) => item.id === activeTab)
@@ -38,7 +41,7 @@ export const BottomNav = memo(function BottomNav({
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <nav
-        aria-label="เมนูหลัก"
+        aria-label={t('เมนูหลัก', 'Main navigation')}
         className="benchama-dock relative p-1.5"
       >
         {/* Sliding capsule track aligned 1:1 with the 5-column grid */}
@@ -59,14 +62,15 @@ export const BottomNav = memo(function BottomNav({
         <div className="relative z-10 grid grid-cols-5 items-center">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
+            const label = t(item.labelTh, item.labelEn);
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onChange(item.id)}
-                aria-label={item.label}
+                aria-label={label}
                 aria-current={isActive ? 'page' : undefined}
-                title={item.label}
+                title={label}
                 className={`relative h-[46px] rounded-full flex items-center justify-center text-[#16191d] transition-[transform,opacity] duration-200 active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1477ff]/40 cursor-pointer ${
                   isActive ? 'opacity-100' : 'opacity-[0.45] hover:opacity-75'
                 }`}
@@ -79,7 +83,10 @@ export const BottomNav = memo(function BottomNav({
                     />
                     {unreadDmCount > 0 && (
                       <span
-                        aria-label={`${unreadDmCount} ข้อความยังไม่อ่าน`}
+                        aria-label={t(
+                          `${unreadDmCount} ข้อความยังไม่อ่าน`,
+                          `${unreadDmCount} unread messages`
+                        )}
                         className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white tabular-nums"
                       >
                         {unreadDmCount > 9 ? '9+' : unreadDmCount}

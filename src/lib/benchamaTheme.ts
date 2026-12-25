@@ -1,4 +1,6 @@
 export type AppThemeId = 'sky' | 'mint' | 'lavender' | 'peach' | 'butter';
+export type AppBgTextureId = 'none' | 'aurora' | 'grid' | 'bubbles';
+export type AppLanguage = 'th' | 'en';
 export type CardFoilId =
   | 'aurora'
   | 'ocean'
@@ -16,6 +18,8 @@ export type CardStyleId = 'classic' | 'ticket' | 'receipt';
 
 export interface ThemePreferences {
   appTheme: AppThemeId;
+  appBgTexture: AppBgTextureId;
+  appLanguage: AppLanguage;
   cardFoil: CardFoilId;
   cardTexture: CardTextureId;
   cardStyle: CardStyleId;
@@ -32,6 +36,52 @@ export const APP_THEMES: Array<{
   { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
   { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
   { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', accent: '#c98100' },
+];
+
+export const APP_BG_TEXTURES: Array<{
+  id: AppBgTextureId;
+  labelTh: string;
+  labelEn: string;
+  descTh: string;
+  descEn: string;
+}> = [
+  {
+    id: 'none',
+    labelTh: 'พื้นเรียบ',
+    labelEn: 'Clean',
+    descTh: 'สีไล่เฉดแบบดั้งเดิม',
+    descEn: 'Default soft gradient',
+  },
+  {
+    id: 'aurora',
+    labelTh: 'คลื่นแสงออโรร่า',
+    labelEn: 'Aurora Drift',
+    descTh: 'แสงฟุ้งนุ่มลอยช้าๆ',
+    descEn: 'Soft glowing waves',
+  },
+  {
+    id: 'grid',
+    labelTh: 'กริดเคลื่อนไหว',
+    labelEn: 'Moving Grid',
+    descTh: 'เส้นตารางจางๆ เลื่อนเบาๆ',
+    descEn: 'Subtle drifting lines',
+  },
+  {
+    id: 'bubbles',
+    labelTh: 'ละอองดาว',
+    labelEn: 'Floating Dots',
+    descTh: 'จุดประกายลอยไปมา',
+    descEn: 'Gentle floating orbs',
+  },
+];
+
+export const APP_LANGUAGES: Array<{
+  id: AppLanguage;
+  label: string;
+  sublabel: string;
+}> = [
+  { id: 'th', label: 'ภาษาไทย', sublabel: 'Thai' },
+  { id: 'en', label: 'English', sublabel: 'อังกฤษ' },
 ];
 
 export const CARD_FOILS: Array<{
@@ -123,6 +173,8 @@ export const CARD_STYLES: Array<{
 
 export const DEFAULT_THEME_PREFS: ThemePreferences = {
   appTheme: 'sky',
+  appBgTexture: 'none',
+  appLanguage: 'th',
   cardFoil: 'aurora',
   cardTexture: 'dots',
   cardStyle: 'classic',
@@ -132,6 +184,16 @@ export function resolveAppTheme(theme?: string | null): AppThemeId {
   return APP_THEMES.some((t) => t.id === theme)
     ? (theme as AppThemeId)
     : DEFAULT_THEME_PREFS.appTheme;
+}
+
+export function resolveAppBgTexture(texture?: string | null): AppBgTextureId {
+  return APP_BG_TEXTURES.some((t) => t.id === texture)
+    ? (texture as AppBgTextureId)
+    : DEFAULT_THEME_PREFS.appBgTexture;
+}
+
+export function resolveAppLanguage(lang?: string | null): AppLanguage {
+  return lang === 'en' ? 'en' : 'th';
 }
 
 export function resolveCardFoil(foil?: string | null): CardFoilId {
@@ -154,4 +216,12 @@ export function resolveCardStyle(style?: string | null): CardStyleId {
 
 export function applyAppThemeToDocument(themeId: AppThemeId): void {
   document.documentElement.dataset.appTheme = themeId;
+}
+
+export function applyAppBgTextureToDocument(textureId: AppBgTextureId): void {
+  document.documentElement.dataset.appBgTexture = textureId;
+}
+
+export function applyAppLanguageToDocument(lang: AppLanguage): void {
+  document.documentElement.lang = lang;
 }

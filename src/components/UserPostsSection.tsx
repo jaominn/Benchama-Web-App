@@ -37,7 +37,12 @@ import {
   updatePostComment,
   type DiscussionPost,
 } from '../lib/benchamaDiscussion';
+import { buildProfileDmCard, buildStarsDmCard } from '../lib/benchamaDm';
+import { DmSharedCardBubble } from './DmSharedCardView';
 import { EmojiReactionControl } from './EmojiReactionBar';
+import { MentionText } from './MentionTools';
+import { RichTextContent } from './RichTextTools';
+import { useProfilePreview } from './ProfilePreviewContext';
 
 interface UserPostsSectionProps {
   targetAccount: BenchamaAccount;
@@ -52,6 +57,7 @@ export function UserPostsSection({
   viewerAccount,
   className = 'mt-3.5',
 }: UserPostsSectionProps) {
+  const { openProfile } = useProfilePreview();
   const [subTab, setSubTab] = useState<ProfileFeedTab>('tasks');
   const [tasks, setTasks] = useState<TaskItem[]>(() => listTasks());
   const [posts, setPosts] = useState<DiscussionPost[]>(() => listPosts());
@@ -265,9 +271,11 @@ export function UserPostsSection({
                   </h4>
 
                   {task.description && (
-                    <p className="mt-1 text-[14px] leading-relaxed text-[#4b5b6c] whitespace-pre-wrap break-words">
-                      {task.description}
-                    </p>
+                    <RichTextContent
+                      text={task.description}
+                      accountsMap={accountsMap}
+                      className="mt-1 text-[14px] text-[#4b5b6c]"
+                    />
                   )}
 
                   {task.imageDataUrl && (
@@ -365,9 +373,11 @@ export function UserPostsSection({
                 </div>
 
                 {post.text && (
-                  <p className="mt-2.5 text-[14.5px] leading-relaxed text-[#2e353d] whitespace-pre-wrap break-words">
-                    {post.text}
-                  </p>
+                  <RichTextContent
+                    text={post.text}
+                    accountsMap={accountsMap}
+                    className="mt-2.5 text-[14.5px] text-[#2e353d]"
+                  />
                 )}
 
                 {post.imageDataUrl && (
@@ -412,6 +422,21 @@ export function UserPostsSection({
                         {attachedTask.title}
                       </p>
                     </div>
+                  </div>
+                )}
+
+                {post.attachedCard && (
+                  <div className="mt-2.5 flex justify-start">
+                    <DmSharedCardBubble
+                      card={
+                        post.attachedCard === 'stars'
+                          ? buildStarsDmCard(targetAccount)
+                          : buildProfileDmCard(targetAccount)
+                      }
+                      accountsById={accountsMap}
+                      isMine={false}
+                      onOpenProfile={(accountId) => openProfile(accountId)}
+                    />
                   </div>
                 )}
 
@@ -479,7 +504,12 @@ export function UserPostsSection({
 
                       return (
                         <div key={comment.id} className="flex items-start gap-2">
-                          <div className="w-7 h-7 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openProfile(comment.accountId)}
+                            aria-label={`ดูโปรไฟล์ ${cName}`}
+                            className="w-7 h-7 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0 mt-0.5 cursor-pointer"
+                          >
                             {cUser?.profile.avatarDataUrl ? (
                               <img
                                 src={cUser.profile.avatarDataUrl}
@@ -489,12 +519,18 @@ export function UserPostsSection({
                             ) : (
                               <User className="w-3.5 h-3.5 text-[#5c6d80]" />
                             )}
-                          </div>
+                          </button>
                           <div className="flex-1 min-w-0">
                             <div className="rounded-2xl bg-[#f4f7fb] px-3 py-2">
                               <div className="flex items-center justify-between gap-2">
                                 <p className="text-[12px] font-semibold text-[#2b3036] truncate">
-                                  {cName}
+                                  <button
+                                    type="button"
+                                    onClick={() => openProfile(comment.accountId)}
+                                    className="hover:text-[var(--app-accent)] hover:underline cursor-pointer"
+                                  >
+                                    {cName}
+                                  </button>
                                   {(comment.editedAt || (isHidden && isCommentAuthor)) && (
                                     <span className="font-normal text-[#7c8c9e] text-[10.5px]">
                                       {comment.editedAt ? ' (แก้ไขแล้ว)' : ''}
@@ -603,7 +639,7 @@ export function UserPostsSection({
                                 </form>
                               ) : (
                                 <p className="text-[13px] text-[#313538] break-words whitespace-pre-wrap">
-                                  {comment.text}
+                                  <MentionText text={comment.text} accountsMap={accountsMap} />
                                 </p>
                               )}
                             </div>

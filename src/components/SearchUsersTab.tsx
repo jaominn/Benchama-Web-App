@@ -7,6 +7,7 @@ import {
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import type { AttendanceRecord } from '../lib/benchamaData';
 import {
   buildProfileDmCard,
@@ -98,6 +99,7 @@ export function SearchUsersTab({
     });
   }, [allUsers, query]);
 
+  const { t } = useAppLanguage();
   const handleSearchRefresh = () => {
     setAccountsVersion((v) => v + 1);
   };
@@ -107,10 +109,10 @@ export function SearchUsersTab({
       <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pt-10 sm:pt-12 md:pt-14 pb-28">
         <header className="mb-5">
           <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-            ค้นหาผู้ใช้
+            {t('ค้นหาผู้ใช้', 'Search Users')}
           </h1>
           <p className="mt-0.5 text-[14px] text-[#5c6d80] tabular-nums">
-            พบทั้งหมด {filteredUsers.length} บัญชี
+            {t(`พบทั้งหมด ${filteredUsers.length} บัญชี`, `${filteredUsers.length} accounts found`)}
           </p>
         </header>
 
@@ -121,8 +123,8 @@ export function SearchUsersTab({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาชื่อ, @username หรือคำอธิบาย"
-            aria-label="ค้นหาผู้ใช้"
+            placeholder={t('ค้นหาชื่อ, @username หรือคำอธิบาย', 'Search name, @username, or bio')}
+            aria-label={t('ค้นหาผู้ใช้', 'Search users')}
             className="w-full h-[50px] pl-12 pr-11 rounded-full bg-white text-[15px] text-[#24292f] placeholder:text-[#8492a2] shadow-[0_8px_28px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] focus:outline-none focus:ring-[2.5px] focus:ring-[#1477ff]/35"
           />
           {query && (
@@ -149,16 +151,16 @@ export function SearchUsersTab({
               </p>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 benchama-stagger">
               {filteredUsers.map((user) => {
                 const name = user.profile.displayName || user.handle;
                 const isSelf = user.id === account.id;
                 return (
-                  <li key={user.id} className="min-w-0">
+                  <li key={user.id} className="min-w-0 animate-benchama-card">
                     <button
                       type="button"
                       onClick={() => setSelectedUser(user)}
-                      className="benchama-card w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#f6f9ff] active:scale-[0.99] transition-all text-left cursor-pointer"
+                      className="benchama-card w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#f6f9ff] active:scale-[0.985] transition-all text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">

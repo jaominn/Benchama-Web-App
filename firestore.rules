@@ -43,6 +43,14 @@ service cloud.firestore {
       return val in ['sky', 'mint', 'lavender', 'peach', 'butter'];
     }
 
+    function isValidAppBgTexture(val) {
+      return val in ['none', 'aurora', 'grid', 'bubbles'];
+    }
+
+    function isValidAppLanguage(val) {
+      return val in ['th', 'en'];
+    }
+
     function isValidCardFoil(val) {
       return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral'];
     }
@@ -74,7 +82,8 @@ service cloud.firestore {
         && profile.keys().hasOnly([
           'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
-          'appTheme', 'cardFoil', 'cardTexture', 'cardStyle'
+          'appTheme', 'appBgTexture', 'appLanguage', 'cardFoil', 'cardTexture', 'cardStyle',
+          'studentId', 'showStudentIdOnCard'
         ])
         && profile.displayName is string && profile.displayName.size() <= 60
         && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
@@ -86,9 +95,13 @@ service cloud.firestore {
         && (!('cardBgDataUrl' in profile) || isOptionalImageDataUrl(profile.cardBgDataUrl, 320000))
         && (!('cardBackBgDataUrl' in profile) || isOptionalImageDataUrl(profile.cardBackBgDataUrl, 320000))
         && (!('appTheme' in profile) || isValidAppTheme(profile.appTheme))
+        && (!('appBgTexture' in profile) || isValidAppBgTexture(profile.appBgTexture))
+        && (!('appLanguage' in profile) || isValidAppLanguage(profile.appLanguage))
         && (!('cardFoil' in profile) || isValidCardFoil(profile.cardFoil))
         && (!('cardTexture' in profile) || isValidCardTexture(profile.cardTexture))
-        && (!('cardStyle' in profile) || isValidCardStyle(profile.cardStyle));
+        && (!('cardStyle' in profile) || isValidCardStyle(profile.cardStyle))
+        && (!('studentId' in profile) || (profile.studentId is string && profile.studentId.size() <= 32))
+        && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool);
     }
 
     function isValidAccount(data, docId) {
@@ -98,7 +111,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'username', 'handle', 'salt', 'passwordHash', 'resetKeyHash',
-          'profileCompleted', 'profile', 'createdAt', 'updatedAt', 'deletedAt'
+          'profileCompleted', 'profile', 'createdAt', 'updatedAt', 'deletedAt',
+          'lastActiveAt'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -111,7 +125,8 @@ service cloud.firestore {
         && isValidProfile(data.profile)
         && isValidIso(data.createdAt)
         && isValidIso(data.updatedAt)
-        && (!('deletedAt' in data) || isOptionalIso(data.deletedAt));
+        && (!('deletedAt' in data) || isOptionalIso(data.deletedAt))
+        && (!('lastActiveAt' in data) || isOptionalIso(data.lastActiveAt));
     }
 
     function isValidAttendance(data, docId) {
@@ -134,13 +149,14 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'title', 'subject', 'description', 'assignedDate', 'dueDate',
           'imageDataUrl', 'createdByAccountId', 'createdAt', 'editedAt',
-          'completions', 'reactions'
+          'completions', 'reactions', 'comments', 'shareCount',
+          'roomSyncCode', 'isPublic'
         ])
         && data.id == docId
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
-        && data.description is string && data.description.size() <= 600
+        && data.description is string && data.description.size() <= 4000
         && isOptionalDateKey(data.assignedDate)
         && isOptionalDateKey(data.dueDate)
         && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
@@ -150,7 +166,11 @@ service cloud.firestore {
         && data.completions is list && data.completions.size() <= 200
         && (data.completions.size() == 0 || data.completions[0] is map)
         && data.reactions is list && data.reactions.size() <= 200
-        && (data.reactions.size() == 0 || data.reactions[0] is map);
+        && (data.reactions.size() == 0 || data.reactions[0] is map)
+        && (!('comments' in data) || (data.comments is list && data.comments.size() <= 200 && (data.comments.size() == 0 || data.comments[0] is map)))
+        && (!('shareCount' in data) || (data.shareCount is number && data.shareCount >= 0 && data.shareCount <= 1000000))
+        && (!('roomSyncCode' in data) || (data.roomSyncCode is string && data.roomSyncCode.size() <= 40))
+        && (!('isPublic' in data) || data.isPublic is bool);
     }
 
     function isValidFileAttachment(att) {
@@ -171,15 +191,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'createdByAccountId', 'text', 'imageDataUrl', 'fileAttachment',
-          'attachedTaskId', 'reactions', 'comments', 'createdAt', 'editedAt'
+          'attachedTaskId', 'attachedCard', 'shareCount',
+          'reactions', 'comments', 'createdAt', 'editedAt'
         ])
         && data.id == docId
         && isValidId(data.id)
         && isValidId(data.createdByAccountId)
-        && data.text is string && data.text.size() <= 1200
+        && data.text is string && data.text.size() <= 4000
         && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
         && (!('fileAttachment' in data) || isValidFileAttachment(data.fileAttachment))
         && (!('attachedTaskId' in data) || data.attachedTaskId == null || isValidId(data.attachedTaskId))
+        && (!('attachedCard' in data) || data.attachedCard == null || (data.attachedCard in ['profile', 'stars']))
+        && (!('shareCount' in data) || (data.shareCount is number && data.shareCount >= 0 && data.shareCount <= 1000000))
         && data.reactions is list && data.reactions.size() <= 200
         && (data.reactions.size() == 0 || data.reactions[0] is map)
         && data.comments is list && data.comments.size() <= 200
@@ -325,6 +348,26 @@ service cloud.firestore {
             && card.teacher is string && card.teacher.size() <= 80
             && (card.period == null || (card.period is number && card.period >= 0 && card.period <= 30))
             && card.dayLabel is string && card.dayLabel.size() <= 40)
+          || (card.kind == 'post'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'postId', 'text', 'hasImage', 'hasFile', 'createdAt'])
+            && isValidId(card.postId)
+            && card.text is string && card.text.size() <= 400
+            && card.hasImage is bool
+            && card.hasFile is bool
+            && isValidIso(card.createdAt))
+          || (card.kind == 'task'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'taskId', 'title', 'subject', 'description', 'assignedDate', 'dueDate'])
+            && isValidId(card.taskId)
+            && card.title is string && card.title.size() <= 120
+            && card.subject is string && card.subject.size() <= 80
+            && card.description is string && card.description.size() <= 300
+            && isOptionalDateKey(card.assignedDate)
+            && isOptionalDateKey(card.dueDate))
+          || (card.kind == 'mention'
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'sourceType', 'sourceId', 'excerpt'])
+            && (card.sourceType in ['post', 'task', 'comment'])
+            && isValidId(card.sourceId)
+            && card.excerpt is string && card.excerpt.size() <= 240)
         )
       );
     }
@@ -374,7 +417,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'profileCompleted', 'profile', 'salt', 'passwordHash', 'resetKeyHash',
-          'updatedAt', 'deletedAt'
+          'updatedAt', 'deletedAt', 'lastActiveAt'
         ]);
       allow delete: if isValidId(accountId) && existing().deletedAt is string;
     }
@@ -403,10 +446,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'subject', 'description', 'assignedDate', 'dueDate', 'imageDataUrl', 'editedAt'
+            'title', 'subject', 'description', 'assignedDate', 'dueDate',
+            'imageDataUrl', 'roomSyncCode', 'isPublic', 'editedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly(['completions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['shareCount'])
         );
       allow delete: if isValidId(taskId);
     }
@@ -424,6 +470,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['shareCount'])
         );
       allow delete: if isValidId(postId);
     }
