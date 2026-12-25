@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
   ClipboardList,
   Download,
   FileText,
@@ -228,30 +228,29 @@ export function SharedContentDetailView({
     <main className="benchama-backdrop min-h-dvh w-full flex flex-col">
       {/* Fixed transparent top bar */}
       <header
-        className="sticky top-0 z-30 pointer-events-none px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0"
+        className="sticky top-0 z-30 pointer-events-none px-5 sm:px-6 flex items-center justify-between gap-3 shrink-0"
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.65rem)',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
           paddingBottom: '0.65rem',
         }}
       >
-        <div className="w-full max-w-[680px] mx-auto flex items-center justify-between gap-2">
+        <div className="relative w-full max-w-[680px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
             aria-label="ย้อนกลับ"
-            className="pointer-events-auto h-10 px-3 rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] text-[#2b3036] text-[14px] font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+            className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center active:scale-[0.94] transition-all shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" strokeWidth={2.3} />
-            <span>กลับ</span>
+            <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
           </button>
 
-          <div className="flex items-center gap-1.5 min-w-0 [text-shadow:0_1px_10px_rgba(255,255,255,0.9)]">
+          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-176px)] sm:max-w-[calc(100%-220px)] flex items-center justify-center gap-1.5 min-w-0 [text-shadow:0_1px_10px_rgba(255,255,255,0.9)]">
             {kind === 'post' ? (
               <MessageSquareText className="w-4 h-4 text-[#2563eb] shrink-0" />
             ) : (
               <ClipboardList className="w-4 h-4 text-[#d97706] shrink-0" />
             )}
-            <h1 className="text-[16px] font-bold text-[#1e293b] truncate">
+            <h1 className="text-[17px] sm:text-[18px] font-bold text-[#1e293b] truncate">
               {headerTitle}
             </h1>
           </div>
@@ -287,7 +286,7 @@ export function SharedContentDetailView({
               )}
             </button>
           ) : (
-            <span className="w-16 shrink-0" aria-hidden="true" />
+            <span className="w-[48px] shrink-0" aria-hidden="true" />
           )}
         </div>
       </header>

@@ -436,10 +436,10 @@ export function NotificationsProvider({
             >
               {/* Full Page Header */}
               <header
-                className="px-5 sm:px-7 pt-4 pb-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0"
-                style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+                className="px-5 sm:px-6 pb-3.5 border-b border-slate-100 shrink-0"
+                style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="relative min-h-[56px] w-full flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -447,46 +447,49 @@ export function NotificationsProvider({
                       setActionMenuId(null);
                     }}
                     aria-label="ย้อนกลับ"
-                    className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    className="w-[48px] h-[48px] rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] flex items-center justify-center shrink-0 cursor-pointer active:scale-[0.94] transition-all"
                   >
-                    <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
+                    <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
                   </button>
-                  <div className="min-w-0">
+
+                  <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-192px)] text-center min-w-0">
                     <h1
                       id="notifications-page-title"
-                      className="text-[20px] sm:text-[22px] font-bold text-[#1e293b] leading-tight truncate"
+                      className="text-[18px] sm:text-[20px] font-bold text-[#1e293b] leading-tight truncate"
                     >
                       ศูนย์การแจ้งเตือน
                     </h1>
-                    <p className="text-[13px] text-[#64748b]">
+                    <p className="text-[12.5px] text-[#64748b] truncate">
                       {unreadCount > 0 ? `ยังไม่อ่าน ${unreadCount} รายการ` : 'อ่านครบทั้งหมดแล้ว'}
                     </p>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {items.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleMarkAllRead}
-                        title="ทำเครื่องหมายว่าอ่านทั้งหมด"
-                        className="h-9 px-3.5 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <CheckCheck className="w-4 h-4 text-[#2563eb]" />
-                        <span className="hidden sm:inline">อ่านทั้งหมด</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearAll}
-                        title="ลบรายการทั้งหมด"
-                        className="h-9 px-3.5 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span className="hidden sm:inline">ลบทั้งหมด</span>
-                      </button>
-                    </>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {items.length > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          title="ทำเครื่องหมายว่าอ่านทั้งหมด"
+                          aria-label="ทำเครื่องหมายว่าอ่านทั้งหมด"
+                          className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#2563eb] flex items-center justify-center cursor-pointer active:scale-[0.94] transition-all"
+                        >
+                          <CheckCheck className="w-[18px] h-[18px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClearAll}
+                          title="ลบรายการทั้งหมด"
+                          aria-label="ลบรายการทั้งหมด"
+                          className="w-10 h-10 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] flex items-center justify-center cursor-pointer active:scale-[0.94] transition-all"
+                        >
+                          <Trash2 className="w-[18px] h-[18px]" />
+                        </button>
+                      </>
+                    ) : (
+                      <div className="w-[48px] shrink-0" aria-hidden="true" />
+                    )}
+                  </div>
                 </div>
               </header>
 
@@ -654,11 +657,11 @@ export function NotificationBellButton({ className = '' }: { className?: string 
       type="button"
       onClick={openNotifications}
       aria-label={unreadCount > 0 ? `การแจ้งเตือน ${unreadCount} รายการ` : 'การแจ้งเตือน'}
-      className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#1e293b] shadow-[0_6px_18px_rgba(15,23,42,0.12)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-95 transition flex items-center justify-center shrink-0 cursor-pointer ${className}`}
+      className={`relative w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_6px_18px_rgba(15,23,42,0.12)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.94] transition flex items-center justify-center shrink-0 cursor-pointer ${className}`}
     >
-      <Bell className="w-5 h-5" strokeWidth={2.2} />
+      <Bell className="w-[22px] h-[22px]" strokeWidth={2.2} />
       {unreadCount > 0 && (
-        <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef4444] text-white text-[10.5px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums">
+        <span className="absolute -top-0.5 -right-0.5 min-w-[19px] h-[19px] px-1 rounded-full bg-[#ef4444] text-white text-[10.5px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums">
           {unreadCount > 99 ? '99+' : unreadCount}
         </span>
       )}

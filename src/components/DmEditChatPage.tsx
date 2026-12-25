@@ -159,10 +159,10 @@ export function DmEditChatPage({
 
       {/* Fixed transparent header (no background strip) */}
       <header
-        className="fixed top-0 inset-x-0 z-20 pointer-events-none px-4 sm:px-6 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.625rem)' }}
+        className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 pb-2"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
-        <div className="w-full max-w-[540px] mx-auto flex items-center gap-3">
+        <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
           <button
             type="button"
             onClick={() => {
@@ -173,16 +173,16 @@ export function DmEditChatPage({
               }
             }}
             aria-label={subView === 'theme' ? 'กลับไปหน้าแก้ไขแชต' : 'กลับไปหน้าแชต'}
-            className={`pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
+            className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
               isDarkTheme
                 ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
                 : 'bg-white/95 hover:bg-white text-[#2b3036]'
             }`}
           >
-            <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
+            <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
           </button>
           <h2
-            className={`text-[20px] font-bold tracking-[-0.01em] ${
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-128px)] text-[18px] sm:text-[20px] font-bold tracking-[-0.01em] truncate text-center ${
               isDarkTheme
                 ? 'text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]'
                 : 'text-[#1e293b] drop-shadow-[0_1px_4px_rgba(255,255,255,0.8)]'
@@ -190,6 +190,7 @@ export function DmEditChatPage({
           >
             {subView === 'theme' ? 'เปลี่ยนธีมแชต' : 'แก้ไขแชต'}
           </h2>
+          <div className="w-[48px] shrink-0" aria-hidden="true" />
         </div>
       </header>
 

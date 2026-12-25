@@ -249,8 +249,8 @@ export function HomeTab({
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
       <div
-        className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 sm:pt-14 md:pt-16 pb-28"
-        style={{ paddingTop: 'max(3rem, calc(env(safe-area-inset-top, 0px) + 1rem))' }}
+        className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
       {/* Greeting header */}
       <header className="mb-7 sm:mb-8">

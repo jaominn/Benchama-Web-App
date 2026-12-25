@@ -709,23 +709,22 @@ export function BenchamaIdTab({
         {/* Fixed Top Header Bar (Back + Title + Save) */}
         <ViewportPortal>
           <header
-            className="fixed top-0 inset-x-0 z-30 pointer-events-none"
-            style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+            className="fixed top-0 inset-x-0 z-30 pointer-events-none px-5 sm:px-6 md:px-8"
+            style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
           >
-            <div className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto h-[64px] px-4 sm:px-6 md:px-8 flex items-center justify-between gap-2">
+            <div className="relative w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={
                   accountSubView === 'menu' ? handleBackToCard : handleBackFromSubView
                 }
                 aria-label={t('ย้อนกลับ', 'Back')}
-                className="pointer-events-auto h-10 pl-2 pr-3 -ml-1.5 rounded-full bg-white/90 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] inline-flex items-center gap-0.5 text-[15px] font-medium text-[#2b3036] active:scale-[0.96] transition-all shrink-0 cursor-pointer"
+                className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] flex items-center justify-center text-[#2b3036] active:scale-[0.94] transition-all shrink-0 cursor-pointer"
               >
-                <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
-                <span className="hidden sm:inline">{t('ย้อนกลับ', 'Back')}</span>
+                <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
               </button>
 
-              <h1 className="text-[17px] sm:text-[18.5px] font-bold tracking-[-0.015em] text-[#222831] truncate text-center flex-1 min-w-0 px-1 [text-shadow:0_1px_10px_rgba(255,255,255,0.9)]">
+              <h1 className="pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-176px)] sm:max-w-[calc(100%-220px)] text-[18px] sm:text-[20px] font-bold tracking-[-0.015em] text-[#222831] truncate text-center [text-shadow:0_1px_10px_rgba(255,255,255,0.92)]">
                 {headerTitle}
               </h1>
 
@@ -733,12 +732,12 @@ export function BenchamaIdTab({
                 <button
                   type="submit"
                   form={saveFormId}
-                  className="pointer-events-auto benchama-primary-btn h-[38px] px-4 sm:px-5 text-[14px] font-semibold shrink-0 cursor-pointer whitespace-nowrap shadow-[0_6px_18px_var(--app-accent-shadow)]"
+                  className="pointer-events-auto benchama-primary-btn h-[40px] px-4 sm:px-5 text-[14px] font-semibold shrink-0 cursor-pointer whitespace-nowrap shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
                   {t('บันทึก', 'Save')}
                 </button>
               ) : (
-                <div className="w-[42px] sm:w-[76px] shrink-0" aria-hidden="true" />
+                <div className="w-[48px] shrink-0" aria-hidden="true" />
               )}
             </div>
           </header>
@@ -919,6 +918,10 @@ export function BenchamaIdTab({
                   <LogOut className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                   <span>{t('ออกจากระบบ', 'Sign Out')}</span>
                 </button>
+
+                <p className="pt-1 text-center text-[12.5px] font-medium tracking-[0.04em] text-[#7a8b9e] select-none">
+                  {t('เวอร์ชัน', 'Version')} BJ2026.5.1
+                </p>
               </div>
             </div>
 
@@ -2581,10 +2584,10 @@ export function BenchamaIdTab({
   return (
     <div
       key="card"
-      className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 sm:pt-12 md:pt-14 pb-28"
-      style={{ paddingTop: 'max(2.5rem, calc(env(safe-area-inset-top, 0px) + 0.85rem))' }}
+      className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
     >
-      <header className="mb-6 flex items-center justify-between gap-3">
+      <header className="mb-6 min-h-[56px] flex items-center justify-between gap-3">
         <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
           BenchamaID
         </h1>

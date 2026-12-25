@@ -217,6 +217,10 @@ export function resolveCardStyle(style?: string | null): CardStyleId {
 export function applyAppThemeToDocument(themeId: AppThemeId): void {
   document.documentElement.dataset.appTheme = themeId;
   const themeSwatch = APP_THEMES.find((t) => t.id === themeId)?.swatch ?? '#74bcff';
+  document.documentElement.style.backgroundColor = themeSwatch;
+  if (document.body) {
+    document.body.style.backgroundColor = themeSwatch;
+  }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
     metaTheme.setAttribute('content', themeSwatch);

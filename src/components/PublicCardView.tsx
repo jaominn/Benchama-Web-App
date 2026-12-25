@@ -155,7 +155,7 @@ export function PublicCardView({
       className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
       style={{
         ...bgStyle,
-        paddingTop: 'max(1.5rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
         paddingBottom: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
       }}
     >
@@ -183,11 +183,12 @@ export function PublicCardView({
         </>
       )}
 
-      <div className="relative z-10 w-full max-w-[440px] flex items-center justify-between">
+      <div className="relative z-10 w-full max-w-[440px] min-h-[56px] flex items-center justify-between">
         <button
           type="button"
           onClick={onExit}
-          className={`h-10 pl-3 pr-4 rounded-full backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] inline-flex items-center gap-1.5 text-[14px] font-semibold transition-all active:scale-[0.96] cursor-pointer ${
+          aria-label={isSignedIn ? 'กลับสู่แอป' : 'เข้าสู่ระบบ'}
+          className={`h-[48px] px-4 rounded-full backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] inline-flex items-center gap-1.5 text-[14px] font-semibold transition-all active:scale-[0.96] cursor-pointer ${
             isDarkUi
               ? 'bg-white/20 hover:bg-white/30 text-white ring-1 ring-white/25'
               : 'bg-white/85 hover:bg-white text-[#222831]'
@@ -198,12 +199,14 @@ export function PublicCardView({
         </button>
 
         <span
-          className={`text-[14px] font-bold tracking-[-0.01em] ${
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 text-[15px] font-bold tracking-[-0.01em] ${
             isDarkUi ? 'text-white/90' : 'text-[#1f262e]/85'
           }`}
         >
           BenchamaID
         </span>
+
+        <span className="w-[48px] shrink-0" aria-hidden="true" />
       </div>
 
       <div className="relative z-10 w-full max-w-[420px] min-w-0 my-auto py-8 animate-benchama-modal space-y-4">

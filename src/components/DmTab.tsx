@@ -1137,21 +1137,21 @@ function DmChatOverlay({
 
         {/* Fixed transparent top bar */}
         <header
-          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-3 sm:px-5 pb-2 transition-colors"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.625rem)' }}
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 pb-2 transition-colors"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
-          <div className="w-full max-w-[720px] mx-auto flex items-center gap-2">
+          <div className="w-full max-w-[720px] mx-auto min-h-[56px] flex items-center gap-2.5">
             <button
               type="button"
               onClick={onBack}
               aria-label="กลับหน้ารวมแชท"
-              className={`pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
+              className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
                   ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
                   : 'bg-white/92 hover:bg-white text-[#2b3036]'
               }`}
             >
-              <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
+              <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
             </button>
 
             <button
@@ -1215,7 +1215,7 @@ function DmChatOverlay({
               type="button"
               onClick={() => setShowThemeSheet(true)}
               aria-label="แก้ไขแชต"
-              className={`pointer-events-auto w-10 h-10 rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
+              className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
                   ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
                   : 'bg-white/92 hover:bg-white text-[#2b3036]'

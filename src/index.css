@@ -111,7 +111,7 @@
   }
 
   body {
-    background-color: #ffffff;
+    background-color: var(--app-bg-1, #74bcff);
     min-height: 100dvh;
     overflow-x: clip;
   }
