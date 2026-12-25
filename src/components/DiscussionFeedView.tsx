@@ -727,8 +727,8 @@ export function DiscussionFeedView({
 
               {/* Task Picker List */}
               {showTaskPicker && (
-                <div className="rounded-2xl bg-[#f4f7fb] p-3 space-y-1.5 max-h-[180px] overflow-y-auto">
-                  <p className="text-[12.5px] font-semibold text-[#5f7690] px-1 mb-1">
+                <div className="animate-benchama-card rounded-[24px] bg-[#f4f7fb] p-2.5 space-y-1.5 max-h-[180px] overflow-y-auto">
+                  <p className="text-[12.5px] font-semibold text-[#5f7690] px-1.5 mb-1">
                     เลือกงานจากหน้างานมาแนบในโพสต์
                   </p>
                   {tasks.length === 0 ? (
@@ -746,7 +746,7 @@ export function DiscussionFeedView({
                             setAttachedTaskId(active ? null : t.id);
                             setShowTaskPicker(false);
                           }}
-                          className={`w-full text-left px-3 py-2 rounded-xl transition-colors cursor-pointer ${
+                          className={`w-full text-left px-3 py-2 rounded-[14px] transition-colors cursor-pointer ${
                             active
                               ? 'bg-[var(--app-accent-tint)] text-[var(--app-accent)]'
                               : 'bg-white hover:bg-[#eef5ff] text-[#2b3036]'

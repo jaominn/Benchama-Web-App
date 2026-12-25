@@ -685,7 +685,9 @@ export function BenchamaIdTab({
     return (
       <div
         key={`account-${accountSubView}`}
-        className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        className={`${
+          accountSubView === 'menu' ? 'animate-benchama-page' : 'animate-benchama-slide-right'
+        } w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28`}
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
       >
         {/* Hidden cover file inputs shared across account sub-views */}
@@ -920,7 +922,7 @@ export function BenchamaIdTab({
               </div>
             </div>
 
-            {/* Interactive 3D BenchamaID Card Preview Modal */}
+            {/* Interactive 3D BenchamaID Card Preview Modal (Full-Focus Card Only) */}
             {showCardPreview && (
               <ViewportPortal lockScroll>
                 <div
@@ -928,66 +930,29 @@ export function BenchamaIdTab({
                   aria-modal="true"
                   aria-label={t('พรีวิวบัตร BenchamaID', 'BenchamaID Card Preview')}
                   onClick={() => setShowCardPreview(false)}
-                  className="animate-benchama-backdrop fixed inset-0 z-[85] bg-slate-900/45 backdrop-blur-md flex flex-col items-center justify-center p-5 sm:p-8"
+                  className="animate-benchama-backdrop fixed inset-0 z-[85] bg-slate-950/55 backdrop-blur-md flex flex-col items-center justify-center p-5 sm:p-8"
                 >
+                  <button
+                    type="button"
+                    onClick={() => setShowCardPreview(false)}
+                    aria-label={t('ปิดพรีวิว', 'Close preview')}
+                    className="fixed right-5 z-20 w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white backdrop-blur-md flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer"
+                    style={{ top: 'max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="animate-benchama-card-preview w-full max-w-[400px] flex flex-col items-center gap-5"
+                    className="animate-benchama-card-preview w-full max-w-[390px]"
                   >
-                    <div className="w-full flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[17px] font-bold text-white leading-snug truncate">
-                          {account.profile.displayName || account.handle}
-                        </p>
-                        <p className="text-[13px] text-white/75 truncate">
-                          {t('แตะหรือลากเพื่อหมุนและพลิกบัตร', 'Tap or drag to tilt and flip card')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowCardPreview(false)}
-                        aria-label={t('ปิดพรีวิว', 'Close preview')}
-                        className="w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white backdrop-blur-md flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer shrink-0"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-
-                    <div className="w-full">
-                      <StudentIdCard3D
-                        account={account}
-                        todayRecord={todayRecord}
-                        foilId={resolveCardFoil(account.profile.cardFoil)}
-                        textureId={resolveCardTexture(account.profile.cardTexture)}
-                        cardStyle={resolveCardStyle(account.profile.cardStyle)}
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-2.5 w-full">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowCardPreview(false);
-                          setShowShareCard(true);
-                        }}
-                        className="flex-1 h-[46px] px-5 rounded-full bg-white hover:bg-slate-50 text-[#1e293b] text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_10px_28px_rgba(15,23,42,0.2)] active:scale-[0.97] transition-all cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4" />
-                        <span>{t('แชร์บัตร', 'Share Card')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          syncDraftFromAccount();
-                          setShowCardPreview(false);
-                          setAccountSubView('customize');
-                        }}
-                        className="flex-1 h-[46px] px-5 rounded-full benchama-primary-btn text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Palette className="w-4 h-4" />
-                        <span>{t('ปรับแต่งบัตร', 'Customize')}</span>
-                      </button>
-                    </div>
+                    <StudentIdCard3D
+                      account={account}
+                      todayRecord={todayRecord}
+                      foilId={resolveCardFoil(account.profile.cardFoil)}
+                      textureId={resolveCardTexture(account.profile.cardTexture)}
+                      cardStyle={resolveCardStyle(account.profile.cardStyle)}
+                    />
                   </div>
                 </div>
               </ViewportPortal>

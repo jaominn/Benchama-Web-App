@@ -560,7 +560,7 @@ export function UserPostsSection({
                                         />
                                         <div
                                           role="menu"
-                                          className="absolute right-0 top-6 z-40 min-w-[132px] rounded-2xl bg-white border border-slate-100 shadow-[0_10px_24px_rgba(15,23,42,0.14)] p-1 space-y-0.5"
+                                          className="animate-benchama-modal absolute right-0 top-6 z-40 min-w-[136px] rounded-[22px] bg-white border border-slate-100 shadow-[0_10px_24px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
                                         >
                                           {isCommentAuthor && (
                                             <>
@@ -575,7 +575,7 @@ export function UserPostsSection({
                                                     text: comment.text,
                                                   });
                                                 }}
-                                                className="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[12px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] cursor-pointer"
+                                                className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] cursor-pointer transition-colors"
                                               >
                                                 <Pencil className="w-3.5 h-3.5 text-[#5f7690]" />
                                                 <span>แก้ไข</span>
@@ -586,7 +586,7 @@ export function UserPostsSection({
                                                 onClick={() =>
                                                   handleDeleteComment(post.id, comment.id)
                                                 }
-                                                className="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[12px] font-medium text-[#b42318] hover:bg-[#fff1f2] cursor-pointer"
+                                                className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#b42318] hover:bg-[#fff1f2] cursor-pointer transition-colors"
                                               >
                                                 <Trash2 className="w-3.5 h-3.5" />
                                                 <span>ลบทิ้ง</span>
@@ -600,7 +600,7 @@ export function UserPostsSection({
                                               onClick={() =>
                                                 handleToggleHideComment(post.id, comment.id)
                                               }
-                                              className="w-full h-8 px-2.5 rounded-xl flex items-center gap-2 text-[12px] font-medium text-[#4b5b6c] hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+                                              className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#4b5b6c] hover:bg-slate-100 cursor-pointer whitespace-nowrap transition-colors"
                                             >
                                               <EyeOff className="w-3.5 h-3.5" />
                                               <span>ซ่อนคอมเมนต์</span>

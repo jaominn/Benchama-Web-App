@@ -330,7 +330,7 @@ export function ScheduleUploadSection({
                 setNewEntrySlot(null);
                 setEditingClassEntry('new');
               }}
-              className="h-[42px] w-full rounded-2xl border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[13.5px] font-medium text-[#313538] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="h-[42px] w-full rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[13.5px] font-medium text-[#313538] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" strokeWidth={2.2} />
               <span>หรือเพิ่มคาบเรียนด้วยตนเอง</span>
@@ -338,15 +338,15 @@ export function ScheduleUploadSection({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-[#f4f7fb] p-3">
+            <div className="flex items-center gap-3 rounded-[24px] bg-[#f4f7fb] p-3">
               {classSch.previewDataUrl ? (
                 <img
                   src={classSch.previewDataUrl}
                   alt="ตัวอย่างตารางเรียน"
-                  className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white"
+                  className="w-12 h-12 rounded-[12px] object-cover shrink-0 border border-white"
                 />
               ) : (
-                <span className="w-12 h-12 rounded-xl bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                <span className="w-12 h-12 rounded-[12px] bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </span>
               )}
@@ -574,15 +574,15 @@ export function ScheduleUploadSection({
           </button>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-[#f4f7fb] p-3">
+            <div className="flex items-center gap-3 rounded-[24px] bg-[#f4f7fb] p-3">
               {examSch.previewDataUrl ? (
                 <img
                   src={examSch.previewDataUrl}
                   alt="ตัวอย่างตารางสอบ"
-                  className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white"
+                  className="w-12 h-12 rounded-[12px] object-cover shrink-0 border border-white"
                 />
               ) : (
-                <span className="w-12 h-12 rounded-xl bg-white text-[#92400e] flex items-center justify-center shrink-0">
+                <span className="w-12 h-12 rounded-[12px] bg-white text-[#92400e] flex items-center justify-center shrink-0">
                   <FileText className="w-5 h-5" />
                 </span>
               )}

@@ -10,10 +10,14 @@ import {
 import {
   AtSign,
   Bell,
+  Check,
   CheckCheck,
+  ChevronLeft,
   MessageCircle,
   MessageSquare,
+  MoreHorizontal,
   Star,
+  Trash2,
   User,
   X,
 } from './AppIcons';
@@ -65,23 +69,35 @@ export function useNotifications() {
   return useContext(NotificationsContext);
 }
 
-const NOTIF_SEEN_KEY_PREFIX = 'benchamaid_notif_seen_at_v1_';
+const NOTIF_READ_OVERRIDES_PREFIX = 'benchamaid_notif_overrides_v2_';
 
-function readSeenAtMs(accountId: string): number {
+interface NotifStateRecord {
+  readIds: string[];
+  deletedIds: string[];
+}
+
+function readNotifState(accountId: string): NotifStateRecord {
   try {
-    const raw = localStorage.getItem(`${NOTIF_SEEN_KEY_PREFIX}${accountId}`);
-    const n = Number(raw);
-    return Number.isFinite(n) && n > 0 ? n : 0;
+    const raw = localStorage.getItem(`${NOTIF_READ_OVERRIDES_PREFIX}${accountId}`);
+    if (!raw) return { readIds: [], deletedIds: [] };
+    const parsed = JSON.parse(raw);
+    return {
+      readIds: Array.isArray(parsed.readIds) ? parsed.readIds : [],
+      deletedIds: Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [],
+    };
   } catch {
-    return 0;
+    return { readIds: [], deletedIds: [] };
   }
 }
 
-function writeSeenAtMs(accountId: string, ms: number): void {
+function writeNotifState(accountId: string, state: NotifStateRecord): void {
   try {
-    localStorage.setItem(`${NOTIF_SEEN_KEY_PREFIX}${accountId}`, String(ms));
+    localStorage.setItem(
+      `${NOTIF_READ_OVERRIDES_PREFIX}${accountId}`,
+      JSON.stringify(state)
+    );
   } catch {
-    // Ignore storage errors
+    // ignore
   }
 }
 
@@ -98,14 +114,17 @@ export function NotificationsProvider({
 }: NotificationsProviderProps) {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(0);
-  const [seenAtMs, setSeenAtMs] = useState<number>(() => readSeenAtMs(account.id));
+  const [notifState, setNotifState] = useState<NotifStateRecord>(() =>
+    readNotifState(account.id)
+  );
   const [detailTarget, setDetailTarget] = useState<{
     kind: 'post' | 'task';
     id: string;
   } | null>(null);
+  const [actionMenuId, setActionMenuId] = useState<string | null>(null);
 
   useEffect(() => {
-    setSeenAtMs(readSeenAtMs(account.id));
+    setNotifState(readNotifState(account.id));
   }, [account.id]);
 
   useEffect(() => {
@@ -136,10 +155,13 @@ export function NotificationsProvider({
 
     // 1. Unread DM messages (latest per sender)
     const readMap = readLastReadMap(account.id);
-    const dmLatestBySender = new Map<string, { createdAtMs: number; createdAt: string; body: string }>();
+    const dmLatestBySender = new Map<
+      string,
+      { createdAtMs: number; createdAt: string; body: string }
+    >();
     for (const msg of listAllDirectMessages()) {
       if (!isDmMessageUnreadFor(msg, account.id, readMap)) continue;
-      if (msg.sharedCard?.kind === 'mention') continue; // Listed below as mention
+      if (msg.sharedCard?.kind === 'mention') continue;
       const prev = dmLatestBySender.get(msg.senderAccountId);
       if (!prev || msg.createdAtMs > prev.createdAtMs) {
         dmLatestBySender.set(msg.senderAccountId, {
@@ -151,15 +173,18 @@ export function NotificationsProvider({
     }
     for (const [senderId, info] of dmLatestBySender.entries()) {
       const actor = byId.get(senderId);
+      const id = `dm-${senderId}-${info.createdAtMs}`;
+      if (notifState.deletedIds.includes(id)) continue;
+      const forceRead = notifState.readIds.includes(id);
       list.push({
-        id: `dm-${senderId}-${info.createdAtMs}`,
+        id,
         kind: 'dm',
         title: `ข้อความใหม่จาก ${getDmDisplayName(account.id, actor)}`,
         body: info.body,
         createdAtMs: info.createdAtMs,
         createdAtIso: info.createdAt,
         actorAvatar: actor?.profile.avatarDataUrl ?? null,
-        unread: info.createdAtMs > seenAtMs || true,
+        unread: !forceRead,
         peerAccountId: senderId,
       });
     }
@@ -167,17 +192,20 @@ export function NotificationsProvider({
     // 2. Stars received
     for (const ev of listAllProfileStars()) {
       if (ev.targetAccountId !== account.id) continue;
+      const id = `star-${ev.id}`;
+      if (notifState.deletedIds.includes(id)) continue;
       const actor = byId.get(ev.fromAccountId);
       const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
+      const forceRead = notifState.readIds.includes(id);
       list.push({
-        id: `star-${ev.id}`,
+        id,
         kind: 'star',
         title: `${name} ให้ดาวคุณ`,
         body: 'แตะเพื่อเปิดดูโปรไฟล์หรือทักแชตขอบคุณ',
         createdAtMs: ev.createdAtMs,
         createdAtIso: ev.createdAt,
         actorAvatar: actor?.profile.avatarDataUrl ?? null,
-        unread: ev.createdAtMs > seenAtMs,
+        unread: !forceRead,
         peerAccountId: actor?.id,
       });
     }
@@ -189,32 +217,39 @@ export function NotificationsProvider({
         post.createdByAccountId !== account.id &&
         post.text.toLowerCase().includes(mentionNeedle)
       ) {
-        const actor = byId.get(post.createdByAccountId);
-        const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
-        list.push({
-          id: `mention-post-${post.id}`,
-          kind: 'mention',
-          title: `${name} พูดถึงคุณในโพสต์`,
-          body: stripRichTextTags(post.text).slice(0, 120),
-          createdAtMs: postMs,
-          createdAtIso: post.createdAt,
-          actorAvatar: actor?.profile.avatarDataUrl ?? null,
-          unread: postMs > seenAtMs,
-          sourceType: 'post',
-          sourceId: post.id,
-        });
+        const id = `mention-post-${post.id}`;
+        if (!notifState.deletedIds.includes(id)) {
+          const actor = byId.get(post.createdByAccountId);
+          const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
+          const forceRead = notifState.readIds.includes(id);
+          list.push({
+            id,
+            kind: 'mention',
+            title: `${name} พูดถึงคุณในโพสต์`,
+            body: stripRichTextTags(post.text).slice(0, 120),
+            createdAtMs: postMs,
+            createdAtIso: post.createdAt,
+            actorAvatar: actor?.profile.avatarDataUrl ?? null,
+            unread: !forceRead,
+            sourceType: 'post',
+            sourceId: post.id,
+          });
+        }
       }
 
       for (const c of post.comments) {
         if (c.hidden || c.accountId === account.id) continue;
+        const id = `cmt-post-${c.id}`;
+        if (notifState.deletedIds.includes(id)) continue;
         const cMs = Date.parse(c.createdAt) || 0;
         const actor = byId.get(c.accountId);
         const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
         const mentionsMe = c.text.toLowerCase().includes(mentionNeedle);
         const isOnMyPost = post.createdByAccountId === account.id;
         if (!isOnMyPost && !mentionsMe) continue;
+        const forceRead = notifState.readIds.includes(id);
         list.push({
-          id: `cmt-post-${c.id}`,
+          id,
           kind: mentionsMe ? 'mention' : 'comment',
           title: mentionsMe
             ? `${name} แท็กคุณในความคิดเห็น`
@@ -223,7 +258,7 @@ export function NotificationsProvider({
           createdAtMs: cMs,
           createdAtIso: c.createdAt,
           actorAvatar: actor?.profile.avatarDataUrl ?? null,
-          unread: cMs > seenAtMs,
+          unread: !forceRead,
           sourceType: 'post',
           sourceId: post.id,
         });
@@ -237,32 +272,39 @@ export function NotificationsProvider({
         task.createdByAccountId !== account.id &&
         task.description.toLowerCase().includes(mentionNeedle)
       ) {
-        const actor = byId.get(task.createdByAccountId);
-        const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
-        list.push({
-          id: `mention-task-${task.id}`,
-          kind: 'mention',
-          title: `${name} แท็กคุณในงาน ${task.title}`,
-          body: stripRichTextTags(task.description).slice(0, 120),
-          createdAtMs: taskMs,
-          createdAtIso: task.createdAt,
-          actorAvatar: actor?.profile.avatarDataUrl ?? null,
-          unread: taskMs > seenAtMs,
-          sourceType: 'task',
-          sourceId: task.id,
-        });
+        const id = `mention-task-${task.id}`;
+        if (!notifState.deletedIds.includes(id)) {
+          const actor = byId.get(task.createdByAccountId);
+          const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
+          const forceRead = notifState.readIds.includes(id);
+          list.push({
+            id,
+            kind: 'mention',
+            title: `${name} แท็กคุณในงาน ${task.title}`,
+            body: stripRichTextTags(task.description).slice(0, 120),
+            createdAtMs: taskMs,
+            createdAtIso: task.createdAt,
+            actorAvatar: actor?.profile.avatarDataUrl ?? null,
+            unread: !forceRead,
+            sourceType: 'task',
+            sourceId: task.id,
+          });
+        }
       }
 
       for (const c of task.comments ?? []) {
         if (c.hidden || c.accountId === account.id) continue;
+        const id = `cmt-task-${c.id}`;
+        if (notifState.deletedIds.includes(id)) continue;
         const cMs = Date.parse(c.createdAt) || 0;
         const actor = byId.get(c.accountId);
         const name = actor?.profile.displayName || actor?.handle || 'เพื่อน';
         const mentionsMe = c.text.toLowerCase().includes(mentionNeedle);
         const isOnMyTask = task.createdByAccountId === account.id;
         if (!isOnMyTask && !mentionsMe) continue;
+        const forceRead = notifState.readIds.includes(id);
         list.push({
-          id: `cmt-task-${c.id}`,
+          id,
           kind: mentionsMe ? 'mention' : 'comment',
           title: mentionsMe
             ? `${name} แท็กคุณในความคิดเห็นงาน`
@@ -271,7 +313,7 @@ export function NotificationsProvider({
           createdAtMs: cMs,
           createdAtIso: c.createdAt,
           actorAvatar: actor?.profile.avatarDataUrl ?? null,
-          unread: cMs > seenAtMs,
+          unread: !forceRead,
           sourceType: 'task',
           sourceId: task.id,
         });
@@ -279,7 +321,7 @@ export function NotificationsProvider({
     }
 
     return list.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 60);
-  }, [account.handle, account.id, seenAtMs, version]);
+  }, [account.handle, account.id, notifState, version]);
 
   const unreadCount = useMemo(
     () => items.reduce((acc, item) => acc + (item.unread ? 1 : 0), 0),
@@ -287,10 +329,57 @@ export function NotificationsProvider({
   );
 
   const handleMarkAllRead = useCallback(() => {
-    const now = Date.now();
-    setSeenAtMs(now);
-    writeSeenAtMs(account.id, now);
-  }, [account.id]);
+    setNotifState((prev) => {
+      const allIds = items.map((i) => i.id);
+      const readIds = Array.from(new Set([...prev.readIds, ...allIds]));
+      const next = { ...prev, readIds };
+      writeNotifState(account.id, next);
+      return next;
+    });
+  }, [account.id, items]);
+
+  const handleClearAll = useCallback(() => {
+    setNotifState((prev) => {
+      const allIds = items.map((i) => i.id);
+      const deletedIds = Array.from(new Set([...prev.deletedIds, ...allIds]));
+      const next = { ...prev, deletedIds };
+      writeNotifState(account.id, next);
+      return next;
+    });
+  }, [account.id, items]);
+
+  const handleToggleItemRead = useCallback(
+    (item: NotificationItem, e: React.MouseEvent) => {
+      e.stopPropagation();
+      setActionMenuId(null);
+      setNotifState((prev) => {
+        let readIds = [...prev.readIds];
+        if (item.unread) {
+          if (!readIds.includes(item.id)) readIds.push(item.id);
+        } else {
+          readIds = readIds.filter((id) => id !== item.id);
+        }
+        const next = { ...prev, readIds };
+        writeNotifState(account.id, next);
+        return next;
+      });
+    },
+    [account.id]
+  );
+
+  const handleDeleteItem = useCallback(
+    (itemId: string, e: React.MouseEvent) => {
+      e.stopPropagation();
+      setActionMenuId(null);
+      setNotifState((prev) => {
+        const deletedIds = [...prev.deletedIds, itemId];
+        const next = { ...prev, deletedIds };
+        writeNotifState(account.id, next);
+        return next;
+      });
+    },
+    [account.id]
+  );
 
   const openNotifications = useCallback(() => {
     setOpen(true);
@@ -298,11 +387,16 @@ export function NotificationsProvider({
 
   const handleSelectItem = useCallback(
     (item: NotificationItem) => {
-      const now = Date.now();
-      if (item.createdAtMs > seenAtMs) {
-        setSeenAtMs(Math.max(seenAtMs, now));
-        writeSeenAtMs(account.id, Math.max(seenAtMs, now));
-      }
+      setActionMenuId(null);
+      setNotifState((prev) => {
+        if (!prev.readIds.includes(item.id)) {
+          const next = { ...prev, readIds: [...prev.readIds, item.id] };
+          writeNotifState(account.id, next);
+          return next;
+        }
+        return prev;
+      });
+
       setOpen(false);
       if (item.sourceType && item.sourceId) {
         setDetailTarget({ kind: item.sourceType, id: item.sourceId });
@@ -312,7 +406,7 @@ export function NotificationsProvider({
         onOpenDm(item.peerAccountId);
       }
     },
-    [account.id, onOpenDm, seenAtMs]
+    [account.id, onOpenDm]
   );
 
   const ctxValue = useMemo(
@@ -327,67 +421,90 @@ export function NotificationsProvider({
       {open && (
         <ViewportPortal lockScroll>
           <div
-            className="fixed inset-0 z-[85] bg-slate-900/35 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-6"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="notifications-dialog-title"
-            onClick={() => setOpen(false)}
+            aria-labelledby="notifications-page-title"
+            className="animate-benchama-backdrop fixed inset-0 z-[85] bg-white sm:bg-slate-900/40 sm:backdrop-blur-md flex items-center justify-center sm:p-6"
+            onClick={() => {
+              setOpen(false);
+              setActionMenuId(null);
+            }}
           >
             <div
-              className="animate-benchama-modal w-full sm:max-w-[440px] max-h-[82dvh] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] flex flex-col overflow-hidden"
+              className="animate-benchama-page w-full h-full sm:h-auto sm:max-h-[88dvh] sm:max-w-[520px] sm:rounded-[32px] bg-white sm:shadow-[0_24px_60px_rgba(15,23,42,0.24)] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 pt-5 pb-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center">
-                    <Bell className="w-4.5 h-4.5" />
-                  </span>
-                  <div>
-                    <h2
-                      id="notifications-dialog-title"
-                      className="text-[18px] font-bold text-[#1e293b] leading-tight"
+              {/* Full Page Header */}
+              <header
+                className="px-5 sm:px-7 pt-4 pb-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0"
+                style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      setActionMenuId(null);
+                    }}
+                    aria-label="ย้อนกลับ"
+                    className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  >
+                    <ChevronLeft className="w-5 h-5" strokeWidth={2.4} />
+                  </button>
+                  <div className="min-w-0">
+                    <h1
+                      id="notifications-page-title"
+                      className="text-[20px] sm:text-[22px] font-bold text-[#1e293b] leading-tight truncate"
                     >
-                      การแจ้งเตือน
-                    </h2>
-                    <p className="text-[12px] text-[#64748b]">
+                      ศูนย์การแจ้งเตือน
+                    </h1>
+                    <p className="text-[13px] text-[#64748b]">
                       {unreadCount > 0 ? `ยังไม่อ่าน ${unreadCount} รายการ` : 'อ่านครบทั้งหมดแล้ว'}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {items.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleMarkAllRead}
-                      title="อ่านทั้งหมดแล้ว"
-                      className="h-8 px-2.5 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-[12px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      <span>อ่านทั้งหมด</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    aria-label="ปิดหน้าต่าง"
-                    className="w-8 h-8 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-4.5 h-4.5" />
-                  </button>
-                </div>
-              </div>
 
-              <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5 benchama-stagger">
+                <div className="flex items-center gap-2 shrink-0">
+                  {items.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        title="ทำเครื่องหมายว่าอ่านทั้งหมด"
+                        className="h-9 px-3.5 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <CheckCheck className="w-4 h-4 text-[#2563eb]" />
+                        <span className="hidden sm:inline">อ่านทั้งหมด</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearAll}
+                        title="ลบรายการทั้งหมด"
+                        className="h-9 px-3.5 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span className="hidden sm:inline">ลบทั้งหมด</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </header>
+
+              {/* Feed List */}
+              <div
+                className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-2.5 benchama-stagger"
+                style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
+              >
                 {items.length === 0 ? (
-                  <div className="py-12 text-center">
-                    <div className="w-12 h-12 rounded-full bg-[#f1f5f9] text-[#94a3b8] flex items-center justify-center mx-auto mb-3">
-                      <Bell className="w-5 h-5" />
+                  <div className="py-24 text-center">
+                    <div className="w-16 h-16 rounded-full bg-[#f1f5f9] text-[#94a3b8] flex items-center justify-center mx-auto mb-4">
+                      <Bell className="w-7 h-7" />
                     </div>
-                    <p className="text-[15px] font-semibold text-[#334155]">
-                      ยังไม่มีการแจ้งเตือน
+                    <p className="text-[17px] font-bold text-[#334155]">
+                      ไม่มีการแจ้งเตือนในขณะนี้
                     </p>
-                    <p className="text-[13px] text-[#64748b] mt-1">
-                      ข้อความใหม่ แท็ก @ ความคิดเห็น และดาวที่ได้รับจะแสดงที่นี่
+                    <p className="text-[14px] text-[#64748b] mt-1 max-w-[300px] mx-auto leading-relaxed">
+                      ข้อความแชตใหม่ แท็กชื่อ ความคิดเห็น และดาวจากเพื่อนจะปรากฏที่นี่
                     </p>
                   </div>
                 ) : (
@@ -400,55 +517,114 @@ export function NotificationsProvider({
                           : item.kind === 'mention'
                             ? 'bg-[#f5f3ff] text-[#7c3aed]'
                             : 'bg-[#ecfdf5] text-[#059669]';
+                    const isMenuOpen = actionMenuId === item.id;
                     return (
-                      <button
+                      <div
                         key={item.id}
-                        type="button"
-                        onClick={() => handleSelectItem(item)}
-                        className={`animate-benchama-card w-full text-left rounded-[16px] p-3 flex items-start gap-3 transition-colors cursor-pointer ${
+                        className={`animate-benchama-card relative rounded-[22px] p-4 flex items-start gap-3.5 transition-all ${
                           item.unread
-                            ? 'bg-[#f4f8ff] hover:bg-[#eaf2ff]'
-                            : 'bg-white hover:bg-slate-50'
+                            ? 'bg-[#f4f8ff] ring-1 ring-[#dbeafe] hover:bg-[#eef5ff]'
+                            : 'bg-white hover:bg-slate-50 border border-slate-100'
                         }`}
                       >
-                        <div className="relative shrink-0">
-                          <div className="w-11 h-11 rounded-full bg-[#e8edf2] flex items-center justify-center overflow-hidden">
-                            {item.actorAvatar ? (
-                              <img
-                                src={item.actorAvatar}
-                                alt=""
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User className="w-5 h-5 text-[#64748b]" />
-                            )}
+                        <button
+                          type="button"
+                          onClick={() => handleSelectItem(item)}
+                          className="flex-1 min-w-0 flex items-start gap-3.5 text-left cursor-pointer"
+                        >
+                          <div className="relative shrink-0 mt-0.5">
+                            <div className="w-12.5 h-12.5 w-[50px] h-[50px] rounded-full bg-[#e8edf2] flex items-center justify-center overflow-hidden shrink-0">
+                              {item.actorAvatar ? (
+                                <img
+                                  src={item.actorAvatar}
+                                  alt=""
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-6 h-6 text-[#64748b]" />
+                              )}
+                            </div>
+                            <span
+                              className={`absolute -right-0.5 -bottom-0.5 w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center ${iconBg}`}
+                            >
+                              {item.kind === 'dm' && <MessageCircle className="w-3.5 h-3.5" />}
+                              {item.kind === 'star' && <Star className="w-3.5 h-3.5" fill="currentColor" />}
+                              {item.kind === 'mention' && <AtSign className="w-3.5 h-3.5" />}
+                              {item.kind === 'comment' && <MessageSquare className="w-3.5 h-3.5" />}
+                            </span>
                           </div>
-                          <span
-                            className={`absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-full ring-2 ring-white flex items-center justify-center ${iconBg}`}
-                          >
-                            {item.kind === 'dm' && <MessageCircle className="w-2.5 h-2.5" />}
-                            {item.kind === 'star' && <Star className="w-2.5 h-2.5" fill="currentColor" />}
-                            {item.kind === 'mention' && <AtSign className="w-2.5 h-2.5" />}
-                            {item.kind === 'comment' && <MessageSquare className="w-2.5 h-2.5" />}
-                          </span>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-[14px] font-semibold text-[#1e293b] leading-snug line-clamp-1">
-                              {item.title}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-[15px] font-bold text-[#1e293b] leading-snug line-clamp-1">
+                                {item.title}
+                              </p>
+                              {item.unread && (
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#1477ff] shrink-0 mt-1.5 shadow-sm" />
+                              )}
+                            </div>
+                            <p className="text-[14px] text-[#475569] leading-relaxed line-clamp-2 mt-1">
+                              {item.body}
                             </p>
-                            {item.unread && (
-                              <span className="w-2 h-2 rounded-full bg-[#1477ff] shrink-0 mt-1.5" />
-                            )}
+                            <p className="text-[12px] text-[#94a3b8] mt-2 tabular-nums">
+                              {formatThaiDateTimeShort(item.createdAtIso)}
+                            </p>
                           </div>
-                          <p className="text-[13px] text-[#475569] leading-snug line-clamp-2 mt-0.5">
-                            {item.body}
-                          </p>
-                          <p className="text-[11.5px] text-[#94a3b8] mt-1 tabular-nums">
-                            {formatThaiDateTimeShort(item.createdAtIso)}
-                          </p>
+                        </button>
+
+                        {/* Three dots action menu trigger */}
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActionMenuId(isMenuOpen ? null : item.id);
+                            }}
+                            aria-label="ตัวเลือกเพิ่มเติม"
+                            className="w-9 h-9 rounded-full hover:bg-slate-200/80 text-[#64748b] flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <MoreHorizontal className="w-5 h-5" />
+                          </button>
+
+                          {isMenuOpen && (
+                            <>
+                              <div
+                                className="fixed inset-0 z-40"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActionMenuId(null);
+                                }}
+                              />
+                              <div
+                                role="menu"
+                                className="animate-benchama-modal absolute right-0 top-11 z-50 min-w-[190px] rounded-[22px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.2)] p-1.5 space-y-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={(e) => handleToggleItemRead(item, e)}
+                                  className="w-full h-10 px-3.5 rounded-[16px] flex items-center gap-3 text-[13.5px] font-medium text-[#1e293b] hover:bg-[#f2f7ff] cursor-pointer transition-colors"
+                                >
+                                  <Check className="w-4.5 h-4.5 text-[#2563eb]" />
+                                  <span>
+                                    {item.unread ? 'ทำเครื่องหมายว่าอ่านแล้ว' : 'ทำเครื่องหมายว่ายังไม่อ่าน'}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={(e) => handleDeleteItem(item.id, e)}
+                                  className="w-full h-10 px-3.5 rounded-[16px] flex items-center gap-3 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] cursor-pointer transition-colors"
+                                >
+                                  <Trash2 className="w-4.5 h-4.5" />
+                                  <span>ลบการแจ้งเตือนนี้</span>
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })
                 )}

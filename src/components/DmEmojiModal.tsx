@@ -213,7 +213,7 @@ export function DmEmojiModal({
 
           {/* Quick emoji editor slots */}
           {isEditingQuick ? (
-            <div className="mb-3.5 rounded-2xl bg-[#f4f7fb] p-3 shrink-0">
+            <div className="mb-3.5 rounded-[24px] bg-[#f4f7fb] p-3 shrink-0">
               <p className="text-[12.5px] text-[#5c6d80] mb-2 text-center">
                 แตะช่องที่ต้องการเปลี่ยน แล้วเลือกอีโมจิด้านล่าง
               </p>
@@ -226,7 +226,7 @@ export function DmEmojiModal({
                       type="button"
                       onClick={() => setEditingSlotIdx(idx)}
                       aria-label={`ช่องที่ ${idx + 1}: ${emoji}`}
-                      className={`h-12 rounded-2xl flex items-center justify-center text-[24px] transition-all cursor-pointer ${
+                      className={`h-12 rounded-full flex items-center justify-center text-[24px] transition-all cursor-pointer ${
                         selected
                           ? 'bg-white ring-2 ring-[var(--app-accent-soft)] shadow-sm scale-[1.03]'
                           : 'bg-white/70 hover:bg-white'
@@ -351,7 +351,7 @@ export function DmEmojiModal({
                           : handleChoose(emoji)
                       }
                       aria-label={emoji}
-                      className={`aspect-square rounded-xl flex items-center justify-center text-[22px] hover:bg-[#eef4fb] active:scale-90 transition-all cursor-pointer ${
+                      className={`aspect-square rounded-full flex items-center justify-center text-[22px] hover:bg-[#eef4fb] active:scale-90 transition-all cursor-pointer ${
                         !isEditingQuick && activeEmoji === emoji
                           ? 'bg-[var(--app-accent-tint)] ring-1 ring-[var(--app-accent-soft)]'
                           : ''

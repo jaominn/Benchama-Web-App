@@ -2556,7 +2556,7 @@ function DmContentSharePicker({
             </button>
           </div>
           <div
-            className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5"
+            className="benchama-stagger flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
           >
             {kind === 'post' ? (
@@ -2574,7 +2574,7 @@ function DmContentSharePicker({
                       key={post.id}
                       type="button"
                       onClick={() => onSelectPost(post)}
-                      className="w-full p-3.5 rounded-2xl bg-[#f4f7fb] hover:bg-[#eff6ff] border border-transparent hover:border-[#bfdbfe] text-left transition-colors cursor-pointer"
+                      className="animate-benchama-card w-full p-3.5 rounded-[16px] bg-[#f4f7fb] hover:bg-[#eff6ff] border border-transparent hover:border-[#bfdbfe] text-left transition-colors cursor-pointer"
                     >
                       <p className="text-[12.5px] font-bold text-[#1e293b] truncate">
                         {authorName}
@@ -2600,7 +2600,7 @@ function DmContentSharePicker({
                     key={task.id}
                     type="button"
                     onClick={() => onSelectTask(task)}
-                    className="w-full p-3.5 rounded-2xl bg-[#fffdf5] hover:bg-[#fef3c7]/60 border border-[#fde68a]/80 text-left transition-colors cursor-pointer"
+                    className="animate-benchama-card w-full p-3.5 rounded-[16px] bg-[#fffdf5] hover:bg-[#fef3c7]/60 border border-[#fde68a]/80 text-left transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[14px] font-bold text-[#1e293b] truncate">

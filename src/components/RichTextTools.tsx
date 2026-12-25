@@ -186,11 +186,11 @@ export function RichTextToolbar({
   };
 
   const btnCls =
-    'h-8 min-w-[32px] px-1.5 rounded-lg flex items-center justify-center gap-1 text-[#3d4d5e] hover:bg-white hover:text-[#1477ff] active:scale-95 transition cursor-pointer shrink-0';
+    'h-8 min-w-[32px] px-2 rounded-full flex items-center justify-center gap-1 text-[#3d4d5e] hover:bg-white hover:text-[#1477ff] active:scale-95 transition cursor-pointer shrink-0';
 
   return (
     <div className="mb-2 space-y-2">
-      <div className="flex items-center gap-0.5 rounded-2xl bg-[#f1f5f9] border border-[#e2e8f0] p-1 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-0.5 rounded-full bg-[#f1f5f9] border border-[#e2e8f0] p-1 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => wrap('[b]', '[/b]', 'ข้อความหนา')}
@@ -257,13 +257,13 @@ export function RichTextToolbar({
             <span>ขนาด</span>
           </button>
           {showSizeMenu && (
-            <div className="absolute left-0 top-full mt-1 z-30 w-32 rounded-xl bg-white border border-[#e2e8f0] shadow-lg p-1 flex flex-col gap-0.5">
+            <div className="animate-benchama-modal absolute left-0 top-full mt-1.5 z-30 w-36 rounded-[22px] bg-white border border-[#e2e8f0] shadow-lg p-1.5 flex flex-col gap-0.5">
               {(['h1', 'h2', 'body', 'sm'] as SizeChoice[]).map((sz) => (
                 <button
                   key={sz}
                   type="button"
                   onClick={() => applySize(sz)}
-                  className="text-left px-2.5 py-1.5 rounded-lg text-[#24292f] hover:bg-[#eff5ff] hover:text-[#1477ff] cursor-pointer"
+                  className="text-left px-3 py-1.5 rounded-[16px] text-[#24292f] hover:bg-[#eff5ff] hover:text-[#1477ff] cursor-pointer transition-colors"
                   style={{
                     fontSize:
                       sz === 'h1'
@@ -395,7 +395,7 @@ export function RichTextToolbar({
 
       {/* Inline Link Form */}
       {showLinkForm && (
-        <div className="rounded-2xl bg-[#f8fbff] border border-[#d6e6ff] p-3 space-y-2">
+        <div className="animate-benchama-card rounded-[24px] bg-[#f8fbff] border border-[#d6e6ff] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-[#1e3a5f]">แทรกลิงก์</span>
             <button
@@ -414,14 +414,14 @@ export function RichTextToolbar({
               if (linkError) setLinkError(null);
             }}
             placeholder="https://example.com"
-            className="w-full h-9 rounded-xl bg-white border border-[#dce6f2] px-3 text-[13px] outline-none focus:border-[#1477ff]"
+            className="w-full h-9 rounded-full bg-white border border-[#dce6f2] px-3.5 text-[13px] outline-none focus:border-[#1477ff]"
           />
           <input
             type="text"
             value={linkLabel}
             onChange={(e) => setLinkLabel(e.target.value)}
             placeholder="ข้อความที่แสดง (ไม่บังคับ)"
-            className="w-full h-9 rounded-xl bg-white border border-[#dce6f2] px-3 text-[13px] outline-none focus:border-[#1477ff]"
+            className="w-full h-9 rounded-full bg-white border border-[#dce6f2] px-3.5 text-[13px] outline-none focus:border-[#1477ff]"
           />
           {linkError && <p className="text-[12px] text-[#b42318]">{linkError}</p>}
           <div className="flex justify-end gap-2">
@@ -445,7 +445,7 @@ export function RichTextToolbar({
 
       {/* Inline Table Form */}
       {showTableForm && (
-        <div className="rounded-2xl bg-[#f8fbff] border border-[#d6e6ff] p-3 space-y-2.5">
+        <div className="animate-benchama-card rounded-[24px] bg-[#f8fbff] border border-[#d6e6ff] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-[#1e3a5f]">แทรกตาราง</span>
             <button
@@ -465,7 +465,7 @@ export function RichTextToolbar({
                 max={6}
                 value={tableRows}
                 onChange={(e) => setTableRows(Number(e.target.value) || 2)}
-                className="w-14 h-8 rounded-lg bg-white border border-[#dce6f2] px-2 text-center text-[13px]"
+                className="w-16 h-8 rounded-full bg-white border border-[#dce6f2] px-2 text-center text-[13px]"
               />
             </label>
             <label className="flex items-center gap-2">
@@ -476,7 +476,7 @@ export function RichTextToolbar({
                 max={5}
                 value={tableCols}
                 onChange={(e) => setTableCols(Number(e.target.value) || 2)}
-                className="w-14 h-8 rounded-lg bg-white border border-[#dce6f2] px-2 text-center text-[13px]"
+                className="w-16 h-8 rounded-full bg-white border border-[#dce6f2] px-2 text-center text-[13px]"
               />
             </label>
           </div>
