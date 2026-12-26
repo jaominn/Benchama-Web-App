@@ -45,6 +45,7 @@ import {
 } from './lib/benchamaSchedule';
 import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
+import { replaceSchoolHolidaysFromCloud } from './lib/benchamaHolidays';
 import {
   getShareParamFromLocation,
   getSharedContentParamFromLocation,
@@ -178,6 +179,9 @@ function AppContent() {
       },
       onDirectMessages: (cloudMessages) => {
         replaceDirectMessagesFromCloud(cloudMessages);
+      },
+      onSchoolHolidays: (cloudHolidays) => {
+        replaceSchoolHolidaysFromCloud(cloudHolidays);
       },
     });
   }, []);

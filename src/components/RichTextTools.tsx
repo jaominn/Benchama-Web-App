@@ -2684,3 +2684,64 @@ export function RichTextContent({
 
   return <div className={`leading-relaxed ${className}`}>{blocks}</div>;
 }
+
+interface TruncatableRichTextProps {
+  text: string;
+  accountsMap?: Map<string, BenchamaAccount>;
+  className?: string;
+  onSeeMore: () => void;
+  seeMoreLabel?: string;
+}
+
+export function TruncatableRichText({
+  text,
+  accountsMap,
+  className = '',
+  onSeeMore,
+  seeMoreLabel = 'ดูเพิ่มเติม',
+}: TruncatableRichTextProps) {
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      // Allow 2px tolerance for subpixel line-height rounding
+      setIsOverflowing(el.scrollHeight > el.clientHeight + 2);
+    };
+
+    measure();
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [text]);
+
+  if (!text) return null;
+
+  return (
+    <div className={className}>
+      <div
+        ref={contentRef}
+        className="line-clamp-3 overflow-hidden break-words"
+      >
+        <RichTextContent text={text} accountsMap={accountsMap} />
+      </div>
+      {isOverflowing && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSeeMore();
+          }}
+          className="mt-1 inline-flex items-center text-[13.5px] font-semibold text-[var(--app-accent)] hover:underline underline-offset-2 cursor-pointer"
+        >
+          ...{seeMoreLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+

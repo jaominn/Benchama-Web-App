@@ -694,19 +694,20 @@ export function NotificationsProvider({
                 <div className="pointer-events-auto flex items-center gap-2 shrink-0">
                   {!isManage ? (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionMenuId(null);
-                          setSelectedIds([]);
-                          setPanelMode('manage');
-                        }}
-                        disabled={items.length === 0}
-                        aria-label="จัดการการแจ้งเตือน"
-                        className="animate-benchama-modal w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white disabled:opacity-45 shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center cursor-pointer active:scale-[0.9] transition-all duration-200 disabled:cursor-not-allowed"
-                      >
-                        <List className="w-5 h-5" strokeWidth={2.2} />
-                      </button>
+                      {prefs.enabled && items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionMenuId(null);
+                            setSelectedIds([]);
+                            setPanelMode('manage');
+                          }}
+                          aria-label="จัดการการแจ้งเตือน"
+                          className="animate-benchama-modal w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center cursor-pointer active:scale-[0.9] transition-all duration-200"
+                        >
+                          <List className="w-5 h-5" strokeWidth={2.2} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -742,14 +743,14 @@ export function NotificationsProvider({
             >
               <div className="w-full max-w-[440px] md:max-w-[700px] lg:max-w-[760px] mx-auto space-y-3 benchama-stagger">
                 {!prefs.enabled ? (
-                  <div className="benchama-card animate-benchama-card px-6 py-12 text-center">
-                    <div className="w-16 h-16 rounded-full bg-[#f1f5f9] text-[#94a3b8] flex items-center justify-center mx-auto mb-4">
+                  <div className="animate-benchama-card px-6 py-16 text-center">
+                    <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
                       <Bell className="w-7 h-7" />
                     </div>
                     <p className="text-[17px] font-bold text-[#1e293b]">
                       ปิดการแจ้งเตือนอยู่
                     </p>
-                    <p className="text-[14px] text-[#64748b] mt-1 max-w-[280px] mx-auto leading-relaxed">
+                    <p className="text-[14px] text-[#5c6d80] mt-1 max-w-[280px] mx-auto leading-relaxed">
                       เปิดรับการแจ้งเตือนเพื่อไม่พลาดข้อความ แท็ก ดาว และความคิดเห็นใหม่
                     </p>
                     <button
@@ -763,14 +764,14 @@ export function NotificationsProvider({
                     </button>
                   </div>
                 ) : items.length === 0 ? (
-                  <div className="benchama-card animate-benchama-card px-6 py-14 text-center">
-                    <div className="w-16 h-16 rounded-full bg-[#f1f5f9] text-[#94a3b8] flex items-center justify-center mx-auto mb-4">
+                  <div className="animate-benchama-card px-6 py-20 text-center">
+                    <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
                       <Bell className="w-7 h-7" />
                     </div>
                     <p className="text-[17px] font-bold text-[#1e293b]">
                       ยังไม่มีการแจ้งเตือน
                     </p>
-                    <p className="text-[14px] text-[#64748b] mt-1 max-w-[280px] mx-auto leading-relaxed">
+                    <p className="text-[14px] text-[#5c6d80] mt-1 max-w-[280px] mx-auto leading-relaxed">
                       ข้อความ แท็กชื่อ ความคิดเห็น การถูกใจ และดาวจากเพื่อนจะปรากฏที่นี่
                     </p>
                   </div>

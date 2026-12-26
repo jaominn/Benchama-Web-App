@@ -1,12 +1,12 @@
-import { toggleEmojiInList, type EmojiReaction } from './benchamaReactions';
+import { toggleHeartInList, type EmojiReaction } from './benchamaReactions';
 import { DATA_EVENTS } from './benchamaEvents';
 import {
   deletePostFromCloud,
   pushPostToCloud,
   updatePostCommentsInCloud,
+  updatePostDetailsInCloud,
   updatePostReactionsInCloud,
   updatePostShareCountInCloud,
-  updatePostTextInCloud,
 } from './benchamaCloudSync';
 
 export type ReactionType = 'like' | 'love' | 'wow' | 'haha' | 'support';
@@ -28,19 +28,21 @@ export interface PostFileAttachment {
 
 export type PostReaction = EmojiReaction;
 
+export type PostAttachedCard = 'profile' | 'stars';
+
 export interface PostComment {
   id: string;
   accountId: string;
   text: string;
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
   createdAt: string;
   editedAt?: string;
   hidden?: boolean;
   reactions?: EmojiReaction[];
 }
-
-export type PostAttachedCard = 'profile' | 'stars';
 
 export interface DiscussionPost {
   id: string;
@@ -179,6 +181,11 @@ function normalizePost(raw: DiscussionPost): DiscussionPost {
     comments: Array.isArray(raw.comments)
       ? raw.comments.map((c) => ({
           ...c,
+          attachedTaskId: c.attachedTaskId ?? null,
+          attachedCard:
+            c.attachedCard === 'profile' || c.attachedCard === 'stars'
+              ? c.attachedCard
+              : null,
           reactions: normalizeReactionArray(c.reactions),
         }))
       : [],
@@ -254,13 +261,17 @@ export function incrementPostShareCount(postId: string): DiscussionPost[] {
   return listPosts();
 }
 
-export function deletePost(postId: string, accountId: string): DiscussionPost[] {
+export function deletePost(
+  postId: string,
+  accountId: string,
+  allowModeratorDelete = false
+): DiscussionPost[] {
   const existing = readPosts();
   const canDelete = existing.some(
-    (p) => p.id === postId && p.createdByAccountId === accountId
+    (p) => p.id === postId && (allowModeratorDelete || p.createdByAccountId === accountId)
   );
   const next = existing.filter(
-    (p) => !(p.id === postId && p.createdByAccountId === accountId)
+    (p) => !(p.id === postId && (allowModeratorDelete || p.createdByAccountId === accountId))
   );
   writePosts(next);
   if (canDelete) {
@@ -272,14 +283,14 @@ export function deletePost(postId: string, accountId: string): DiscussionPost[] 
 export function togglePostReaction(
   postId: string,
   accountId: string,
-  emoji: string
+  _emoji?: string
 ): DiscussionPost[] {
   const posts = readPosts();
   const idx = posts.findIndex((p) => p.id === postId);
   if (idx === -1) return listPosts();
 
   const post = normalizePost(posts[idx]);
-  const nextReactions = toggleEmojiInList(post.reactions, accountId, emoji);
+  const nextReactions = toggleHeartInList(post.reactions, accountId);
   posts[idx] = {
     ...post,
     reactions: nextReactions,
@@ -293,7 +304,7 @@ export function toggleCommentReaction(
   postId: string,
   commentId: string,
   accountId: string,
-  emoji: string
+  _emoji?: string
 ): DiscussionPost[] {
   const posts = readPosts();
   const idx = posts.findIndex((p) => p.id === postId);
@@ -304,7 +315,7 @@ export function toggleCommentReaction(
     comment.id === commentId
       ? {
           ...comment,
-          reactions: toggleEmojiInList(comment.reactions, accountId, emoji),
+          reactions: toggleHeartInList(comment.reactions, accountId),
         }
       : comment
   );
@@ -323,12 +334,16 @@ export function addPostComment(params: {
   text: string;
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
   const imageDataUrl = params.imageDataUrl ?? null;
   const fileAttachment = params.fileAttachment ?? null;
-  if (!text && !imageDataUrl && !fileAttachment) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+  const attachedTaskId = params.attachedTaskId ?? null;
+  const attachedCard = params.attachedCard ?? null;
+  if (!text && !imageDataUrl && !fileAttachment && !attachedTaskId && !attachedCard) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบสิ่งที่ต้องการ' };
   }
 
   const posts = readPosts();
@@ -344,6 +359,8 @@ export function addPostComment(params: {
     text: text.slice(0, 4000),
     imageDataUrl,
     fileAttachment,
+    attachedTaskId,
+    attachedCard,
     createdAt: new Date().toISOString(),
     reactions: [],
   };
@@ -359,6 +376,10 @@ export function updatePost(params: {
   postId: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
   const posts = readPosts();
@@ -369,22 +390,46 @@ export function updatePost(params: {
     return { ok: false, error: 'คุณไม่มีสิทธิ์แก้ไขโพสต์นี้' };
   }
   const existing = normalizePost(posts[idx]);
+  const nextImage =
+    params.imageDataUrl !== undefined ? params.imageDataUrl : existing.imageDataUrl;
+  const nextFile =
+    params.fileAttachment !== undefined ? params.fileAttachment : existing.fileAttachment;
+  const nextTaskId =
+    params.attachedTaskId !== undefined ? params.attachedTaskId : existing.attachedTaskId;
+  const nextCard =
+    params.attachedCard !== undefined ? params.attachedCard : existing.attachedCard ?? null;
+
   const hasAttachment =
-    Boolean(existing.imageDataUrl) ||
-    Boolean(existing.fileAttachment) ||
-    Boolean(existing.attachedTaskId);
+    Boolean(nextImage) ||
+    Boolean(nextFile) ||
+    Boolean(nextTaskId) ||
+    Boolean(nextCard);
   if (!text && !hasAttachment) {
-    return { ok: false, error: 'กรุณาเขียนข้อความอย่างน้อย 1 ตัวอักษร' };
+    return {
+      ok: false,
+      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด หรือชิ้นงานอย่างน้อย 1 อย่าง',
+    };
   }
   const nextText = text.slice(0, 4000);
   const editedAt = new Date().toISOString();
   posts[idx] = {
     ...existing,
     text: nextText,
+    imageDataUrl: nextImage,
+    fileAttachment: nextFile,
+    attachedTaskId: nextTaskId,
+    attachedCard: nextCard,
     editedAt,
   };
   writePosts(posts);
-  void updatePostTextInCloud(params.postId, nextText, editedAt);
+  void updatePostDetailsInCloud(params.postId, {
+    text: nextText,
+    imageDataUrl: nextImage,
+    fileAttachment: nextFile,
+    attachedTaskId: nextTaskId,
+    attachedCard: nextCard,
+    editedAt,
+  });
   return { ok: true, posts: listPosts() };
 }
 
@@ -395,6 +440,8 @@ export function updatePostComment(params: {
   text: string;
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
   const posts = readPosts();
@@ -414,7 +461,11 @@ export function updatePostComment(params: {
         params.fileAttachment !== undefined
           ? params.fileAttachment
           : c.fileAttachment ?? null;
-      if (!text && !nextImg && !nextFile) {
+      const nextTaskId =
+        params.attachedTaskId !== undefined ? params.attachedTaskId : c.attachedTaskId ?? null;
+      const nextCard =
+        params.attachedCard !== undefined ? params.attachedCard : c.attachedCard ?? null;
+      if (!text && !nextImg && !nextFile && !nextTaskId && !nextCard) {
         emptyError = true;
         return c;
       }
@@ -423,13 +474,15 @@ export function updatePostComment(params: {
         text: text.slice(0, 4000),
         imageDataUrl: nextImg,
         fileAttachment: nextFile,
+        attachedTaskId: nextTaskId,
+        attachedCard: nextCard,
         editedAt: new Date().toISOString(),
       };
     }
     return c;
   });
   if (emptyError) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบสิ่งที่ต้องการ' };
   }
   if (!found) {
     return { ok: false, error: 'แก้ไขได้เฉพาะความคิดเห็นของตัวเองเท่านั้น' };
@@ -472,7 +525,8 @@ export function toggleHidePostComment(params: {
 export function deletePostComment(
   postId: string,
   commentId: string,
-  accountId: string
+  accountId: string,
+  allowModeratorDelete = false
 ): DiscussionPost[] {
   const posts = readPosts();
   const idx = posts.findIndex((p) => p.id === postId);
@@ -480,7 +534,13 @@ export function deletePostComment(
 
   const post = normalizePost(posts[idx]);
   const nextComments = post.comments.filter(
-    (c) => !(c.id === commentId && c.accountId === accountId)
+    (c) =>
+      !(
+        c.id === commentId &&
+        (allowModeratorDelete ||
+          c.accountId === accountId ||
+          post.createdByAccountId === accountId)
+      )
   );
   posts[idx] = {
     ...post,
@@ -506,11 +566,24 @@ export function fileToPostAttachment(file: File): Promise<PostFileAttachment> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
     reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const head = dataUrl.slice(0, 64).toLowerCase();
+      if (
+        !dataUrl.startsWith('data:') ||
+        head.startsWith('data:text/html') ||
+        head.startsWith('data:application/xhtml') ||
+        head.startsWith('data:image/svg') ||
+        head.startsWith('data:text/javascript') ||
+        head.startsWith('data:application/javascript')
+      ) {
+        reject(new Error('ไม่รองรับไฟล์ประเภทนี้อัพโหลดเพื่อความปลอดภัย'));
+        return;
+      }
       resolve({
         name: file.name,
         mimeType: file.type || 'application/octet-stream',
         size: file.size,
-        dataUrl: String(reader.result),
+        dataUrl,
       });
     };
     reader.readAsDataURL(file);

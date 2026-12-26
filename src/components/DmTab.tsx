@@ -117,12 +117,6 @@ import {
   formatStarCount,
   getProfileStarCount,
 } from '../lib/benchamaStars';
-import {
-  resolveCardFoil,
-  resolveCardStyle,
-  resolveCardTexture,
-} from '../lib/benchamaTheme';
-import { ActivityOverviewCard } from './ActivityOverviewCard';
 import { DmEditChatPage } from './DmEditChatPage';
 import { DmEmojiModal } from './DmEmojiModal';
 import {
@@ -133,13 +127,12 @@ import { DmThemeBackdrop } from './DmThemeBackdrop';
 import { DmWaveformAudioPlayer } from './DmWaveformAudioPlayer';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { MentionText } from './MentionTools';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
 import { ShareCardView } from './ShareCardView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { SharedContentDetailView } from './SharedContentDetailView';
-import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
-import { UserPostsSection } from './UserPostsSection';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -723,7 +716,7 @@ function DmChatOverlay({
   );
 
   // Profile preview & re-share state
-  const [previewProfile, setPreviewProfile] = useState<BenchamaAccount | null>(null);
+  const { openProfile: setPreviewProfile } = useProfilePreview();
   const [shareCardTarget, setShareCardTarget] = useState<BenchamaAccount | null>(null);
   const [sharePickerCard, setSharePickerCard] = useState<DmSharedCard | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -1981,103 +1974,6 @@ function DmChatOverlay({
           </ViewportPortal>
         )}
 
-        {/* Full-screen 3D Profile Preview when tapping a shared profile/star card */}
-        {previewProfile && (
-          <ViewportPortal lockScroll>
-            <div
-              className="fixed inset-0 z-[75] bg-slate-900/38 backdrop-blur-[3px] overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y"
-              role="dialog"
-              aria-modal="true"
-              aria-label="การ์ด BenchamaID ของผู้ใช้"
-              onClick={() => setPreviewProfile(null)}
-            >
-              <div className="min-h-full w-full flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6">
-                <div
-                  className="my-auto w-full max-w-[440px] min-w-0 py-1 pb-8 animate-benchama-modal"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="sticky top-2 z-30 flex justify-end mb-3 pointer-events-none">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewProfile(null)}
-                      aria-label="ปิดหน้าต่าง"
-                      className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.12)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.94] transition-all"
-                    >
-                      <X className="w-5 h-5" strokeWidth={2.3} />
-                    </button>
-                  </div>
-                  <StudentIdCard3D
-                    account={previewProfile}
-                    foilId={resolveCardFoil(previewProfile.profile.cardFoil)}
-                    textureId={resolveCardTexture(previewProfile.profile.cardTexture)}
-                    cardStyle={resolveCardStyle(previewProfile.profile.cardStyle)}
-                  />
-                  {previewProfile.id !== account.id && previewProfile.id !== peer.id ? (
-                    isOfficialSystemAccount(previewProfile.handle) ? (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() => setShareCardTarget(previewProfile)}
-                          className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
-                        >
-                          <Share2 className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0" />
-                          <span className="truncate">แชร์โปรไฟล์</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mt-3 grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setShareCardTarget(previewProfile)}
-                          className="w-full h-[48px] px-3 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
-                        >
-                          <Share2 className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                          <span className="truncate">แชร์โปรไฟล์</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const id = previewProfile.id;
-                            setPreviewProfile(null);
-                            onOpenPeer(id);
-                          }}
-                          className="w-full h-[48px] px-3 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white shadow-[0_8px_24px_var(--app-accent-shadow)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
-                        >
-                          <Send className="w-4 h-4 shrink-0" />
-                          <span className="truncate">เปิดแชท</span>
-                        </button>
-                      </div>
-                    )
-                  ) : (
-                    <div className="mt-3">
-                      <button
-                        type="button"
-                        onClick={() => setShareCardTarget(previewProfile)}
-                        className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                        <span className="truncate">แชร์โปรไฟล์</span>
-                      </button>
-                    </div>
-                  )}
-                  {!isOfficialSystemAccount(previewProfile.handle) && (
-                    <ActivityOverviewCard
-                      account={previewProfile}
-                      isOwner={previewProfile.id === account.id}
-                      viewerAccount={account}
-                      compactMobile
-                    />
-                  )}
-                  <UserPostsSection
-                    targetAccount={previewProfile}
-                    viewerAccount={account}
-                  />
-                </div>
-              </div>
-            </div>
-          </ViewportPortal>
-        )}
-
         {shareCardTarget && (
           <ShareCardView
             account={shareCardTarget}
@@ -2085,7 +1981,6 @@ function DmChatOverlay({
             onClose={() => setShareCardTarget(null)}
             onOpenDm={(peerId) => {
               setShareCardTarget(null);
-              setPreviewProfile(null);
               onOpenPeer(peerId);
             }}
           />
@@ -2427,16 +2322,18 @@ function DmMessageBubble({
                       : undefined
                   }
                 >
-                  {msg.fileAttachment && (
-                    <a
-                      href={msg.fileAttachment.dataUrl}
-                      download={msg.fileAttachment.name}
-                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition-colors ${
-                        isMine
-                          ? 'bg-white/18 hover:bg-white/25 text-white'
-                          : 'bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831]'
-                      }`}
-                    >
+                  {msg.fileAttachment &&
+                    msg.fileAttachment.dataUrl.startsWith('data:') && (
+                      <a
+                        href={msg.fileAttachment.dataUrl}
+                        download={msg.fileAttachment.name}
+                        rel="noopener noreferrer"
+                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] transition-colors ${
+                          isMine
+                            ? 'bg-white/18 hover:bg-white/25 text-white'
+                            : 'bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831]'
+                        }`}
+                      >
                       <FileText className="w-4 h-4 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold truncate max-w-[180px]">

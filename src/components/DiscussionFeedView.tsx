@@ -18,15 +18,16 @@ import {
   X,
 } from './AppIcons';
 import { DmSharedCardBubble } from './DmSharedCardView';
-import { EmojiReactionControl } from './EmojiReactionBar';
+import { HeartLikeControl } from './EmojiReactionBar';
 import { sendMentionNotifications } from './MentionTools';
-import { RichTextContent, RichTextEditor } from './RichTextTools';
+import { RichTextEditor, TruncatableRichText } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import {
+  isModeratorDeleteAccount,
   resizeImageFileToDataUrl,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -87,9 +88,8 @@ export function DiscussionFeedView({
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
-  const [editingPostText, setEditingPostText] = useState('');
 
-  // Compose modal state
+  // Compose / Edit modal state
   const [postText, setPostText] = useState('');
   const [postImage, setPostImage] = useState<string | null>(null);
   const [postFile, setPostFile] = useState<PostFileAttachment | null>(null);
@@ -113,6 +113,19 @@ export function DiscussionFeedView({
     return () => window.clearTimeout(t);
   }, [shareNotice]);
 
+  // Reset form when opening create compose modal after closing an edit or fresh open
+  useEffect(() => {
+    if (isComposeOpen && !editingPostId) {
+      setPostText('');
+      setPostImage(null);
+      setPostFile(null);
+      setAttachedTaskId(null);
+      setAttachedCard(null);
+      setShowTaskPicker(false);
+      setComposeError(null);
+    }
+  }, [isComposeOpen, editingPostId]);
+
   const accountsList = useMemo(() => Array.from(accountsMap.values()), [accountsMap]);
 
   const tasksMap = useMemo(() => {
@@ -122,8 +135,10 @@ export function DiscussionFeedView({
   }, [tasks]);
 
   const selectedTask = attachedTaskId ? tasksMap.get(attachedTaskId) ?? null : null;
+  const isPostModalOpen = isComposeOpen || Boolean(editingPostId);
 
   const resetAndCloseCompose = () => {
+    setEditingPostId(null);
     setPostText('');
     setPostImage(null);
     setPostFile(null);
@@ -131,7 +146,7 @@ export function DiscussionFeedView({
     setAttachedCard(null);
     setShowTaskPicker(false);
     setComposeError(null);
-    onCloseCompose();
+    if (isComposeOpen) onCloseCompose();
   };
 
   const handleImagePick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -164,9 +179,29 @@ export function DiscussionFeedView({
     }
   };
 
-  const handleCreatePost = (e: FormEvent) => {
+  const handleSubmitPostModal = (e: FormEvent) => {
     e.preventDefault();
     setComposeError(null);
+
+    if (editingPostId) {
+      const res = updatePost({
+        postId: editingPostId,
+        accountId: account.id,
+        text: postText,
+        imageDataUrl: postImage,
+        fileAttachment: postFile,
+        attachedTaskId,
+        attachedCard,
+      });
+      if (!res.ok) {
+        setComposeError(res.error);
+        return;
+      }
+      setPosts(res.posts);
+      resetAndCloseCompose();
+      return;
+    }
+
     const res = createPost({
       createdByAccountId: account.id,
       text: postText,
@@ -191,33 +226,27 @@ export function DiscussionFeedView({
     resetAndCloseCompose();
   };
 
+  const canModDelete = isModeratorDeleteAccount(account.handle);
+
   const handleDeletePost = (postId: string) => {
     setOpenMenuPostId(null);
-    setPosts(deletePost(postId, account.id));
+    setPosts(deletePost(postId, account.id, canModDelete));
   };
 
   const handleStartEditPost = (post: DiscussionPost) => {
     setOpenMenuPostId(null);
     setEditingPostId(post.id);
-    setEditingPostText(post.text);
+    setPostText(post.text);
+    setPostImage(post.imageDataUrl);
+    setPostFile(post.fileAttachment);
+    setAttachedTaskId(post.attachedTaskId);
+    setAttachedCard(post.attachedCard ?? null);
+    setShowTaskPicker(false);
+    setComposeError(null);
   };
 
-  const handleSaveEditPost = (e: FormEvent, postId: string) => {
-    e.preventDefault();
-    const res = updatePost({
-      postId,
-      accountId: account.id,
-      text: editingPostText,
-    });
-    if (res.ok) {
-      setPosts(res.posts);
-      setEditingPostId(null);
-      setEditingPostText('');
-    }
-  };
-
-  const handleReact = (postId: string, emoji: string) => {
-    setPosts(togglePostReaction(postId, account.id, emoji));
+  const handleReact = (postId: string) => {
+    setPosts(togglePostReaction(postId, account.id));
   };
 
   const displayName = account.profile.displayName || account.handle;
@@ -278,7 +307,22 @@ export function DiscussionFeedView({
           return (
             <article
               key={post.id}
-              className="benchama-card animate-benchama-card px-5 py-5 sm:px-6"
+              onClick={(e) => {
+                const target = e.target as HTMLElement | null;
+                if (
+                  target?.closest(
+                    'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
+                  )
+                ) {
+                  return;
+                }
+                const sel = window.getSelection();
+                if (sel && sel.type === 'Range' && sel.toString().length > 0) {
+                  return;
+                }
+                setDetailTarget({ kind: 'post', id: post.id });
+              }}
+              className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 cursor-pointer"
             >
               {/* Author Header */}
               <div className="flex items-start justify-between gap-3">
@@ -321,7 +365,7 @@ export function DiscussionFeedView({
                   </div>
                 </button>
 
-                {isOwner && (
+                {(isOwner || canModDelete) && (
                   <div className="relative shrink-0">
                     <button
                       type="button"
@@ -341,21 +385,26 @@ export function DiscussionFeedView({
                       <>
                         <div
                           className="fixed inset-0 z-30"
-                          onClick={() => setOpenMenuPostId(null)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuPostId(null);
+                          }}
                         />
                         <div
                           role="menu"
                           className="animate-benchama-modal origin-top-right absolute right-0 top-8 z-40 min-w-[144px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
                         >
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => handleStartEditPost(post)}
-                            className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4 text-[#5f7690]" />
-                            <span>แก้ไข</span>
-                          </button>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleStartEditPost(post)}
+                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4 text-[#5f7690]" />
+                              <span>แก้ไข</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             role="menuitem"
@@ -372,49 +421,14 @@ export function DiscussionFeedView({
                 )}
               </div>
 
-              {/* Post Body Text (or Inline Edit Form) */}
-              {editingPostId === post.id ? (
-                <form
-                  onSubmit={(e) => handleSaveEditPost(e, post.id)}
-                  className="mt-3 space-y-2.5"
-                >
-                  <RichTextEditor
-                    value={editingPostText}
-                    onChange={setEditingPostText}
-                    placeholder="แก้ไขข้อความโพสต์..."
-                    minHeightClass="min-h-[88px]"
-                    autoFocus
-                    ariaLabel="แก้ไขข้อความโพสต์"
-                    accounts={accountsList}
-                    excludeAccountId={account.id}
-                  />
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingPostId(null);
-                        setEditingPostText('');
-                      }}
-                      className="h-[40px] px-4 rounded-full text-[13.5px] font-medium text-[#5f7690] hover:bg-slate-100 cursor-pointer"
-                    >
-                      ยกเลิก
-                    </button>
-                    <button
-                      type="submit"
-                      className="benchama-primary-btn h-[40px] px-5 text-[13.5px] font-semibold cursor-pointer"
-                    >
-                      บันทึก
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                post.text && (
-                  <RichTextContent
-                    text={post.text}
-                    accountsMap={accountsMap}
-                    className="mt-3 text-[15px] text-[#2e353d]"
-                  />
-                )
+              {/* Post Body Text */}
+              {post.text && (
+                <TruncatableRichText
+                  text={post.text}
+                  accountsMap={accountsMap}
+                  className="mt-3 text-[15px] text-[#2e353d]"
+                  onSeeMore={() => setDetailTarget({ kind: 'post', id: post.id })}
+                />
               )}
 
               {/* Attached Image */}
@@ -433,10 +447,11 @@ export function DiscussionFeedView({
               )}
 
               {/* Attached File */}
-              {post.fileAttachment && (
+              {post.fileAttachment && post.fileAttachment.dataUrl.startsWith('data:') && (
                 <a
                   href={post.fileAttachment.dataUrl}
                   download={post.fileAttachment.name}
+                  rel="noopener noreferrer"
                   className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[#f4f7fb] hover:bg-[#ebf1f8] px-4 py-3 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -456,33 +471,44 @@ export function DiscussionFeedView({
                 </a>
               )}
 
-              {/* Attached Task Preview */}
+              {/* Attached Task Preview (clickable to open Task Detail) */}
               {post.attachedTaskId && (
-                <div className="mt-3 rounded-2xl bg-[#f5f9ff] border border-[#dce9fb] px-4 py-3">
+                <div className="mt-3">
                   {attachedTask ? (
-                    <div className="flex items-start gap-2.5">
-                      <span className="w-8 h-8 rounded-full bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
-                        <ClipboardList className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
-                          งานที่แนบ{attachedTask.subject.trim() ? ` · ${attachedTask.subject}` : ''}
-                        </p>
-                        <p className="text-[14.5px] font-bold text-[#2b3036] break-words">
-                          {attachedTask.title}
-                        </p>
-                        <p className="text-[12px] text-[#5f7690] tabular-nums">
-                          {attachedTask.dueDate
-                            ? `กำหนดส่ง ${formatThaiDateFromKey(attachedTask.dueDate)}`
-                            : `สั่งงาน ${formatThaiDateFromKey(attachedTask.assignedDate)}`}
-                          {' · '}ทำแล้ว {attachedTask.completions.length} คน
-                        </p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDetailTarget({ kind: 'task', id: attachedTask.id });
+                      }}
+                      className="block w-full text-left rounded-2xl bg-[#f5f9ff] hover:bg-[#ebf3ff] border border-[#dce9fb] px-4 py-3 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className="w-8 h-8 rounded-full bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                          <ClipboardList className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
+                            งานที่แนบ{attachedTask.subject.trim() ? ` · ${attachedTask.subject}` : ''}
+                          </p>
+                          <p className="text-[14.5px] font-bold text-[#2b3036] break-words">
+                            {attachedTask.title}
+                          </p>
+                          <p className="text-[12px] text-[#5f7690] tabular-nums">
+                            {attachedTask.dueDate
+                              ? `กำหนดส่ง ${formatThaiDateFromKey(attachedTask.dueDate)}`
+                              : `สั่งงาน ${formatThaiDateFromKey(attachedTask.assignedDate)}`}
+                            {' · '}ทำแล้ว {attachedTask.completions.length} คน
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    </button>
                   ) : (
-                    <p className="text-[13px] text-[#6d7e91]">
-                      งานที่แนบไว้ถูกลบออกจากหน้างานแล้ว
-                    </p>
+                    <div className="rounded-2xl bg-[#f5f9ff] border border-[#dce9fb] px-4 py-3">
+                      <p className="text-[13px] text-[#6d7e91]">
+                        งานที่แนบไว้ถูกลบออกจากหน้างานแล้ว
+                      </p>
+                    </div>
                   )}
                 </div>
               )}
@@ -505,11 +531,12 @@ export function DiscussionFeedView({
 
               {/* Reactions, Comments Popup & Share Summary Bar */}
               <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <EmojiReactionControl
+                <HeartLikeControl
                   currentAccountId={account.id}
                   reactions={post.reactions}
                   accountsMap={accountsMap}
-                  onReact={(emoji) => handleReact(post.id, emoji)}
+                  ownerAccountId={post.createdByAccountId}
+                  onToggleLike={() => handleReact(post.id)}
                 />
 
                 <div className="flex items-center gap-1.5">
@@ -556,8 +583,8 @@ export function DiscussionFeedView({
         })
       )}
 
-      {/* Compose Post Modal */}
-      {isComposeOpen && (
+      {/* Compose / Edit Post Modal */}
+      {isPostModalOpen && (
         <ViewportPortal lockScroll>
           <div
             className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
@@ -575,7 +602,7 @@ export function DiscussionFeedView({
                 id="compose-post-title"
                 className="text-[20px] font-bold text-[#313538]"
               >
-                โพสต์พูดคุยใหม่
+                {editingPostId ? 'แก้ไขโพสต์พูดคุย' : 'โพสต์พูดคุยใหม่'}
               </h2>
               <button
                 type="button"
@@ -597,7 +624,7 @@ export function DiscussionFeedView({
               </div>
             )}
 
-            <form onSubmit={handleCreatePost} className="space-y-3.5">
+            <form onSubmit={handleSubmitPostModal} className="space-y-3.5">
               <RichTextEditor
                 value={postText}
                 onChange={(next) => {
@@ -829,7 +856,7 @@ export function DiscussionFeedView({
                   type="submit"
                   className="benchama-primary-btn h-[48px] px-7 text-[15px] font-semibold cursor-pointer"
                 >
-                  โพสต์
+                  {editingPostId ? 'บันทึกการแก้ไข' : 'โพสต์'}
                 </button>
               </div>
             </form>

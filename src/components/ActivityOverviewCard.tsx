@@ -12,6 +12,7 @@ import {
 } from './AppIcons';
 import {
   formatRoomSyncCode,
+  isModeratorDeleteAccount,
   resolveDataVisibility,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -78,6 +79,7 @@ const PASTEL_BTN: Record<
 interface ActivityHistoryModalProps {
   account: BenchamaAccount;
   isOwner: boolean;
+  viewerAccount?: BenchamaAccount | null;
   initialTab?: ActivityTabKey;
   visibleTabs?: ActivityTabKey[];
   onClose: () => void;
@@ -88,12 +90,14 @@ interface ActivityHistoryModalProps {
 export function ActivityHistoryModal({
   account,
   isOwner,
+  viewerAccount,
   initialTab = 'attendance',
   visibleTabs = ['attendance', 'completed', 'created'],
   onClose,
   onDataChanged,
   onOpenDataControls,
 }: ActivityHistoryModalProps) {
+  const canModDelete = isModeratorDeleteAccount(viewerAccount?.handle);
   const safeInitialTab = visibleTabs.includes(initialTab)
     ? initialTab
     : visibleTabs[0] ?? 'attendance';
@@ -214,7 +218,7 @@ export function ActivityHistoryModal({
   };
 
   const handleDeleteCreatedTask = (taskId: string) => {
-    deleteTask(taskId, account.id);
+    deleteTask(taskId, viewerAccount?.id ?? account.id, canModDelete);
     if (editingTaskId === taskId) {
       setEditingTaskId(null);
     }
@@ -675,8 +679,8 @@ export function ActivityHistoryModal({
                         </p>
                       </div>
 
-                      {isOwner &&
-                        (isIsoEditable(task.createdAt) ? (
+                      {(isOwner || canModDelete) &&
+                        (isOwner && isIsoEditable(task.createdAt) ? (
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
@@ -686,6 +690,17 @@ export function ActivityHistoryModal({
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCreatedTask(task.id)}
+                              aria-label="ลบงาน"
+                              className="w-8 h-8 rounded-full hover:bg-[#fff1f2] text-[#8492a2] hover:text-[#b42318] flex items-center justify-center cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : canModDelete ? (
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleDeleteCreatedTask(task.id)}
@@ -1000,6 +1015,7 @@ export function ActivityOverviewCard({
         <ActivityHistoryModal
           account={account}
           isOwner={isOwner}
+          viewerAccount={viewerAccount}
           initialTab={modalTab}
           visibleTabs={visibleTabs}
           onClose={() => setModalTab(null)}

@@ -10,4 +10,5 @@ export const DATA_EVENTS = {
   profileStars: 'benchama:profile-stars-updated',
   directMessages: 'benchama:dm-updated',
   notificationPrefs: 'benchama:notification-prefs-updated',
+  holidays: 'benchama:holidays-updated',
 } as const;

@@ -2,13 +2,22 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  CalendarDays,
   Check,
   ChevronRight,
   History,
   Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
   X,
 } from './AppIcons';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import {
+  GRADE_OPTIONS,
+  ROOM_OPTIONS,
+  type BenchamaAccount,
+} from '../lib/benchamaAuth';
+import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   ATTENDANCE_META,
@@ -16,9 +25,21 @@ import {
   type AttendanceRecord,
   type AttendanceStatus,
   formatThaiDate,
+  formatThaiDateFromKey,
   formatThaiTime,
+  getTodayDateKey,
   saveTodayAttendance,
 } from '../lib/benchamaData';
+import {
+  deleteSchoolHoliday,
+  evaluateAttendanceVisibility,
+  isBenchamaOfficialAdmin,
+  listSchoolHolidays,
+  saveSchoolHoliday,
+  type SchoolHolidayMode,
+  type SchoolHolidayRule,
+  type SchoolHolidayScope,
+} from '../lib/benchamaHolidays';
 import {
   filterExamsForStudent,
   getActiveScheduleDisplay,
@@ -89,10 +110,20 @@ export function HomeTab({
   const [showExamDetailModal, setShowExamDetailModal] = useState(false);
   const [editingClassEntry, setEditingClassEntry] =
     useState<ClassScheduleEntry | null>(null);
+  const [holidays, setHolidays] = useState<SchoolHolidayRule[]>(() =>
+    listSchoolHolidays()
+  );
+  const [showHolidayManager, setShowHolidayManager] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setHolidays(listSchoolHolidays());
+    window.addEventListener(DATA_EVENTS.holidays, sync);
+    return () => window.removeEventListener(DATA_EVENTS.holidays, sync);
   }, []);
 
   const filteredExamData = useMemo(
@@ -242,9 +273,24 @@ export function HomeTab({
     setError(null);
   };
 
+  const isOfficialHolidayAdmin = isBenchamaOfficialAdmin(account.handle);
+  const attendanceVisibility = useMemo(
+    () =>
+      evaluateAttendanceVisibility(
+        now,
+        account.profile,
+        account.handle,
+        holidays
+      ),
+    [now, account.profile, account.handle, holidays]
+  );
+  const showAttendanceCard = attendanceVisibility.show;
+  const hasLeftColumn = showAttendanceCard || isOfficialHolidayAdmin;
+
   const { t } = useAppLanguage();
   const handlePullRefresh = () => {
     setNow(new Date());
+    setHolidays(listSchoolHolidays());
     return onRefresh?.();
   };
 
@@ -286,15 +332,22 @@ export function HomeTab({
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.5rem)' }}
       >
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start">
-        {/* Attendance card */}
+      <div
+        className={
+          hasLeftColumn
+            ? 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start'
+            : 'max-w-[540px] mx-auto'
+        }
+      >
+        {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
+        {showAttendanceCard ? (
         <section className="benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
         <div className="flex items-baseline justify-between gap-3 mb-4">
           <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
             {t('วันนี้มาเรียนไหม?', 'Attending today?')}
           </h2>
           <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
-            {formatThaiDate()}
+            {formatThaiDate(now)}
           </span>
         </div>
 
@@ -460,7 +513,7 @@ export function HomeTab({
           <div
             className={`${
               todayRecord ? 'mt-3.5 pt-3' : 'mt-5 pt-3.5'
-            } border-t border-slate-100`}
+            } border-t border-slate-100 space-y-2`}
           >
             <button
               type="button"
@@ -470,9 +523,52 @@ export function HomeTab({
               <History className="w-4 h-4 text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
               <span>แก้ไขข้อมูลเกี่ยวกับการมาเรียน</span>
             </button>
+            {isOfficialHolidayAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowHolidayManager(true)}
+                className="w-full h-[40px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[13.5px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+              >
+                <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                <span>จัดการวันหยุด / วันที่แสดงคำถาม</span>
+              </button>
+            )}
           </div>
         )}
       </section>
+        ) : isOfficialHolidayAdmin ? (
+          <section className="benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1d4ed8]">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>บัญชีทางการ @benchamarachuthit</span>
+                </div>
+                <h2 className="mt-1 text-[18px] font-bold text-[#222831]">
+                  วันนี้ซ่อนคำถาม &ldquo;วันนี้มาเรียนไหม?&rdquo;
+                </h2>
+                <p className="mt-0.5 text-[13.5px] text-[#5c6d80]">
+                  {attendanceVisibility.matchedRule?.title
+                    ? `กำหนดการ: ${attendanceVisibility.matchedRule.title}`
+                    : attendanceVisibility.isWeekend
+                      ? 'วันเสาร์ - อาทิตย์ (ซ่อนอัตโนมัติ)'
+                      : 'กำหนดให้ซ่อนสำหรับบัญชีนี้วันนี้'}
+                </p>
+              </div>
+              <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
+                {formatThaiDate(now)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHolidayManager(true)}
+              className="mt-4 w-full h-[42px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[14px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+            >
+              <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <span>จัดการวันหยุด / วันที่แสดงคำถาม</span>
+            </button>
+          </section>
+        ) : null}
 
       {/* Exam-day view (filtered to student's class from BenchamaID) OR Regular class-day view */}
       <section className="space-y-3" aria-label="คาบเรียนและสอบถัดไป">
@@ -884,7 +980,393 @@ export function HomeTab({
           onDataChanged={(record) => onRecordChange(record)}
         />
       )}
+
+      {isOfficialHolidayAdmin && showHolidayManager && (
+        <SchoolHolidayManagerModal
+          accountId={account.id}
+          defaultDateKey={getTodayDateKey(now)}
+          rules={holidays}
+          onRulesChange={setHolidays}
+          onClose={() => setShowHolidayManager(false)}
+        />
+      )}
       </div>
     </PullToRefresh>
   );
 }
+
+interface SchoolHolidayManagerModalProps {
+  accountId: string;
+  defaultDateKey: string;
+  rules: SchoolHolidayRule[];
+  onRulesChange: (next: SchoolHolidayRule[]) => void;
+  onClose: () => void;
+}
+
+function SchoolHolidayManagerModal({
+  accountId,
+  defaultDateKey,
+  rules,
+  onRulesChange,
+  onClose,
+}: SchoolHolidayManagerModalProps) {
+  const [dateKey, setDateKey] = useState(defaultDateKey);
+  const [mode, setMode] = useState<SchoolHolidayMode>('hide');
+  const [scope, setScope] = useState<SchoolHolidayScope>('all');
+  const [selectedGrades, setSelectedGrades] = useState<string[]>([]);
+  const [activeRoomGrade, setActiveRoomGrade] = useState<string>('ม.4');
+  const [selectedRooms, setSelectedRooms] = useState<string[]>([]);
+  const [title, setTitle] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const toggleGrade = (grade: string) => {
+    setFormError(null);
+    setSelectedGrades((prev) =>
+      prev.includes(grade) ? prev.filter((g) => g !== grade) : [...prev, grade]
+    );
+  };
+
+  const toggleRoom = (roomToken: string) => {
+    setFormError(null);
+    setSelectedRooms((prev) =>
+      prev.includes(roomToken)
+        ? prev.filter((r) => r !== roomToken)
+        : [...prev, roomToken]
+    );
+  };
+
+  const handleSaveRule = (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    const targets =
+      scope === 'grade'
+        ? selectedGrades
+        : scope === 'room'
+          ? selectedRooms
+          : [];
+    const res = saveSchoolHoliday({
+      dateKey,
+      mode,
+      scope,
+      targets,
+      title,
+      createdByAccountId: accountId,
+    });
+    if (!res.ok) {
+      setFormError(res.error);
+      return;
+    }
+    onRulesChange(res.rules);
+    setTitle('');
+    setSelectedGrades([]);
+    setSelectedRooms([]);
+  };
+
+  return (
+    <ViewportPortal lockScroll>
+      <div
+        className="fixed inset-0 z-[75] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="holiday-manager-title"
+        onClick={onClose}
+      >
+        <div
+          className="benchama-card animate-benchama-modal my-auto w-full max-w-[480px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col p-5 sm:p-6"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-start justify-between gap-3 mb-4 shrink-0">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1d4ed8]">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>เฉพาะบัญชี @benchamarachuthit</span>
+              </div>
+              <h3
+                id="holiday-manager-title"
+                className="mt-0.5 text-[19px] font-bold text-[#222831]"
+              >
+                จัดการวันหยุดและวันที่แสดงคำถามมาเรียน
+              </h3>
+              <p className="mt-0.5 text-[12.5px] text-[#5c6d80]">
+                ค่าเริ่มต้นแสดง จ.-ศ. และซ่อน ส.-อา. สามารถเพิ่มวันหยุดหรือเปิดแสดงเฉพาะชั้น/ห้องได้
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="overflow-y-auto -mx-1 px-1 flex-1 space-y-5">
+            <form
+              onSubmit={handleSaveRule}
+              className="rounded-[22px] bg-[#f4f7fb] p-4 space-y-3.5"
+            >
+              <div>
+                <label
+                  htmlFor="holiday-date-input"
+                  className="block text-[13px] font-semibold text-[#313538] mb-1.5"
+                >
+                  วันที่
+                </label>
+                <input
+                  id="holiday-date-input"
+                  type="date"
+                  value={dateKey}
+                  onChange={(e) => {
+                    setDateKey(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="w-full h-[42px] rounded-full bg-white border border-[#dce4ed] px-4 text-[14.5px] text-[#222831] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                />
+              </div>
+
+              <div>
+                <p className="text-[13px] font-semibold text-[#313538] mb-1.5">
+                  การแสดงแถบ &ldquo;วันนี้มาเรียนไหม?&rdquo;
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode('hide')}
+                    className={`h-[40px] px-3 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                      mode === 'hide'
+                        ? 'bg-[#ffe4e6] text-[#9f1239] ring-2 ring-[#fb7185]'
+                        : 'bg-white text-[#4b5b6c] hover:bg-slate-50'
+                    }`}
+                  >
+                    ซ่อน (วันหยุด / กิจกรรม)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('show')}
+                    className={`h-[40px] px-3 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                      mode === 'show'
+                        ? 'bg-[#dcfce7] text-[#166534] ring-2 ring-[#4ade80]'
+                        : 'bg-white text-[#4b5b6c] hover:bg-slate-50'
+                    }`}
+                  >
+                    บังคับแสดง (เรียนชดเชย)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-[13px] font-semibold text-[#313538] mb-1.5">
+                  กลุ่มเป้าหมาย
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ['all', 'ทั้งโรงเรียน'],
+                      ['grade', 'ระบุระดับชั้น'],
+                      ['room', 'ระบุห้องเรียน'],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setScope(value);
+                        if (formError) setFormError(null);
+                      }}
+                      className={`h-[38px] px-2.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                        scope === value
+                          ? 'bg-[var(--app-accent)] text-white shadow-sm'
+                          : 'bg-white text-[#4b5b6c] hover:bg-slate-50'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {scope === 'grade' && (
+                <div>
+                  <p className="text-[12.5px] font-medium text-[#5c6d80] mb-1.5">
+                    เลือกระดับชั้น (เลือกได้หลายชั้น)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {GRADE_OPTIONS.map((g) => {
+                      const active = selectedGrades.includes(g);
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => toggleGrade(g)}
+                          className={`h-[34px] px-3.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#1d4ed8] text-white'
+                              : 'bg-white text-[#313538] border border-[#dce4ed] hover:bg-[#eef5ff]'
+                          }`}
+                        >
+                          {g}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {scope === 'room' && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {GRADE_OPTIONS.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setActiveRoomGrade(g)}
+                        className={`h-[32px] px-3 rounded-full text-[12.5px] font-semibold shrink-0 transition-colors cursor-pointer ${
+                          activeRoomGrade === g
+                            ? 'bg-[#222831] text-white'
+                            : 'bg-white text-[#4b5b6c] border border-[#dce4ed]'
+                        }`}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ROOM_OPTIONS.map((roomNum) => {
+                      const token = `${activeRoomGrade}/${roomNum}`;
+                      const shortLabel = `${activeRoomGrade.replace('ม.', '')}/${roomNum}`;
+                      const active = selectedRooms.includes(token);
+                      return (
+                        <button
+                          key={token}
+                          type="button"
+                          onClick={() => toggleRoom(token)}
+                          className={`h-[34px] rounded-full text-[12.5px] font-semibold tabular-nums transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#1d4ed8] text-white'
+                              : 'bg-white text-[#313538] border border-[#dce4ed] hover:bg-[#eef5ff]'
+                          }`}
+                        >
+                          {shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selectedRooms.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {selectedRooms.map((token) => (
+                        <button
+                          key={token}
+                          type="button"
+                          onClick={() => toggleRoom(token)}
+                          className="h-[28px] px-2.5 rounded-full bg-[#dbeafe] text-[#1e40af] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>{token}</span>
+                          <X className="w-3 h-3" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="holiday-title-input"
+                  className="block text-[13px] font-semibold text-[#313538] mb-1.5"
+                >
+                  หมายเหตุ (ไม่บังคับ)
+                </label>
+                <input
+                  id="holiday-title-input"
+                  type="text"
+                  maxLength={120}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="เช่น วันหยุดนักขัตฤกษ์, เข้าค่าย ม.4, เรียนชดเชย"
+                  className="w-full h-[40px] rounded-full bg-white border border-[#dce4ed] px-4 text-[14px] text-[#222831] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                />
+              </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-3.5 py-2.5 text-[13px] text-[#b42318]"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="benchama-primary-btn w-full h-[42px] px-5 text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>บันทึกกำหนดการ</span>
+              </button>
+            </form>
+
+            <div>
+              <h4 className="text-[14px] font-bold text-[#222831] mb-2.5">
+                รายการที่กำหนดไว้ ({rules.length})
+              </h4>
+              {rules.length === 0 ? (
+                <p className="py-5 text-center text-[13.5px] text-[#6d7e91]">
+                  ยังไม่มีกำหนดการพิเศษ (ใช้ค่าเริ่มต้น จ.-ศ.)
+                </p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {rules.map((r) => (
+                    <li
+                      key={r.id}
+                      className="rounded-[20px] border border-[#e6edf5] bg-white px-4 py-3 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[14px] font-bold text-[#222831]">
+                            {formatThaiDateFromKey(r.dateKey, 'full') || r.dateKey}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
+                              r.mode === 'hide'
+                                ? 'bg-[#ffe4e6] text-[#9f1239]'
+                                : 'bg-[#dcfce7] text-[#166534]'
+                            }`}
+                          >
+                            {r.mode === 'hide' ? 'ซ่อนคำถาม' : 'แสดงคำถาม'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[12.5px] font-medium text-[#4b5b6c]">
+                          {r.scope === 'all'
+                            ? 'ทั้งโรงเรียน'
+                            : r.scope === 'grade'
+                              ? `ระดับชั้น: ${r.targets.join(', ')}`
+                              : `ห้องเรียน: ${r.targets.join(', ')}`}
+                        </p>
+                        {r.title && (
+                          <p className="mt-0.5 text-[12.5px] text-[#6d7e91] break-words">
+                            {r.title}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onRulesChange(deleteSchoolHoliday(r.id))}
+                        aria-label="ลบกำหนดการนี้"
+                        className="w-8 h-8 rounded-full text-[#9f1239] hover:bg-[#ffe4e6] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </ViewportPortal>
+  );
+}
+

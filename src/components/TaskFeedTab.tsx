@@ -18,6 +18,7 @@ import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import {
   formatRoomSyncCode,
+  isModeratorDeleteAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
   subscribeAccountsUpdated,
@@ -41,10 +42,10 @@ import {
 import { buildTaskDmCard, type DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { DiscussionFeedView } from './DiscussionFeedView';
-import { EmojiReactionControl } from './EmojiReactionBar';
+import { HeartLikeControl } from './EmojiReactionBar';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { sendMentionNotifications } from './MentionTools';
-import { RichTextContent, RichTextEditor } from './RichTextTools';
+import { RichTextEditor, TruncatableRichText } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
 import { SharedContentDetailView } from './SharedContentDetailView';
@@ -239,13 +240,15 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     setTasks(toggleTaskCompletion(taskId, account.id));
   };
 
-  const handleTaskReact = (taskId: string, emoji: string) => {
-    setTasks(toggleTaskReaction(taskId, account.id, emoji));
+  const handleTaskReact = (taskId: string) => {
+    setTasks(toggleTaskReaction(taskId, account.id));
   };
+
+  const canModDelete = isModeratorDeleteAccount(account.handle);
 
   const handleDeleteTask = (taskId: string) => {
     setOpenMenuTaskId(null);
-    setTasks(deleteTask(taskId, account.id));
+    setTasks(deleteTask(taskId, account.id, canModDelete));
     if (inspectTaskId === taskId) {
       setInspectTaskId(null);
     }
@@ -409,7 +412,22 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             return (
               <article
                 key={task.id}
-                className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 sm:py-5"
+                onClick={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (
+                    target?.closest(
+                      'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
+                    )
+                  ) {
+                    return;
+                  }
+                  const sel = window.getSelection();
+                  if (sel && sel.type === 'Range' && sel.toString().length > 0) {
+                    return;
+                  }
+                  setDetailTarget({ kind: 'task', id: task.id });
+                }}
+                className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 sm:py-5 cursor-pointer"
               >
                 {/* Author avatar + name + soft blue subject & due-date tags */}
                 <div className="flex items-start justify-between gap-3">
@@ -468,7 +486,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                     </div>
                   </div>
 
-                  {isOwner && (
+                  {(isOwner || canModDelete) && (
                     <div className="relative shrink-0">
                       <button
                         type="button"
@@ -488,21 +506,26 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                         <>
                           <div
                             className="fixed inset-0 z-30"
-                            onClick={() => setOpenMenuTaskId(null)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuTaskId(null);
+                            }}
                           />
                           <div
                             role="menu"
                             className="animate-benchama-modal origin-top-right absolute right-0 top-9 z-40 min-w-[148px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
                           >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => openEditModal(task)}
-                              className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4 text-[#5f7690]" />
-                              <span>แก้ไข</span>
-                            </button>
+                            {isOwner && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => openEditModal(task)}
+                                className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4 text-[#5f7690]" />
+                                <span>แก้ไข</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               role="menuitem"
@@ -524,10 +547,11 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 </h2>
 
                 {task.description && (
-                  <RichTextContent
+                  <TruncatableRichText
                     text={task.description}
                     accountsMap={accountsMap}
                     className="mt-1.5 text-[14.5px] text-[#4b5b6c]"
+                    onSeeMore={() => setDetailTarget({ kind: 'task', id: task.id })}
                   />
                 )}
 
@@ -549,37 +573,31 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   <p className="mt-2.5 text-[12px] text-[#8492a2]">แก้ไขแล้ว</p>
                 )}
 
-                {/* Single footer row matching design: tick done + emoji button | completed count */}
+                {/* Single footer row: 1st heart, 2nd icon-only tick, 3rd comment, 4th share | completed count */}
                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <HeartLikeControl
+                      currentAccountId={account.id}
+                      reactions={task.reactions}
+                      accountsMap={accountsMap}
+                      ownerAccountId={task.createdByAccountId}
+                      onToggleLike={() => handleTaskReact(task.id)}
+                    />
+
                     <button
                       type="button"
                       onClick={() => handleToggleDone(task.id)}
                       aria-pressed={isDoneByMe}
-                      className={`h-[40px] px-4 rounded-full text-[14px] font-medium inline-flex items-center gap-2 transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+                      aria-label={isDoneByMe ? 'ยกเลิกติ๊กว่าทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
+                      title={isDoneByMe ? 'ทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
+                      className={`w-[40px] h-[40px] rounded-full inline-flex items-center justify-center transition-all duration-150 active:scale-[0.92] shrink-0 cursor-pointer ${
                         isDoneByMe
                           ? 'bg-[#16a34a] text-white shadow-[0_3px_10px_rgba(22,163,74,0.25)]'
                           : 'bg-[#eef5ff] hover:bg-[#e1eeff] text-[#1477ff]'
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                          isDoneByMe
-                            ? 'bg-white/25'
-                            : 'border-[2px] border-[#1477ff]/60'
-                        }`}
-                      >
-                        {isDoneByMe && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                      </span>
-                      <span>{isDoneByMe ? 'ทำแล้ว' : 'ติ๊กว่าทำแล้ว'}</span>
+                      <Check className="w-[18px] h-[18px]" strokeWidth={2.8} />
                     </button>
-
-                    <EmojiReactionControl
-                      currentAccountId={account.id}
-                      reactions={task.reactions}
-                      accountsMap={accountsMap}
-                      onReact={(emoji) => handleTaskReact(task.id, emoji)}
-                    />
 
                     <button
                       type="button"

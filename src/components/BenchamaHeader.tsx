@@ -8,25 +8,24 @@ interface BenchamaHeaderProps {
 }
 
 export function BenchamaEmblem({ className }: { className?: string }) {
-  const [hasError, setHasError] = useState(false);
-
-  if (hasError) {
-    return (
-      <div
-        className={`flex items-center justify-center rounded-full bg-amber-50 border border-amber-200 text-amber-700 font-bold ${className ?? ''}`}
-        aria-label="ตราโรงเรียนเบญจมราชูทิศ"
-      >
-        บ.ร.
-      </div>
-    );
-  }
+  const [retryCount, setRetryCount] = useState(0);
+  const src =
+    retryCount === 0
+      ? BENCHAMA_EMBLEM_URL
+      : `${BENCHAMA_EMBLEM_URL}?r=${retryCount}`;
 
   return (
     <img
-      src={BENCHAMA_EMBLEM_URL}
+      src={src}
       alt="ตราโรงเรียนเบญจมราชูทิศ"
-      referrerPolicy="no-referrer"
-      onError={() => setHasError(true)}
+      loading="eager"
+      decoding="sync"
+      fetchPriority="high"
+      onError={() => {
+        if (retryCount < 2) {
+          window.setTimeout(() => setRetryCount((n) => n + 1), 250);
+        }
+      }}
       className={`object-contain select-none pointer-events-none ${className ?? ''}`}
     />
   );

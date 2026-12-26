@@ -107,6 +107,18 @@ export function isVerifiedAccount(handle?: string): boolean {
   return VERIFIED_HANDLES.has(normalized);
 }
 
+export function isTestBadgeAccount(handle?: string): boolean {
+  const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return normalized === 'test';
+}
+
+const MODERATOR_DELETE_HANDLES = new Set(['benchamarachuthit', 'report']);
+
+export function isModeratorDeleteAccount(handle?: string): boolean {
+  const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return MODERATOR_DELETE_HANDLES.has(normalized);
+}
+
 export function normalizeGradeChoice(raw?: string, handle?: string): string {
   if (isSpecialNaAccount(handle)) return 'N';
   const value = (raw ?? '').trim();
@@ -132,6 +144,7 @@ const SPECIAL_SYNC_CODES: Record<string, string> = {
   test: 'BJ-TEST',
   feedback: 'BJ-FEEDBACK',
   guide: 'BJ-GUIDE',
+  benchamarachuthit: 'CHANTHABURI',
 };
 
 export function getSpecialSyncCode(handle?: string): string | null {
@@ -143,7 +156,7 @@ export function getSpecialSyncCode(handle?: string): string | null {
  * Generates the standardized BenchamaID room sync code:
  * BJ + M{grade} + R{room zero-padded to 2 digits} + C
  * Example: ม.4 ห้อง 12 -> BJM4R12C, ม.1 ห้อง 1 -> BJM1R01C
- * Special accounts @report, @camp, @test, @feedback, @guide use BJ-REPORT, BJ-CAMP, BJ-TEST, BJ-FEEDBACK, BJ-GUIDE.
+ * Special accounts @report, @camp, @test, @feedback, @guide, @benchamarachuthit use custom codes.
  */
 export function formatRoomSyncCode(
   profile: Pick<BenchamaProfile, 'gradeLevel' | 'room' | 'classroom'>,

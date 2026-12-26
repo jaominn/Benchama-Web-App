@@ -1266,8 +1266,16 @@ export function readDmFileAsDataUrl(file: File): Promise<DmFileAttachment> {
     reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
-      if (!dataUrl.startsWith('data:')) {
-        reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
+      const head = dataUrl.slice(0, 64).toLowerCase();
+      if (
+        !dataUrl.startsWith('data:') ||
+        head.startsWith('data:text/html') ||
+        head.startsWith('data:application/xhtml') ||
+        head.startsWith('data:image/svg') ||
+        head.startsWith('data:text/javascript') ||
+        head.startsWith('data:application/javascript')
+      ) {
+        reject(new Error('ไม่รองรับไฟล์ประเภทนี้อัพโหลดเพื่อความปลอดภัย'));
         return;
       }
       resolve({

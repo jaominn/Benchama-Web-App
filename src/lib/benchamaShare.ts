@@ -1,6 +1,7 @@
 import {
   formatClassLabel,
   formatRoomSyncCode,
+  isTestBadgeAccount,
   isVerifiedAccount,
   BENCHAMA_EMBLEM_URL,
   type BenchamaAccount,
@@ -1188,11 +1189,13 @@ export async function renderShareCardImage916(
   // Name & handle
   const textX = avatarCx + avatarR + 42;
   const isVerified = isVerifiedAccount(snapshot.handle);
+  const isTestBadge = isTestBadgeAccount(snapshot.handle);
+  const hasBadge = isVerified || isTestBadge;
   const badgeSize = 42;
   const badgeGap = 14;
   const textMaxW = Math.max(
     120,
-    contentX + innerW - textX - (isVerified ? badgeSize + badgeGap : 0)
+    contentX + innerW - textX - (hasBadge ? badgeSize + badgeGap : 0)
   );
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -1210,7 +1213,7 @@ export async function renderShareCardImage916(
   }
   ctx.fillText(nameDraw, textX, avatarCy - 20);
 
-  if (isVerified) {
+  if (hasBadge) {
     const nameWidth = ctx.measureText(nameDraw).width;
     const badgeCx = textX + nameWidth + badgeGap + badgeSize / 2;
     const badgeCy = avatarCy - 20;
@@ -1218,31 +1221,53 @@ export async function renderShareCardImage916(
     ctx.save();
     ctx.translate(badgeCx - 50 * scale, badgeCy - 50 * scale);
     ctx.scale(scale, scale);
-    const petalPath = new Path2D(
-      'M39.44,10.59 A10.8,10.8 0 0,1 60.56,10.59 ' +
-        'A10.8,10.8 0 0,1 78.85,21.15 ' +
-        'A10.8,10.8 0 0,1 89.41,39.44 ' +
-        'A10.8,10.8 0 0,1 89.41,60.56 ' +
-        'A10.8,10.8 0 0,1 78.85,78.85 ' +
-        'A10.8,10.8 0 0,1 60.56,89.41 ' +
-        'A10.8,10.8 0 0,1 39.44,89.41 ' +
-        'A10.8,10.8 0 0,1 21.15,78.85 ' +
-        'A10.8,10.8 0 0,1 10.59,60.56 ' +
-        'A10.8,10.8 0 0,1 10.59,39.44 ' +
-        'A10.8,10.8 0 0,1 21.15,21.15 ' +
-        'A10.8,10.8 0 0,1 39.44,10.59 Z'
-    );
-    ctx.fillStyle = '#f6c313';
-    ctx.fill(petalPath);
-    ctx.beginPath();
-    ctx.moveTo(31.5, 52.5);
-    ctx.lineTo(44.5, 65.5);
-    ctx.lineTo(70, 35);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 11.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    if (isTestBadge) {
+      const cloudPath = new Path2D(
+        'M27,82 C13,82 5,72 5,59 C5,47 13,38 23,36 ' +
+          'C22,22 33,10 47,10 C59,10 69,17 73,27 ' +
+          'C77,25 82,25 86,28 C93,32 96,41 93,49 ' +
+          'C97,55 97,65 92,72 C87,79 80,82 72,82 Z'
+      );
+      ctx.fillStyle = '#2589f5';
+      ctx.fill(cloudPath);
+      ctx.beginPath();
+      ctx.moveTo(27, 36);
+      ctx.lineTo(39, 50);
+      ctx.lineTo(27, 64);
+      ctx.moveTo(49, 64);
+      ctx.lineTo(73, 64);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 9.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    } else {
+      const petalPath = new Path2D(
+        'M39.44,10.59 A10.8,10.8 0 0,1 60.56,10.59 ' +
+          'A10.8,10.8 0 0,1 78.85,21.15 ' +
+          'A10.8,10.8 0 0,1 89.41,39.44 ' +
+          'A10.8,10.8 0 0,1 89.41,60.56 ' +
+          'A10.8,10.8 0 0,1 78.85,78.85 ' +
+          'A10.8,10.8 0 0,1 60.56,89.41 ' +
+          'A10.8,10.8 0 0,1 39.44,89.41 ' +
+          'A10.8,10.8 0 0,1 21.15,78.85 ' +
+          'A10.8,10.8 0 0,1 10.59,60.56 ' +
+          'A10.8,10.8 0 0,1 10.59,39.44 ' +
+          'A10.8,10.8 0 0,1 21.15,21.15 ' +
+          'A10.8,10.8 0 0,1 39.44,10.59 Z'
+      );
+      ctx.fillStyle = '#f6c313';
+      ctx.fill(petalPath);
+      ctx.beginPath();
+      ctx.moveTo(31.5, 52.5);
+      ctx.lineTo(44.5, 65.5);
+      ctx.lineTo(70, 35);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 11.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

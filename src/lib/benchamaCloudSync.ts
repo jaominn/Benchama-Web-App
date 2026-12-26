@@ -23,6 +23,7 @@ import type { EmojiReaction, UserReactionPrefs } from './benchamaReactions';
 import type { AccountSchedules, StoredSchedule } from './benchamaSchedule';
 import type { PublicCardSnapshot } from './benchamaShare';
 import type { DirectMessage } from './benchamaDm';
+import type { SchoolHolidayRule } from './benchamaHolidays';
 import type { ProfileStarEvent } from './benchamaStars';
 import { db, logFirestoreError, OperationType, testFirestoreConnection } from './firebase';
 
@@ -226,12 +227,28 @@ function sanitizeTaskForCloud(task: TaskItem): Record<string, unknown> | null {
   return payload;
 }
 
+function isSafeAttachmentDataUrl(val: unknown): val is string {
+  if (typeof val !== 'string' || !val.startsWith('data:') || val.length > 720_000) {
+    return false;
+  }
+  const head = val.slice(0, 64).toLowerCase();
+  if (
+    head.startsWith('data:text/html') ||
+    head.startsWith('data:application/xhtml') ||
+    head.startsWith('data:image/svg') ||
+    head.startsWith('data:text/javascript') ||
+    head.startsWith('data:application/javascript')
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function sanitizeFileAttachment(
   att: PostFileAttachment | null | undefined
 ): PostFileAttachment | null {
   if (!att || typeof att !== 'object') return null;
-  if (typeof att.dataUrl !== 'string' || !att.dataUrl.startsWith('data:')) return null;
-  if (att.dataUrl.length > 720_000) return null;
+  if (!isSafeAttachmentDataUrl(att.dataUrl)) return null;
   return {
     name: safeStr(att.name, 200),
     mimeType: safeStr(att.mimeType, 120) || 'application/octet-stream',
@@ -245,15 +262,31 @@ function sanitizeComments(list: PostComment[] | undefined): PostComment[] {
   return list
     .filter((c) => c && typeof c.id === 'string' && typeof c.accountId === 'string')
     .slice(0, 200)
-    .map((c) => ({
-      id: safeStr(c.id, 128),
-      accountId: safeStr(c.accountId, 128),
-      text: safeStr(c.text, 500),
-      createdAt: safeIso(c.createdAt),
-      ...(c.editedAt ? { editedAt: safeIso(c.editedAt) } : {}),
-      ...(c.hidden !== undefined ? { hidden: Boolean(c.hidden) } : {}),
-      reactions: sanitizeReactions(c.reactions),
-    }));
+    .map((c) => {
+      const imageDataUrl = safeImageDataUrl(c.imageDataUrl, 320_000);
+      const fileAttachment = sanitizeFileAttachment(c.fileAttachment);
+      const attachedTaskId =
+        c.attachedTaskId && VALID_ID_RE.test(c.attachedTaskId)
+          ? c.attachedTaskId
+          : null;
+      const attachedCard =
+        c.attachedCard === 'profile' || c.attachedCard === 'stars'
+          ? c.attachedCard
+          : null;
+      return {
+        id: safeStr(c.id, 128),
+        accountId: safeStr(c.accountId, 128),
+        text: safeStr(c.text, 500),
+        ...(imageDataUrl ? { imageDataUrl } : {}),
+        ...(fileAttachment ? { fileAttachment } : {}),
+        ...(attachedTaskId ? { attachedTaskId } : {}),
+        ...(attachedCard ? { attachedCard } : {}),
+        createdAt: safeIso(c.createdAt),
+        ...(c.editedAt ? { editedAt: safeIso(c.editedAt) } : {}),
+        ...(c.hidden !== undefined ? { hidden: Boolean(c.hidden) } : {}),
+        reactions: sanitizeReactions(c.reactions),
+      };
+    });
 }
 
 function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | null {
@@ -521,20 +554,53 @@ export async function pushPostToCloud(post: DiscussionPost): Promise<void> {
   }
 }
 
+export async function updatePostDetailsInCloud(
+  postId: string,
+  details: {
+    text: string;
+    imageDataUrl?: string | null;
+    fileAttachment?: PostFileAttachment | null;
+    attachedTaskId?: string | null;
+    attachedCard?: 'profile' | 'stars' | null;
+    editedAt: string;
+  }
+): Promise<void> {
+  if (!VALID_ID_RE.test(postId)) return;
+  try {
+    const patch: Record<string, unknown> = {
+      text: safeStr(details.text, 4000),
+      editedAt: safeIso(details.editedAt),
+    };
+    if (details.imageDataUrl !== undefined) {
+      patch.imageDataUrl = safeImageDataUrl(details.imageDataUrl, 700_000);
+    }
+    if (details.fileAttachment !== undefined) {
+      patch.fileAttachment = sanitizeFileAttachment(details.fileAttachment);
+    }
+    if (details.attachedTaskId !== undefined) {
+      patch.attachedTaskId =
+        details.attachedTaskId && VALID_ID_RE.test(details.attachedTaskId)
+          ? details.attachedTaskId
+          : null;
+    }
+    if (details.attachedCard !== undefined) {
+      patch.attachedCard =
+        details.attachedCard === 'profile' || details.attachedCard === 'stars'
+          ? details.attachedCard
+          : null;
+    }
+    await updateDoc(doc(db, 'posts', postId), patch);
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
+  }
+}
+
 export async function updatePostTextInCloud(
   postId: string,
   text: string,
   editedAt: string
 ): Promise<void> {
-  if (!VALID_ID_RE.test(postId)) return;
-  try {
-    await updateDoc(doc(db, 'posts', postId), {
-      text: safeStr(text, 4000),
-      editedAt: safeIso(editedAt),
-    });
-  } catch (err) {
-    logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
-  }
+  await updatePostDetailsInCloud(postId, { text, editedAt });
 }
 
 export async function updatePostReactionsInCloud(
@@ -957,9 +1023,7 @@ export async function pushDirectMessageToCloud(
   const fileAttachment =
     msg.fileAttachment &&
     typeof msg.fileAttachment.name === 'string' &&
-    typeof msg.fileAttachment.dataUrl === 'string' &&
-    msg.fileAttachment.dataUrl.startsWith('data:') &&
-    msg.fileAttachment.dataUrl.length <= 720_000
+    isSafeAttachmentDataUrl(msg.fileAttachment.dataUrl)
       ? {
           name: safeStr(msg.fileAttachment.name, 200),
           mimeType: safeStr(msg.fileAttachment.mimeType, 120) || 'application/octet-stream',
@@ -1077,6 +1141,65 @@ export async function expireDirectMessageImageInCloud(
   }
 }
 
+/* -------------------- School Holidays Cloud API -------------------- */
+
+function sanitizeSchoolHolidayForCloud(
+  rule: SchoolHolidayRule
+): Record<string, unknown> | null {
+  if (!VALID_ID_RE.test(rule.id) || !VALID_ID_RE.test(rule.createdByAccountId)) {
+    return null;
+  }
+  const dateKey = safeDateKey(rule.dateKey, false);
+  const mode = rule.mode === 'show' ? 'show' : 'hide';
+  const scope =
+    rule.scope === 'grade' || rule.scope === 'room' ? rule.scope : 'all';
+  const targets =
+    scope === 'all'
+      ? []
+      : Array.isArray(rule.targets)
+        ? Array.from(
+            new Set(
+              rule.targets
+                .filter((t): t is string => typeof t === 'string')
+                .map((t) => t.trim().slice(0, 20))
+                .filter(Boolean)
+            )
+          ).slice(0, 100)
+        : [];
+  if (scope !== 'all' && targets.length === 0) return null;
+
+  return {
+    id: rule.id,
+    dateKey,
+    mode,
+    scope,
+    targets,
+    title: safeStr(rule.title, 120).trim(),
+    createdByAccountId: rule.createdByAccountId,
+    createdAt: safeIso(rule.createdAt),
+    updatedAt: safeIso(rule.updatedAt),
+  };
+}
+
+export async function pushSchoolHolidayToCloud(rule: SchoolHolidayRule): Promise<void> {
+  const payload = sanitizeSchoolHolidayForCloud(rule);
+  if (!payload) return;
+  try {
+    await setDoc(doc(db, 'schoolHolidays', rule.id), payload);
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `schoolHolidays/${rule.id}`);
+  }
+}
+
+export async function deleteSchoolHolidayFromCloud(holidayId: string): Promise<void> {
+  if (!VALID_ID_RE.test(holidayId)) return;
+  try {
+    await deleteDoc(doc(db, 'schoolHolidays', holidayId));
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `schoolHolidays/${holidayId}`);
+  }
+}
+
 /* -------------------- Real-Time Sync Subscriptions -------------------- */
 
 export interface GlobalSyncHandlers {
@@ -1086,6 +1209,7 @@ export interface GlobalSyncHandlers {
   onPosts: (posts: DiscussionPost[]) => void;
   onProfileStars?: (stars: ProfileStarEvent[]) => void;
   onDirectMessages?: (messages: DirectMessage[]) => void;
+  onSchoolHolidays?: (rules: SchoolHolidayRule[]) => void;
 }
 
 export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => void {
@@ -1149,6 +1273,17 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
       )
     : () => {};
 
+  const unsubHolidays = handlers.onSchoolHolidays
+    ? onSnapshot(
+        query(collection(db, 'schoolHolidays'), orderBy('dateKey', 'desc'), limit(200)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as SchoolHolidayRule);
+          handlers.onSchoolHolidays?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'schoolHolidays')
+      )
+    : () => {};
+
   return () => {
     unsubAccounts();
     unsubAttendance();
@@ -1156,6 +1291,7 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
     unsubPosts();
     unsubStars();
     unsubDms();
+    unsubHolidays();
   };
 }
 

@@ -87,6 +87,8 @@
         "imageDataUrl": { "type": "string", "maxLength": 700000 },
         "fileAttachment": { "type": "object" },
         "attachedTaskId": { "type": "string", "maxLength": 128 },
+        "attachedCard": { "type": "string", "enum": ["profile", "stars"] },
+        "shareCount": { "type": "number" },
         "reactions": { "type": "array" },
         "comments": { "type": "array" },
         "createdAt": { "type": "string", "maxLength": 40 },
@@ -99,6 +101,33 @@
         "reactions",
         "comments",
         "createdAt"
+      ]
+    },
+    "SchoolHoliday": {
+      "title": "SchoolHoliday",
+      "description": "School holiday or attendance prompt visibility override rule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "mode": { "type": "string", "enum": ["hide", "show"] },
+        "scope": { "type": "string", "enum": ["all", "grade", "room"] },
+        "targets": { "type": "array" },
+        "title": { "type": "string", "maxLength": 120 },
+        "createdByAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "id",
+        "dateKey",
+        "mode",
+        "scope",
+        "targets",
+        "title",
+        "createdByAccountId",
+        "createdAt",
+        "updatedAt"
       ]
     },
     "AccountSchedules": {
@@ -180,6 +209,10 @@
     "/posts/{postId}": {
       "schema": { "$ref": "#/entities/DiscussionPost" },
       "description": "Shared discussion feed posts, reactions, and comments."
+    },
+    "/schoolHolidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/SchoolHoliday" },
+      "description": "School holiday and attendance prompt visibility rules."
     },
     "/schedules/{accountId}": {
       "schema": { "$ref": "#/entities/AccountSchedules" },

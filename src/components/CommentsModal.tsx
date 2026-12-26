@@ -13,7 +13,7 @@ import {
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
 import type { PostComment } from '../lib/benchamaDiscussion';
-import { EmojiReactionControl } from './EmojiReactionBar';
+import { HeartLikeControl } from './EmojiReactionBar';
 import {
   MentionSuggestions,
   MentionText,
@@ -363,11 +363,12 @@ export function CommentsModal({
                         <span className="text-[11.5px] text-[#7c8c9e] tabular-nums">
                           {formatThaiDateTimeShort(c.createdAt)}
                         </span>
-                        <EmojiReactionControl
+                        <HeartLikeControl
                           currentAccountId={currentAccount.id}
                           reactions={c.reactions}
                           accountsMap={accountsMap}
-                          onReact={(emoji) => onReactComment(c.id, emoji)}
+                          onToggleLike={() => onReactComment(c.id, '❤️')}
+                          allowInspect={false}
                           size="sm"
                         />
                       </div>

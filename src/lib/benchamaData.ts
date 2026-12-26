@@ -1,4 +1,4 @@
-import { toggleEmojiInList, type EmojiReaction } from './benchamaReactions';
+import { toggleHeartInList, type EmojiReaction } from './benchamaReactions';
 import { DATA_EVENTS } from './benchamaEvents';
 import {
   deleteAttendanceFromCloud,
@@ -11,7 +11,11 @@ import {
   updateTaskReactionsInCloud,
   updateTaskShareCountInCloud,
 } from './benchamaCloudSync';
-import type { PostComment, PostFileAttachment } from './benchamaDiscussion';
+import type {
+  PostAttachedCard,
+  PostComment,
+  PostFileAttachment,
+} from './benchamaDiscussion';
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'holiday' | 'other';
 
@@ -463,6 +467,11 @@ function normalizeTask(raw: TaskItem): TaskItem {
     comments: Array.isArray(raw.comments)
       ? raw.comments.map((c) => ({
           ...c,
+          attachedTaskId: c.attachedTaskId ?? null,
+          attachedCard:
+            c.attachedCard === 'profile' || c.attachedCard === 'stars'
+              ? c.attachedCard
+              : null,
           reactions: Array.isArray(c.reactions) ? c.reactions : [],
         }))
       : [],
@@ -573,14 +582,14 @@ export function toggleTaskCompletion(
 export function toggleTaskReaction(
   taskId: string,
   accountId: string,
-  emoji: string
+  _emoji?: string
 ): TaskItem[] {
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === taskId);
   if (idx === -1) return listTasks();
 
   const task = normalizeTask(tasks[idx]);
-  const nextReactions = toggleEmojiInList(task.reactions, accountId, emoji);
+  const nextReactions = toggleHeartInList(task.reactions, accountId);
   tasks[idx] = {
     ...task,
     reactions: nextReactions,
@@ -590,13 +599,17 @@ export function toggleTaskReaction(
   return listTasks();
 }
 
-export function deleteTask(taskId: string, accountId: string): TaskItem[] {
+export function deleteTask(
+  taskId: string,
+  accountId: string,
+  allowModeratorDelete = false
+): TaskItem[] {
   const tasks = readTasks();
   const canDelete = tasks.some(
-    (t) => t.id === taskId && t.createdByAccountId === accountId
+    (t) => t.id === taskId && (allowModeratorDelete || t.createdByAccountId === accountId)
   );
   const next = tasks.filter(
-    (t) => !(t.id === taskId && t.createdByAccountId === accountId)
+    (t) => !(t.id === taskId && (allowModeratorDelete || t.createdByAccountId === accountId))
   );
   writeTasks(next);
   if (canDelete) {
@@ -611,12 +624,16 @@ export function addTaskComment(params: {
   text: string;
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; tasks: TaskItem[]; comment: PostComment } | { ok: false; error: string } {
   const clean = params.text.trim();
   const imageDataUrl = params.imageDataUrl ?? null;
   const fileAttachment = params.fileAttachment ?? null;
-  if (!clean && !imageDataUrl && !fileAttachment) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+  const attachedTaskId = params.attachedTaskId ?? null;
+  const attachedCard = params.attachedCard ?? null;
+  if (!clean && !imageDataUrl && !fileAttachment && !attachedTaskId && !attachedCard) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบสิ่งที่ต้องการ' };
   }
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === params.taskId);
@@ -630,6 +647,8 @@ export function addTaskComment(params: {
     text: clean.slice(0, 4000),
     imageDataUrl,
     fileAttachment,
+    attachedTaskId,
+    attachedCard,
     createdAt: new Date().toISOString(),
     reactions: [],
   };
@@ -647,6 +666,8 @@ export function updateTaskComment(params: {
   text: string;
   imageDataUrl?: string | null;
   fileAttachment?: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
   const clean = params.text.trim();
   const tasks = readTasks();
@@ -663,7 +684,11 @@ export function updateTaskComment(params: {
         params.fileAttachment !== undefined
           ? params.fileAttachment
           : c.fileAttachment ?? null;
-      if (!clean && !nextImg && !nextFile) {
+      const nextTaskId =
+        params.attachedTaskId !== undefined ? params.attachedTaskId : c.attachedTaskId ?? null;
+      const nextCard =
+        params.attachedCard !== undefined ? params.attachedCard : c.attachedCard ?? null;
+      if (!clean && !nextImg && !nextFile && !nextTaskId && !nextCard) {
         emptyError = true;
         return c;
       }
@@ -672,13 +697,15 @@ export function updateTaskComment(params: {
         text: clean.slice(0, 4000),
         imageDataUrl: nextImg,
         fileAttachment: nextFile,
+        attachedTaskId: nextTaskId,
+        attachedCard: nextCard,
         editedAt,
       };
     }
     return c;
   });
   if (emptyError) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบสิ่งที่ต้องการ' };
   }
   tasks[idx] = { ...task, comments: nextComments };
   writeTasks(tasks);
@@ -689,7 +716,8 @@ export function updateTaskComment(params: {
 export function deleteTaskComment(
   taskId: string,
   commentId: string,
-  accountId: string
+  accountId: string,
+  allowModeratorDelete = false
 ): TaskItem[] {
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === taskId);
@@ -699,7 +727,9 @@ export function deleteTaskComment(
     (c) =>
       !(
         c.id === commentId &&
-        (c.accountId === accountId || task.createdByAccountId === accountId)
+        (allowModeratorDelete ||
+          c.accountId === accountId ||
+          task.createdByAccountId === accountId)
       )
   );
   tasks[idx] = { ...task, comments: nextComments };
@@ -731,7 +761,7 @@ export function toggleTaskCommentReaction(
   taskId: string,
   commentId: string,
   accountId: string,
-  emoji: string
+  _emoji?: string
 ): TaskItem[] {
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === taskId);
@@ -739,7 +769,7 @@ export function toggleTaskCommentReaction(
   const task = normalizeTask(tasks[idx]);
   const nextComments = (task.comments ?? []).map((c) =>
     c.id === commentId
-      ? { ...c, reactions: toggleEmojiInList(c.reactions, accountId, emoji) }
+      ? { ...c, reactions: toggleHeartInList(c.reactions, accountId) }
       : c
   );
   tasks[idx] = { ...task, comments: nextComments };

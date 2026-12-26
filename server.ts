@@ -174,8 +174,11 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
   const rawMimeType =
     typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
   const mimeType = rawMimeType === 'image/jpg' ? 'image/jpeg' : rawMimeType;
-  const dataBase64 =
-    typeof body?.dataBase64 === 'string' ? body.dataBase64.trim() : '';
+  const rawBase64 =
+    typeof body?.dataBase64 === 'string'
+      ? body.dataBase64.trim().replace(/^data:[^;]+;base64,/, '')
+      : '';
+  const dataBase64 = rawBase64.replace(/\s+/g, '');
 
   if (kind !== 'class' && kind !== 'exam') {
     res.status(400).json({ error: 'ประเภทตารางไม่ถูกต้อง (รองรับเฉพาะตารางเรียนหรือตารางสอบ)' });
@@ -187,7 +190,11 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
     });
     return;
   }
-  if (!dataBase64 || dataBase64.length > 14_000_000) {
+  if (
+    !dataBase64 ||
+    dataBase64.length > 14_000_000 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)
+  ) {
     res.status(400).json({ error: 'ไฟล์มีขนาดไม่ถูกต้องหรือใหญ่เกินไป' });
     return;
   }
@@ -540,6 +547,12 @@ function sanitizeSharedCardPayload(raw: unknown): StoredSharedCard | null {
 async function startServer() {
   loadSharedCardsFromDisk();
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
   app.use(express.json({ limit: '12mb' }));
   app.use(
     (

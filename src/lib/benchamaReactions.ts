@@ -236,3 +236,21 @@ export function toggleEmojiInList(
     { accountId, emoji, createdAt: new Date().toISOString() },
   ];
 }
+
+export const HEART_EMOJI = '❤️';
+
+export function toggleHeartInList(
+  list: EmojiReaction[] | undefined,
+  accountId: string
+): EmojiReaction[] {
+  const current = Array.isArray(list) ? list : [];
+  const exists = current.some((r) => r.accountId === accountId);
+  if (exists) {
+    return current.filter((r) => r.accountId !== accountId);
+  }
+  return [
+    ...current,
+    { accountId, emoji: HEART_EMOJI, createdAt: new Date().toISOString() },
+  ];
+}
+

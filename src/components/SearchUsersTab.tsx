@@ -1,33 +1,18 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Send, Share2, Star, User, X } from './AppIcons';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, User, X } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
-  isOfficialSystemAccount,
   listAllAccounts,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import type { AttendanceRecord } from '../lib/benchamaData';
-import { DATA_EVENTS } from '../lib/benchamaEvents';
-import {
-  formatStarCooldown,
-  getStarCooldownRemainingMs,
-  giveProfileStar,
-} from '../lib/benchamaStars';
-import {
-  resolveCardFoil,
-  resolveCardStyle,
-  resolveCardTexture,
-} from '../lib/benchamaTheme';
-import { ActivityOverviewCard } from './ActivityOverviewCard';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
-import { ShareCardView } from './ShareCardView';
-import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
-import { UserPostsSection } from './UserPostsSection';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -100,15 +85,11 @@ interface SearchUsersTabProps {
 
 export function SearchUsersTab({
   account,
-  todayRecord,
-  onTodayRecordChange,
-  onOpenDm,
 }: SearchUsersTabProps) {
+  const { openProfile } = useProfilePreview();
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [accountsVersion, setAccountsVersion] = useState(0);
-  const [shareCardTarget, setShareCardTarget] = useState<BenchamaAccount | null>(null);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => {
@@ -151,19 +132,12 @@ export function SearchUsersTab({
     return indexedUsers.filter((item) => item.searchIndex.includes(q));
   }, [indexedUsers, deferredQuery]);
 
-  const selectedUser = useMemo(() => {
-    if (!selectedUserId) return null;
-    if (selectedUserId === account.id) return account;
-    return indexedUsers.find((item) => item.user.id === selectedUserId)?.user ?? null;
-  }, [selectedUserId, account, indexedUsers]);
-
-  const handleSelectUser = useCallback((user: BenchamaAccount) => {
-    setSelectedUserId(user.id);
-  }, []);
-
-  const setSelectedUser = useCallback((next: BenchamaAccount | null) => {
-    setSelectedUserId(next ? next.id : null);
-  }, []);
+  const handleSelectUser = useCallback(
+    (user: BenchamaAccount) => {
+      openProfile(user);
+    },
+    [openProfile]
+  );
 
   const { t } = useAppLanguage();
   const handleSearchRefresh = useCallback(() => {
@@ -243,225 +217,7 @@ export function SearchUsersTab({
             </ul>
           )}
         </section>
-
-        {/* User 3D BenchamaID Preview Modal */}
-        {selectedUser && (
-          <ViewportPortal lockScroll>
-            <div
-              className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[3px] overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y"
-              role="dialog"
-              aria-modal="true"
-              aria-label="การ์ด BenchamaID ของผู้ใช้"
-              onClick={() => setSelectedUser(null)}
-            >
-              <div className="min-h-full w-full flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6">
-                <div
-                  className="my-auto w-full max-w-[440px] min-w-0 py-1 pb-8 animate-benchama-modal"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="sticky top-2 z-30 flex justify-end mb-3 pointer-events-none">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedUser(null)}
-                      aria-label="ปิดหน้าต่าง"
-                      className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.12)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.94] transition-all"
-                    >
-                      <X className="w-5 h-5" strokeWidth={2.3} />
-                    </button>
-                  </div>
-                  <StudentIdCard3D
-                    account={selectedUser}
-                    foilId={resolveCardFoil(selectedUser.profile.cardFoil)}
-                    textureId={resolveCardTexture(selectedUser.profile.cardTexture)}
-                    cardStyle={resolveCardStyle(selectedUser.profile.cardStyle)}
-                  />
-                  {selectedUser.id !== account.id ? (
-                    isOfficialSystemAccount(selectedUser.handle) ? (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() => setShareCardTarget(selectedUser)}
-                          className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
-                        >
-                          <Share2
-                            className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0"
-                            strokeWidth={2.2}
-                          />
-                          <span>แชร์โปรไฟล์</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mt-3 space-y-2.5">
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <GiveStarBar
-                            fromAccountId={account.id}
-                            targetAccountId={selectedUser.id}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const targetId = selectedUser.id;
-                              setSelectedUser(null);
-                              onOpenDm?.(targetId);
-                            }}
-                            className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.97] transition-all cursor-pointer"
-                          >
-                            <Send
-                              className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
-                              strokeWidth={2.2}
-                            />
-                            <span>ส่งข้อความ</span>
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShareCardTarget(selectedUser)}
-                          className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                        >
-                          <Share2
-                            className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                            strokeWidth={2.2}
-                          />
-                          <span>แชร์โปรไฟล์</span>
-                        </button>
-                      </div>
-                    )
-                  ) : (
-                    <div className="mt-3">
-                      <button
-                        type="button"
-                        onClick={() => setShareCardTarget(selectedUser)}
-                        className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        <Share2
-                          className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                          strokeWidth={2.2}
-                        />
-                        <span>แชร์โปรไฟล์</span>
-                      </button>
-                    </div>
-                  )}
-                  {!isOfficialSystemAccount(selectedUser.handle) && (
-                    <ActivityOverviewCard
-                      account={selectedUser}
-                      isOwner={selectedUser.id === account.id}
-                      viewerAccount={account}
-                      compactMobile
-                      onDataChanged={
-                        selectedUser.id === account.id ? onTodayRecordChange : undefined
-                      }
-                      refreshSignal={
-                        selectedUser.id === account.id ? todayRecord?.updatedAt : undefined
-                      }
-                    />
-                  )}
-                  <UserPostsSection
-                    targetAccount={selectedUser}
-                    viewerAccount={account}
-                  />
-                </div>
-              </div>
-            </div>
-          </ViewportPortal>
-        )}
-
-        {shareCardTarget && (
-          <ShareCardView
-            account={shareCardTarget}
-            viewerAccount={account}
-            todayRecord={shareCardTarget.id === account.id ? todayRecord : undefined}
-            onClose={() => setShareCardTarget(null)}
-            onOpenDm={
-              onOpenDm
-                ? (peerId) => {
-                    setShareCardTarget(null);
-                    setSelectedUser(null);
-                    onOpenDm(peerId);
-                  }
-                : undefined
-            }
-          />
-        )}
-
       </div>
     </PullToRefresh>
-  );
-}
-
-function GiveStarBar({
-  fromAccountId,
-  targetAccountId,
-}: {
-  fromAccountId: string;
-  targetAccountId: string;
-}) {
-  const [remainingMs, setRemainingMs] = useState<number>(() =>
-    getStarCooldownRemainingMs(fromAccountId, targetAccountId)
-  );
-  const [popping, setPopping] = useState(false);
-  const busyRef = useRef(false);
-
-  useEffect(() => {
-    const sync = () => {
-      setRemainingMs(getStarCooldownRemainingMs(fromAccountId, targetAccountId));
-    };
-    sync();
-    window.addEventListener(DATA_EVENTS.profileStars, sync);
-    return () => {
-      window.removeEventListener(DATA_EVENTS.profileStars, sync);
-    };
-  }, [fromAccountId, targetAccountId]);
-
-  useEffect(() => {
-    if (remainingMs <= 0) return;
-    const timer = window.setInterval(() => {
-      const next = getStarCooldownRemainingMs(fromAccountId, targetAccountId);
-      setRemainingMs(next);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [remainingMs > 0, fromAccountId, targetAccountId]);
-
-  const isCoolingDown = remainingMs > 0;
-
-  const handleGiveStar = async () => {
-    if (busyRef.current || isCoolingDown) return;
-    busyRef.current = true;
-    try {
-      const res = await giveProfileStar(fromAccountId, targetAccountId);
-      setRemainingMs(res.remainingMs);
-      if (res.ok) {
-        setPopping(true);
-        window.setTimeout(() => setPopping(false), 380);
-      }
-    } finally {
-      busyRef.current = false;
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={() => void handleGiveStar()}
-      disabled={isCoolingDown}
-      className={`w-full h-[48px] px-4 rounded-full shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14.5px] font-bold transition-all ${
-        isCoolingDown
-          ? 'bg-white/75 text-[#7c8c9e] cursor-not-allowed'
-          : 'bg-white hover:bg-[#fffdf0] text-[#1f2937] active:scale-[0.97] cursor-pointer'
-      }`}
-    >
-      <Star
-        className={`w-[19px] h-[19px] shrink-0 transition-transform duration-300 ${
-          popping ? 'scale-125' : 'scale-100'
-        } ${isCoolingDown ? 'opacity-45' : ''}`}
-        fill="#facc15"
-        stroke="none"
-      />
-      <span>ให้ดาว</span>
-      {isCoolingDown && (
-        <span className="text-[12px] font-semibold text-[#8492a2] tabular-nums">
-          {formatStarCooldown(remainingMs)}
-        </span>
-      )}
-    </button>
   );
 }

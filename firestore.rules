@@ -412,6 +412,30 @@ service cloud.firestore {
         && data.createdAtMs is number && data.createdAtMs > 0;
     }
 
+    function isValidSchoolHoliday(data, docId) {
+      return data.keys().hasAll([
+          'id', 'dateKey', 'mode', 'scope', 'targets', 'title',
+          'createdByAccountId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'dateKey', 'mode', 'scope', 'targets', 'title',
+          'createdByAccountId', 'createdAt', 'updatedAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidDateKey(data.dateKey)
+        && (data.mode in ['hide', 'show'])
+        && (data.scope in ['all', 'grade', 'room'])
+        && data.targets is list && data.targets.size() <= 100
+        && (data.targets.size() == 0 || (data.targets[0] is string && data.targets[0].size() <= 20))
+        && (data.scope != 'all' || data.targets.size() == 0)
+        && (data.scope == 'all' || data.targets.size() >= 1)
+        && data.title is string && data.title.size() <= 120
+        && isValidId(data.createdByAccountId)
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt);
+    }
+
     // ---------- Collection Rules ----------
     match /test/connection {
       allow get: if true;
@@ -478,12 +502,29 @@ service cloud.firestore {
         && incoming().createdByAccountId == existing().createdByAccountId
         && incoming().createdAt == existing().createdAt
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'text', 'imageDataUrl', 'fileAttachment', 'attachedTaskId', 'attachedCard', 'editedAt'
+          ])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['shareCount'])
         );
       allow delete: if isValidId(postId);
+    }
+
+    match /schoolHolidays/{holidayId} {
+      allow get: if isValidId(holidayId);
+      allow list: if isBoundedListQuery(200);
+      allow create: if isValidId(holidayId) && isValidSchoolHoliday(incoming(), holidayId);
+      allow update: if isValidId(holidayId)
+        && isValidSchoolHoliday(incoming(), holidayId)
+        && incoming().id == existing().id
+        && incoming().createdByAccountId == existing().createdByAccountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateKey', 'mode', 'scope', 'targets', 'title', 'updatedAt'
+        ]);
+      allow delete: if isValidId(holidayId);
     }
 
     match /schedules/{accountId} {

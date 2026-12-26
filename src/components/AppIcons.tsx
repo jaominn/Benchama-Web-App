@@ -31,6 +31,7 @@ import {
   FileText,
   GearSix,
   Globe,
+  Heart as PhosphorHeart,
   HighlighterCircle,
   IdentificationCard,
   ImageBroken,
@@ -205,6 +206,7 @@ export const FileTextIcon = createAppIcon(FileText, 'bold');
 export { FileTextIcon as FileText };
 export const GlobeIcon = createAppIcon(Globe, 'bold');
 export { GlobeIcon as Globe };
+export const Heart = createAppIcon(PhosphorHeart, 'bold');
 export const History = createAppIcon(ClockCounterClockwise, 'bold');
 export const IdCard = createAppIcon(IdentificationCard, 'duotone');
 export const KeyRound = createAppIcon(Key, 'bold');

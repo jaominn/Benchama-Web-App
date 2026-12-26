@@ -1,32 +1,43 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
+  ClipboardList,
   Download,
   Eye,
   EyeOff,
   FileText,
+  IdCard,
   ImagePlus,
   MessageCircle,
   MoreHorizontal,
   Paperclip,
   Pencil,
   Send,
+  Star,
   Trash2,
   User,
   X,
 } from './AppIcons';
 import {
+  isModeratorDeleteAccount,
   resizeImageFileToDataUrl,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
-import { formatThaiDateTimeShort } from '../lib/benchamaData';
+import {
+  formatThaiDateFromKey,
+  formatThaiDateTimeShort,
+  type TaskItem,
+} from '../lib/benchamaData';
 import {
   fileToPostAttachment,
   formatFileSize,
+  type PostAttachedCard,
   type PostComment,
   type PostFileAttachment,
 } from '../lib/benchamaDiscussion';
-import { EmojiReactionControl } from './EmojiReactionBar';
+import { buildProfileDmCard, buildStarsDmCard } from '../lib/benchamaDm';
+import { DmSharedCardBubble } from './DmSharedCardView';
+import { HeartLikeControl } from './EmojiReactionBar';
 import { sendMentionNotifications } from './MentionTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { RichTextContent, RichTextEditor } from './RichTextTools';
@@ -36,6 +47,8 @@ export interface CommentPayload {
   text: string;
   imageDataUrl: string | null;
   fileAttachment: PostFileAttachment | null;
+  attachedTaskId?: string | null;
+  attachedCard?: PostAttachedCard | null;
 }
 
 interface RichCommentsSectionProps {
@@ -46,13 +59,16 @@ interface RichCommentsSectionProps {
   comments: PostComment[];
   accountsList: BenchamaAccount[];
   accountsMap: Map<string, BenchamaAccount>;
+  tasksMap?: Map<string, TaskItem>;
   onAddComment: (payload: CommentPayload) => void;
   onUpdateComment: (commentId: string, payload: CommentPayload) => void;
   onDeleteComment: (commentId: string) => void;
   onToggleHideComment: (commentId: string) => void;
-  onReactComment: (commentId: string, emoji: string) => void;
+  onReactComment: (commentId: string) => void;
   onOpenImage?: (imageDataUrl: string) => void;
   onOpenProfile?: (accountOrId: BenchamaAccount | string) => void;
+  onOpenTask?: (taskId: string) => void;
+  hideComposer?: boolean;
 }
 
 export function RichCommentsSection({
@@ -63,6 +79,7 @@ export function RichCommentsSection({
   comments,
   accountsList,
   accountsMap,
+  tasksMap,
   onAddComment,
   onUpdateComment,
   onDeleteComment,
@@ -70,6 +87,8 @@ export function RichCommentsSection({
   onReactComment,
   onOpenImage,
   onOpenProfile,
+  onOpenTask,
+  hideComposer = false,
 }: RichCommentsSectionProps) {
   const { openProfile: ctxOpenProfile } = useProfilePreview();
   const handleProfileClick = (target: BenchamaAccount | string) => {
@@ -96,12 +115,17 @@ export function RichCommentsSection({
   const [editText, setEditText] = useState('');
   const [editImage, setEditImage] = useState<string | null>(null);
   const [editFile, setEditFile] = useState<PostFileAttachment | null>(null);
+  const [editTaskId, setEditTaskId] = useState<string | null>(null);
+  const [editCard, setEditCard] = useState<PostAttachedCard | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const editImgInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const isSourceOwner = Boolean(
     viewerAccount && ownerAccountId === viewerAccount.id
+  );
+  const canModDelete = Boolean(
+    viewerAccount && isModeratorDeleteAccount(viewerAccount.handle)
   );
   const visibleComments = comments.filter(
     (c) =>
@@ -184,24 +208,30 @@ export function RichCommentsSection({
     setEditText(c.text);
     setEditImage(c.imageDataUrl ?? null);
     setEditFile(c.fileAttachment ?? null);
+    setEditTaskId(c.attachedTaskId ?? null);
+    setEditCard(c.attachedCard ?? null);
     setEditError(null);
   };
 
   const handleSaveEdit = (commentId: string) => {
     const cleanText = editText.trim();
-    if (!cleanText && !editImage && !editFile) {
-      setEditError('กรุณาพิมพ์ข้อความหรือแนบไฟล์');
+    if (!cleanText && !editImage && !editFile && !editTaskId && !editCard) {
+      setEditError('กรุณาพิมพ์ข้อความหรือแนบสิ่งที่ต้องการ');
       return;
     }
     onUpdateComment(commentId, {
       text: cleanText,
       imageDataUrl: editImage,
       fileAttachment: editFile,
+      attachedTaskId: editTaskId,
+      attachedCard: editCard,
     });
     setEditingCommentId(null);
     setEditText('');
     setEditImage(null);
     setEditFile(null);
+    setEditTaskId(null);
+    setEditCard(null);
     setEditError(null);
   };
 
@@ -225,7 +255,7 @@ export function RichCommentsSection({
             </span>
           )}
         </h2>
-        {viewerAccount && !composerExpanded && (
+        {viewerAccount && !hideComposer && !composerExpanded && (
           <button
             type="button"
             onClick={() => setComposerExpanded(true)}
@@ -238,7 +268,7 @@ export function RichCommentsSection({
       </div>
 
       {/* Signed-in Rich Composer */}
-      {viewerAccount && composerExpanded && (
+      {viewerAccount && !hideComposer && composerExpanded && (
         <form
           onSubmit={handleSubmit}
           className="animate-benchama-card rounded-[24px] bg-[#f8fbff] border border-[#dce6f2] p-3.5 sm:p-4 space-y-3"
@@ -382,7 +412,7 @@ export function RichCommentsSection({
       )}
 
       {/* Compact prompt bar when collapsed */}
-      {viewerAccount && !composerExpanded && (
+      {viewerAccount && !hideComposer && !composerExpanded && (
         <button
           type="button"
           onClick={() => setComposerExpanded(true)}
@@ -418,9 +448,13 @@ export function RichCommentsSection({
             const author = accountsMap.get(c.accountId);
             const name = author?.profile.displayName || author?.handle || 'ผู้ใช้';
             const isMine = Boolean(viewerAccount && c.accountId === viewerAccount.id);
-            const canManage = Boolean(viewerAccount && (isMine || isSourceOwner));
+            const canManage = Boolean(
+              viewerAccount && (isMine || isSourceOwner || canModDelete)
+            );
             const isEditing = editingCommentId === c.id;
             const menuOpen = menuCommentId === c.id;
+            const commentTask =
+              c.attachedTaskId && tasksMap ? tasksMap.get(c.attachedTaskId) ?? null : null;
 
             return (
               <li
@@ -610,6 +644,48 @@ export function RichCommentsSection({
                           </div>
                         )}
 
+                        {editTaskId && (
+                          <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#dce9fb] pl-3 pr-1.5 py-1">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <ClipboardList className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                              <span className="text-[12.5px] font-medium text-[#1e293b] truncate">
+                                {tasksMap?.get(editTaskId)?.title ?? 'งานที่แนบไว้'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditTaskId(null)}
+                              aria-label="ลบงานที่แนบ"
+                              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+
+                        {editCard && (
+                          <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#ddd6fe] pl-3 pr-1.5 py-1">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {editCard === 'stars' ? (
+                                <Star className="w-4 h-4 text-[#eab308] shrink-0" fill="#facc15" />
+                              ) : (
+                                <IdCard className="w-4 h-4 text-[#7c3aed] shrink-0" />
+                              )}
+                              <span className="text-[12.5px] font-medium text-[#312e81] truncate">
+                                {editCard === 'stars' ? 'การ์ดดาวของคุณ' : 'การ์ด BenchamaID'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditCard(null)}
+                              aria-label="ลบการ์ดที่แนบ"
+                              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+
                         {editError && (
                           <p className="text-[12px] text-[#b42318]">{editError}</p>
                         )}
@@ -696,27 +772,86 @@ export function RichCommentsSection({
                           </button>
                         )}
 
-                        {c.fileAttachment && (
-                          <a
-                            href={c.fileAttachment.dataUrl}
-                            download={c.fileAttachment.name}
-                            className="mt-2.5 flex items-center justify-between gap-2.5 rounded-2xl bg-white hover:bg-[#eff5ff] border border-[#dce6f2] px-3.5 py-2.5 transition-colors"
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-8 h-8 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                                <FileText className="w-4 h-4" />
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-[13px] font-semibold text-[#1e293b] truncate">
-                                  {c.fileAttachment.name}
-                                </p>
-                                <p className="text-[11px] text-[#64748b]">
-                                  {formatFileSize(c.fileAttachment.size)}
+                        {c.fileAttachment &&
+                          c.fileAttachment.dataUrl.startsWith('data:') && (
+                            <a
+                              href={c.fileAttachment.dataUrl}
+                              download={c.fileAttachment.name}
+                              rel="noopener noreferrer"
+                              className="mt-2.5 flex items-center justify-between gap-2.5 rounded-2xl bg-white hover:bg-[#eff5ff] border border-[#dce6f2] px-3.5 py-2.5 transition-colors"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-8 h-8 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                                  <FileText className="w-4 h-4" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-semibold text-[#1e293b] truncate">
+                                    {c.fileAttachment.name}
+                                  </p>
+                                  <p className="text-[11px] text-[#64748b]">
+                                    {formatFileSize(c.fileAttachment.size)}
+                                  </p>
+                                </div>
+                              </div>
+                              <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
+                            </a>
+                          )}
+
+                        {c.attachedTaskId && (
+                          <div className="mt-2.5">
+                            {commentTask ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenTask?.(commentTask.id)}
+                                className={`w-full text-left rounded-2xl bg-white hover:bg-[#ebf3ff] border border-[#dce9fb] px-3.5 py-2.5 flex items-start gap-2.5 transition-colors ${
+                                  onOpenTask ? 'cursor-pointer' : 'cursor-default'
+                                }`}
+                              >
+                                <span className="w-7 h-7 rounded-full bg-[#f5f9ff] text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5">
+                                  <ClipboardList className="w-3.5 h-3.5" />
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[11px] font-medium text-[var(--app-accent)]">
+                                    งานที่แนบ
+                                    {commentTask.subject.trim()
+                                      ? ` · ${commentTask.subject}`
+                                      : ''}
+                                  </p>
+                                  <p className="text-[13.5px] font-bold text-[#2b3036] break-words">
+                                    {commentTask.title}
+                                  </p>
+                                  <p className="text-[11.5px] text-[#5f7690] tabular-nums">
+                                    {commentTask.dueDate
+                                      ? `กำหนดส่ง ${formatThaiDateFromKey(commentTask.dueDate)}`
+                                      : `สั่งงาน ${formatThaiDateFromKey(commentTask.assignedDate)}`}
+                                  </p>
+                                </div>
+                              </button>
+                            ) : (
+                              <div className="rounded-2xl bg-white border border-[#dce9fb] px-3.5 py-2">
+                                <p className="text-[12.5px] text-[#6d7e91]">
+                                  งานที่แนบไว้ถูกลบแล้ว
                                 </p>
                               </div>
-                            </div>
-                            <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
-                          </a>
+                            )}
+                          </div>
+                        )}
+
+                        {c.attachedCard && author && (
+                          <div className="mt-2.5 flex justify-start">
+                            <DmSharedCardBubble
+                              card={
+                                c.attachedCard === 'stars'
+                                  ? buildStarsDmCard(author)
+                                  : buildProfileDmCard(author)
+                              }
+                              accountsById={accountsMap}
+                              isMine={false}
+                              onOpenProfile={
+                                viewerAccount ? (target) => handleProfileClick(target) : undefined
+                              }
+                            />
+                          </div>
                         )}
                       </>
                     )}
@@ -724,11 +859,12 @@ export function RichCommentsSection({
 
                   {!isEditing && viewerAccount && (
                     <div className="mt-1.5 pl-1.5">
-                      <EmojiReactionControl
+                      <HeartLikeControl
                         currentAccountId={viewerAccount.id}
                         reactions={c.reactions}
                         accountsMap={accountsMap}
-                        onReact={(emoji) => onReactComment(c.id, emoji)}
+                        onToggleLike={() => onReactComment(c.id)}
+                        allowInspect={false}
                         size="sm"
                       />
                     </div>
