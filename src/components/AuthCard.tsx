@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, RotateCcw } from './AppIcons';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, RotateCcw, X } from './AppIcons';
 import {
   type BenchamaAccount,
   formatThaiRecoveryDeadline,
+  listAllAccounts,
   loginAccount,
+  normalizeUsername,
   preparePendingAccount,
   resetPasswordWithKey,
   restoreAccount,
@@ -39,6 +41,37 @@ export function AuthCard({
     recoverUntil: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [usernameStatus, setUsernameStatus] = useState<
+    'idle' | 'checking' | 'available' | 'taken'
+  >('idle');
+
+  useEffect(() => {
+    if (mode !== 'register') {
+      setUsernameStatus('idle');
+      return;
+    }
+    const trimmed = username.trim();
+    if (!trimmed || trimmed.length < 3) {
+      setUsernameStatus('idle');
+      return;
+    }
+
+    setUsernameStatus('checking');
+    const timer = window.setTimeout(() => {
+      const normalized = normalizeUsername(trimmed);
+      const accounts = listAllAccounts();
+      const exists = accounts.some((a) => a.username === normalized);
+      if (exists) {
+        setUsernameStatus('taken');
+        setError('มีคนใช้แล้ว');
+      } else {
+        setUsernameStatus('available');
+        if (error === 'มีคนใช้แล้ว') setError(null);
+      }
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [username, mode, error]);
 
   const switchMode = (nextMode: AuthMode) => {
     setError(null);
@@ -278,21 +311,38 @@ export function AuthCard({
               >
                 สร้างชื่อผู้ใช้
               </label>
-              <input
-                id="reg-username"
-                name="new-username"
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder="เช่น somchai.b"
-                className="benchama-input w-full h-[50px] px-5 text-[15.5px]"
-              />
+              <div className="relative">
+                <input
+                  id="reg-username"
+                  name="new-username"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (error && error !== 'มีคนใช้แล้ว') setError(null);
+                  }}
+                  placeholder="เช่น somchai.b"
+                  className="benchama-input w-full h-[50px] pl-5 pr-12 text-[15.5px]"
+                />
+                <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
+                  {usernameStatus === 'checking' && (
+                    <Loader2 className="w-5 h-5 text-amber-500 animate-spin" />
+                  )}
+                  {usernameStatus === 'available' && (
+                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </span>
+                  )}
+                  {usernameStatus === 'taken' && (
+                    <span className="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+                      <X className="w-4 h-4" />
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Field 2: สร้างรหัสผ่าน */}

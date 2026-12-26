@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { isTestBadgeAccount, isVerifiedAccount } from '../lib/benchamaAuth';
+import {
+  BADGE_META,
+  findAccountByHandle,
+  resolveAccountBadge,
+  type AccountBadgeType,
+  type BenchamaAccount,
+} from '../lib/benchamaAuth';
 import { ViewportPortal } from './ViewportPortal';
 
 export const VERIFIED_BADGE_SCALLOP_PATH =
@@ -25,58 +31,51 @@ export const VERIFIED_BADGE_DATA_URL =
       `</svg>`
   );
 
-interface VerifiedBadgeProps {
-  handle?: string;
+export function BadgeIconSvg({
+  badge,
+  className = 'w-4 h-4',
+}: {
+  badge: AccountBadgeType;
   className?: string;
-  showOfficialNoticeOnTap?: boolean;
-}
+}) {
+  if (badge === 'admin') {
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+        <circle cx="50" cy="50" r="46" fill="#2589f5" />
+        <line
+          x1="50"
+          y1="25"
+          x2="50"
+          y2="75"
+          stroke="#ffffff"
+          strokeWidth="10"
+          strokeLinecap="round"
+        />
+        <line
+          x1="28.35"
+          y1="37.5"
+          x2="71.65"
+          y2="62.5"
+          stroke="#ffffff"
+          strokeWidth="10"
+          strokeLinecap="round"
+        />
+        <line
+          x1="71.65"
+          y1="37.5"
+          x2="28.35"
+          y2="62.5"
+          stroke="#ffffff"
+          strokeWidth="10"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
 
-export function VerifiedBadge({
-  handle,
-  className = 'w-[17px] h-[17px]',
-  showOfficialNoticeOnTap = true,
-}: VerifiedBadgeProps) {
-  const [showNotice, setShowNotice] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number; placeBelow: boolean }>({
-    top: 0,
-    left: 0,
-    placeBelow: false,
-  });
-  const spanRef = useRef<HTMLSpanElement | null>(null);
-
-  useEffect(() => {
-    if (!showNotice) return;
-    const t = window.setTimeout(() => setShowNotice(false), 2400);
-    return () => window.clearTimeout(t);
-  }, [showNotice]);
-
-  const isTest = isTestBadgeAccount(handle);
-  const isOfficial = isVerifiedAccount(handle);
-  if (!isTest && !isOfficial) return null;
-
-  const badgeLabel = isTest ? 'บัญชีทดสอบระบบ' : 'บัญชีนี้เป็นบัญชีทางการ';
-
-  const handleClick = (e: MouseEvent) => {
-    if (!showOfficialNoticeOnTap) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (spanRef.current) {
-      const rect = spanRef.current.getBoundingClientRect();
-      const placeBelow = rect.top < 72;
-      const centerX = rect.left + rect.width / 2;
-      const halfSafe = Math.min(110, Math.max(60, window.innerWidth / 2 - 12));
-      setCoords({
-        top: placeBelow ? rect.bottom + 8 : rect.top - 8,
-        left: Math.max(halfSafe, Math.min(window.innerWidth - halfSafe, centerX)),
-        placeBelow,
-      });
-      setShowNotice(true);
-    }
-  };
-
-  const renderSvg = (sizeClass: string) =>
-    isTest ? (
-      <svg viewBox="0 0 100 100" aria-hidden="true" className={sizeClass}>
+  if (badge === 'test') {
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
         <circle cx="50" cy="50" r="46" fill="#2589f5" />
         <path
           d="M27 36 L41 50 L27 64"
@@ -96,9 +95,18 @@ export function VerifiedBadge({
           strokeLinecap="round"
         />
       </svg>
-    ) : (
-      <svg viewBox="0 0 100 100" aria-hidden="true" className={sizeClass}>
-        <path d={VERIFIED_BADGE_SCALLOP_PATH} fill="#f6c313" />
+    );
+  }
+
+  if (badge === 'council' || badge === 'president') {
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+        <circle
+          cx="50"
+          cy="50"
+          r="46"
+          fill={badge === 'president' ? '#f6c313' : 'var(--app-accent, #4298ff)'}
+        />
         <path
           d="M31.5 52.5 L44.5 65.5 L70 35"
           fill="none"
@@ -109,6 +117,79 @@ export function VerifiedBadge({
         />
       </svg>
     );
+  }
+
+  const fillColor = badge === 'teacher' ? '#2589f5' : '#f6c313';
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+      <path d={VERIFIED_BADGE_SCALLOP_PATH} fill={fillColor} />
+      <path
+        d="M31.5 52.5 L44.5 65.5 L70 35"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="11.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+interface VerifiedBadgeProps {
+  account?: Pick<BenchamaAccount, 'handle' | 'profile'> | null;
+  handle?: string;
+  badgeType?: AccountBadgeType | 'none' | null;
+  showBadge?: boolean;
+  className?: string;
+  showOfficialNoticeOnTap?: boolean;
+}
+
+export function VerifiedBadge({
+  account,
+  handle,
+  badgeType,
+  showBadge,
+  className = 'w-[17px] h-[17px]',
+  showOfficialNoticeOnTap = true,
+}: VerifiedBadgeProps) {
+  const [showNotice, setShowNotice] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placeBelow: boolean }>({
+    top: 0,
+    left: 0,
+    placeBelow: false,
+  });
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!showNotice) return;
+    const t = window.setTimeout(() => setShowNotice(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [showNotice]);
+
+  const resolvedTarget =
+    account ?? (handle ? findAccountByHandle(handle) ?? handle : undefined);
+  const resolved = resolveAccountBadge(resolvedTarget, badgeType, showBadge);
+  if (!resolved) return null;
+
+  const badgeLabel = BADGE_META[resolved].description;
+
+  const handleClick = (e: MouseEvent) => {
+    if (!showOfficialNoticeOnTap) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (spanRef.current) {
+      const rect = spanRef.current.getBoundingClientRect();
+      const placeBelow = rect.top < 72;
+      const centerX = rect.left + rect.width / 2;
+      const halfSafe = Math.min(110, Math.max(60, window.innerWidth / 2 - 12));
+      setCoords({
+        top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+        left: Math.max(halfSafe, Math.min(window.innerWidth - halfSafe, centerX)),
+        placeBelow,
+      });
+      setShowNotice(true);
+    }
+  };
 
   return (
     <span
@@ -127,7 +208,7 @@ export function VerifiedBadge({
       aria-label={badgeLabel}
       className={`inline-flex items-center justify-center align-middle cursor-pointer select-none active:scale-90 transition-transform ${className}`}
     >
-      {renderSvg('w-full h-full block')}
+      <BadgeIconSvg badge={resolved} className="w-full h-full block" />
 
       {showNotice && (
         <ViewportPortal>
@@ -153,7 +234,7 @@ export function VerifiedBadge({
                   coords.placeBelow ? 'origin-top' : 'origin-bottom'
                 } flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900/95 backdrop-blur-md text-white text-[12.5px] font-semibold shadow-[0_12px_28px_rgba(15,23,42,0.32)] ring-1 ring-white/15 whitespace-nowrap max-w-[calc(100vw-24px)]`}
               >
-                {renderSvg('w-4 h-4 shrink-0')}
+                <BadgeIconSvg badge={resolved} className="w-4 h-4 shrink-0" />
                 <span>{badgeLabel}</span>
               </div>
             </div>

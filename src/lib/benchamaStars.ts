@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DATA_EVENTS } from './benchamaEvents';
 import { pushProfileStarToCloud } from './benchamaCloudSync';
-import { listAllAccounts, isOfficialSystemAccount } from './benchamaAuth';
+import { listAllAccounts, isStarsHiddenAccount } from './benchamaAuth';
 
 export interface ProfileStarEvent {
   id: string;
@@ -125,7 +125,7 @@ export async function giveProfileStar(
     return { ok: false, remainingMs: 0 };
   }
   const targetAcc = listAllAccounts().find((a) => a.id === targetAccountId);
-  if (targetAcc && isOfficialSystemAccount(targetAcc.handle)) {
+  if (targetAcc && isStarsHiddenAccount(targetAcc)) {
     return { ok: false, remainingMs: 0 };
   }
   const nowMs = Date.now();

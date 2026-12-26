@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  AlertCircle,
   AtSign,
   Bell,
   Check,
@@ -56,7 +57,7 @@ import { ViewportPortal } from './ViewportPortal';
 
 export interface NotificationItem {
   id: string;
-  kind: 'dm' | 'mention' | 'comment' | 'star' | 'reaction' | 'task-done';
+  kind: 'dm' | 'mention' | 'comment' | 'star' | 'reaction' | 'task-done' | 'warning';
   title: string;
   body: string;
   createdAtMs: number;
@@ -459,6 +460,26 @@ export function NotificationsProvider({
       }
     }
 
+    // 5. Account warnings from badge managers
+    if (Array.isArray(account.profile.warnings)) {
+      for (const w of account.profile.warnings) {
+        const id = `warning-${w.id}`;
+        if (deletedSet.has(id)) continue;
+        const wMs = Date.parse(w.givenAt) || Date.now();
+        list.push({
+          id,
+          kind: 'warning',
+          title: `บัญชีของคุณได้รับคำเตือนจาก @${w.givenByHandle}`,
+          body: w.message,
+          createdAtMs: wMs,
+          createdAtIso: w.givenAt,
+          actorAvatar: null,
+          unread: !readSet.has(id),
+          navigateToOwnProfile: true,
+        });
+      }
+    }
+
     return list.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 80);
   }, [account.handle, account.id, notifState, prefs, version]);
 
@@ -788,7 +809,9 @@ export function NotificationsProvider({
                             ? 'bg-[#f5f3ff] text-[#7c3aed]'
                             : item.kind === 'reaction'
                               ? 'bg-[#fff1f2] text-[#e11d48]'
-                              : 'bg-[#ecfdf5] text-[#059669]';
+                              : item.kind === 'warning'
+                                ? 'bg-[#fffbeb] text-[#d97706]'
+                                : 'bg-[#ecfdf5] text-[#059669]';
 
                     return (
                       <div
@@ -859,6 +882,8 @@ export function NotificationsProvider({
                                 <AtSign className="w-3.5 h-3.5" />
                               ) : item.kind === 'reaction' ? (
                                 <SmilePlus className="w-3.5 h-3.5" />
+                              ) : item.kind === 'warning' ? (
+                                <AlertCircle className="w-3.5 h-3.5" />
                               ) : item.kind === 'task-done' ? (
                                 <ClipboardList className="w-3.5 h-3.5" />
                               ) : (

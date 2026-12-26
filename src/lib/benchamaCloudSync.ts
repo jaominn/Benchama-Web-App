@@ -53,6 +53,13 @@ const VALID_ATTENDANCE_STATUSES = new Set([
   'holiday',
   'other',
 ]);
+const VALID_BADGE_TYPES = new Set([
+  'teacher',
+  'official',
+  'test',
+  'council',
+  'president',
+]);
 
 function safeStr(value: unknown, maxLen: number): string {
   return typeof value === 'string' ? value.slice(0, maxLen) : '';
@@ -112,6 +119,41 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
       p.cardStyle && VALID_CARD_STYLES.has(p.cardStyle) ? p.cardStyle : 'classic',
     studentId: safeStr(p.studentId, 32),
     showStudentIdOnCard: Boolean(p.showStudentIdOnCard),
+    customSyncCode: safeStr(p.customSyncCode, 32),
+    badgeType:
+      p.badgeType === 'none' ||
+      (typeof p.badgeType === 'string' && VALID_BADGE_TYPES.has(p.badgeType))
+        ? p.badgeType
+        : null,
+    grantedBadges: Array.isArray(p.grantedBadges)
+      ? Array.from(
+          new Set(
+            p.grantedBadges.filter(
+              (b): b is NonNullable<BenchamaAccount['profile']['grantedBadges']>[number] =>
+                typeof b === 'string' && VALID_BADGE_TYPES.has(b)
+            )
+          )
+        ).slice(0, 10)
+      : [],
+    showBadge: typeof p.showBadge === 'boolean' ? p.showBadge : true,
+    badgeNotifications: Array.isArray(p.badgeNotifications)
+      ? p.badgeNotifications
+          .filter(
+            (n) =>
+              n &&
+              typeof n === 'object' &&
+              typeof n.id === 'string' &&
+              typeof n.badgeType === 'string' &&
+              VALID_BADGE_TYPES.has(n.badgeType)
+          )
+          .slice(0, 20)
+          .map((n) => ({
+            id: safeStr(n.id, 128),
+            badgeType: n.badgeType,
+            grantedByAccountId: safeStr(n.grantedByAccountId, 128),
+            grantedAt: safeIso(n.grantedAt),
+          }))
+      : [],
     ...(p.dataVisibility
       ? {
           dataVisibility: {
@@ -220,6 +262,7 @@ function sanitizeTaskForCloud(task: TaskItem): Record<string, unknown> | null {
     shareCount: Math.min(1_000_000, Math.max(0, Math.round(task.shareCount || 0))),
     roomSyncCode: safeStr(task.roomSyncCode, 40),
     isPublic: Boolean(task.isPublic),
+    verifiedOnly: Boolean(task.verifiedOnly),
   };
   if (task.editedAt) {
     payload.editedAt = safeIso(task.editedAt);
@@ -309,6 +352,7 @@ function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | n
         ? post.attachedCard
         : null,
     shareCount: Math.min(1_000_000, Math.max(0, Math.round(post.shareCount || 0))),
+    verifiedOnly: Boolean(post.verifiedOnly),
     reactions: sanitizeReactions(post.reactions),
     comments: sanitizeComments(post.comments),
     createdAt: safeIso(post.createdAt),
@@ -511,6 +555,7 @@ export async function updateTaskDetailsInCloud(
     assignedDate: string;
     dueDate: string;
     isPublic?: boolean;
+    verifiedOnly?: boolean;
     editedAt: string;
   }
 ): Promise<void> {
@@ -526,6 +571,9 @@ export async function updateTaskDetailsInCloud(
     };
     if (details.isPublic !== undefined) {
       patch.isPublic = Boolean(details.isPublic);
+    }
+    if (details.verifiedOnly !== undefined) {
+      patch.verifiedOnly = Boolean(details.verifiedOnly);
     }
     await updateDoc(doc(db, 'tasks', taskId), patch);
   } catch (err) {
@@ -562,6 +610,7 @@ export async function updatePostDetailsInCloud(
     fileAttachment?: PostFileAttachment | null;
     attachedTaskId?: string | null;
     attachedCard?: 'profile' | 'stars' | null;
+    verifiedOnly?: boolean;
     editedAt: string;
   }
 ): Promise<void> {
@@ -588,6 +637,9 @@ export async function updatePostDetailsInCloud(
         details.attachedCard === 'profile' || details.attachedCard === 'stars'
           ? details.attachedCard
           : null;
+    }
+    if (details.verifiedOnly !== undefined) {
+      patch.verifiedOnly = Boolean(details.verifiedOnly);
     }
     await updateDoc(doc(db, 'posts', postId), patch);
   } catch (err) {
@@ -729,6 +781,23 @@ export async function pushSharedCardToCloud(
       snapshot.shareBgMode === 'custom'
         ? safeImageDataUrl(snapshot.shareBgDataUrl, 320_000)
         : null,
+    customSyncCode: safeStr(snapshot.customSyncCode, 32),
+    badgeType:
+      snapshot.badgeType === 'none' ||
+      (typeof snapshot.badgeType === 'string' && VALID_BADGE_TYPES.has(snapshot.badgeType))
+        ? snapshot.badgeType
+        : null,
+    grantedBadges: Array.isArray(snapshot.grantedBadges)
+      ? Array.from(
+          new Set(
+            snapshot.grantedBadges.filter(
+              (b): b is NonNullable<PublicCardSnapshot['grantedBadges']>[number] =>
+                typeof b === 'string' && VALID_BADGE_TYPES.has(b)
+            )
+          )
+        ).slice(0, 10)
+      : [],
+    showBadge: typeof snapshot.showBadge === 'boolean' ? snapshot.showBadge : true,
     todayStatus:
       snapshot.todayStatus && VALID_ATTENDANCE_STATUSES.has(snapshot.todayStatus)
         ? snapshot.todayStatus

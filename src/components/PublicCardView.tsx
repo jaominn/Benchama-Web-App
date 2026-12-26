@@ -146,7 +146,7 @@ export function PublicCardView({
 
   return (
     <main
-      className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-8 sm:py-10 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
+      className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-6 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
       style={{
         ...bgStyle,
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
@@ -218,7 +218,7 @@ export function PublicCardView({
               <h1 className="text-[20px] font-bold text-[#222831] flex items-center gap-1.5 min-w-0">
                 <span className="truncate">{snapshot.displayName}</span>
                 <VerifiedBadge
-                  handle={snapshot.handle}
+                  account={account}
                   className="w-[18px] h-[18px]"
                 />
               </h1>

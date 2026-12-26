@@ -41,6 +41,7 @@ interface StudentIdCard3DProps {
   textureId?: CardTextureId;
   cardStyle?: CardStyleId;
   starCount?: number;
+  onLongPress?: () => void;
 }
 
 const STATUS_TEXT_CLASS: Record<AttendanceRecord['status'], string> = {
@@ -63,6 +64,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   textureId,
   cardStyle,
   starCount,
+  onLongPress,
 }: StudentIdCard3DProps) {
   const liveStarCount = useProfileStarCount(account.id);
   const displayStarCount = starCount ?? liveStarCount;
@@ -96,6 +98,15 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   const rotYRef = useRef(0);
   const interactingRef = useRef(false);
   const sequenceTimersRef = useRef<number[]>([]);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
 
   const [rotX, setRotX] = useState(0);
   const [rotY, setRotY] = useState(0);
@@ -261,6 +272,8 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     clearSequenceTimers();
     cancelPendingMoveRaf();
+    clearLongPressTimer();
+    longPressTriggeredRef.current = false;
     const now = performance.now();
     const shouldCaptureNow = e.pointerType === 'mouse';
     dragState.current = {
@@ -279,6 +292,17 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
     setIsDragging(shouldCaptureNow);
     if (shouldCaptureNow) {
       e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (onLongPress && e.button !== 2) {
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (dragState.current.active && !dragState.current.moved) {
+          longPressTriggeredRef.current = true;
+          dragState.current.active = false;
+          setIsDragging(false);
+          onLongPress();
+        }
+      }, 480);
     }
   };
 
@@ -319,6 +343,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
 
       if (Math.hypot(dx, dy) > 6) {
         dragState.current.moved = true;
+        clearLongPressTimer();
       }
     } else {
       clearSequenceTimers();
@@ -372,6 +397,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   };
 
   const handlePointerCancel = (e: PointerEvent<HTMLDivElement>) => {
+    clearLongPressTimer();
     if (!dragState.current.active) return;
     cancelPendingMoveRaf();
 
@@ -394,6 +420,11 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   };
 
   const finishInteraction = (e: PointerEvent<HTMLDivElement>) => {
+    clearLongPressTimer();
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
     if (!dragState.current.active) return;
     cancelPendingMoveRaf();
 
@@ -591,7 +622,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
             <h2 className="text-[22px] sm:text-[24px] leading-snug font-bold text-[#2b3036] flex items-center gap-1.5 min-w-0">
               <span className="truncate">{displayName}</span>
               <VerifiedBadge
-                handle={account.handle}
+                account={account}
                 className="w-5 h-5 sm:w-[22px] sm:h-[22px]"
               />
             </h2>
@@ -713,6 +744,13 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
         onPointerUp={finishInteraction}
         onPointerCancel={handlePointerCancel}
         onPointerLeave={handlePointerLeave}
+        onContextMenu={(e) => {
+          if (onLongPress) {
+            e.preventDefault();
+            clearLongPressTimer();
+            onLongPress();
+          }
+        }}
         aria-label="การ์ด BenchamaID แบบสามมิติ ลากเพื่อหมุนหรือแตะเพื่อพลิกด้าน"
         className={`student-id-stage relative w-full ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'

@@ -1,9 +1,11 @@
 import {
   formatClassLabel,
   formatRoomSyncCode,
-  isTestBadgeAccount,
-  isVerifiedAccount,
+  getAccountGrantedBadges,
+  isValidBadgeType,
+  resolveAccountBadge,
   BENCHAMA_EMBLEM_URL,
+  type AccountBadgeType,
   type BenchamaAccount,
 } from './benchamaAuth';
 import {
@@ -13,6 +15,7 @@ import {
   type AttendanceStatus,
 } from './benchamaData';
 import {
+  getAppThemeMeta,
   resolveAppTheme,
   resolveCardFoil,
   resolveCardStyle,
@@ -47,6 +50,10 @@ export interface PublicCardSnapshot {
   cardStyle: CardStyleId;
   shareBgMode?: ShareBgMode;
   shareBgDataUrl?: string | null;
+  customSyncCode?: string;
+  badgeType?: AccountBadgeType | 'none' | null;
+  grantedBadges?: AccountBadgeType[];
+  showBadge?: boolean;
   todayStatus: AttendanceStatus | null;
   todayUpdatedAt: string | null;
 }
@@ -184,6 +191,10 @@ export function buildPublicCardSnapshot(
     cardStyle: resolveCardStyle(account.profile.cardStyle),
     shareBgMode: mode,
     shareBgDataUrl: customUrl,
+    customSyncCode: account.profile.customSyncCode ?? '',
+    badgeType: account.profile.badgeType ?? null,
+    grantedBadges: getAccountGrantedBadges(account),
+    showBadge: account.profile.showBadge ?? true,
     todayStatus: todayRecord?.status ?? null,
     todayUpdatedAt: todayRecord?.updatedAt ?? null,
   };
@@ -218,6 +229,10 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
       cardFoil: resolveCardFoil(snapshot.cardFoil),
       cardTexture: resolveCardTexture(snapshot.cardTexture),
       cardStyle: resolveCardStyle(snapshot.cardStyle),
+      customSyncCode: snapshot.customSyncCode ?? '',
+      badgeType: snapshot.badgeType ?? null,
+      grantedBadges: Array.isArray(snapshot.grantedBadges) ? snapshot.grantedBadges : [],
+      showBadge: snapshot.showBadge ?? true,
     },
     createdAt: now,
     updatedAt: now,
@@ -314,6 +329,16 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
     ),
     shareBgDataUrl:
       obj.shareBgMode === 'custom' ? safeDataUrl(obj.shareBgDataUrl, 950_000) : null,
+    customSyncCode:
+      typeof obj.customSyncCode === 'string' ? obj.customSyncCode.trim().slice(0, 32) : '',
+    badgeType:
+      obj.badgeType === 'none' || isValidBadgeType(obj.badgeType)
+        ? obj.badgeType
+        : null,
+    grantedBadges: Array.isArray(obj.grantedBadges)
+      ? obj.grantedBadges.filter((b): b is AccountBadgeType => isValidBadgeType(b))
+      : [],
+    showBadge: typeof obj.showBadge === 'boolean' ? obj.showBadge : true,
     todayStatus,
     todayUpdatedAt:
       todayStatus && typeof obj.todayUpdatedAt === 'string'
@@ -492,6 +517,10 @@ export async function createShareLink(
     cardTexture: snapshot.cardTexture,
     cardStyle: snapshot.cardStyle,
     shareBgMode: snapshot.shareBgMode === 'custom' ? 'gradient' : snapshot.shareBgMode,
+    customSyncCode: snapshot.customSyncCode ?? '',
+    badgeType: snapshot.badgeType ?? null,
+    grantedBadges: snapshot.grantedBadges ?? [],
+    showBadge: snapshot.showBadge ?? true,
     todayStatus: snapshot.todayStatus,
     todayUpdatedAt: snapshot.todayUpdatedAt,
   };
@@ -848,6 +877,7 @@ export async function renderShareCardImage916(
 
   const snapshot = buildPublicCardSnapshot(account, todayRecord);
   const foil = FOIL_PALETTES[snapshot.cardFoil];
+  const theme = getAppThemeMeta(snapshot.appTheme);
   const style = snapshot.cardStyle;
   const texture = snapshot.cardTexture;
   const isTicket = style === 'ticket';
@@ -1188,9 +1218,8 @@ export async function renderShareCardImage916(
 
   // Name & handle
   const textX = avatarCx + avatarR + 42;
-  const isVerified = isVerifiedAccount(snapshot.handle);
-  const isTestBadge = isTestBadgeAccount(snapshot.handle);
-  const hasBadge = isVerified || isTestBadge;
+  const resolvedBadge = resolveAccountBadge(account);
+  const hasBadge = resolvedBadge !== null;
   const badgeSize = 42;
   const badgeGap = 14;
   const textMaxW = Math.max(
@@ -1213,7 +1242,7 @@ export async function renderShareCardImage916(
   }
   ctx.fillText(nameDraw, textX, avatarCy - 20);
 
-  if (hasBadge) {
+  if (resolvedBadge) {
     const nameWidth = ctx.measureText(nameDraw).width;
     const badgeCx = textX + nameWidth + badgeGap + badgeSize / 2;
     const badgeCy = avatarCy - 20;
@@ -1221,15 +1250,27 @@ export async function renderShareCardImage916(
     ctx.save();
     ctx.translate(badgeCx - 50 * scale, badgeCy - 50 * scale);
     ctx.scale(scale, scale);
-    if (isTestBadge) {
-      const cloudPath = new Path2D(
-        'M27,82 C13,82 5,72 5,59 C5,47 13,38 23,36 ' +
-          'C22,22 33,10 47,10 C59,10 69,17 73,27 ' +
-          'C77,25 82,25 86,28 C93,32 96,41 93,49 ' +
-          'C97,55 97,65 92,72 C87,79 80,82 72,82 Z'
-      );
+    if (resolvedBadge === 'admin') {
+      ctx.beginPath();
+      ctx.arc(50, 50, 44, 0, Math.PI * 2);
       ctx.fillStyle = '#2589f5';
-      ctx.fill(cloudPath);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(50, 25);
+      ctx.lineTo(50, 75);
+      ctx.moveTo(28.35, 37.5);
+      ctx.lineTo(71.65, 62.5);
+      ctx.moveTo(71.65, 37.5);
+      ctx.lineTo(28.35, 62.5);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    } else if (resolvedBadge === 'test') {
+      ctx.beginPath();
+      ctx.arc(50, 50, 44, 0, Math.PI * 2);
+      ctx.fillStyle = '#2589f5';
+      ctx.fill();
       ctx.beginPath();
       ctx.moveTo(27, 36);
       ctx.lineTo(39, 50);
@@ -1238,6 +1279,20 @@ export async function renderShareCardImage916(
       ctx.lineTo(73, 64);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 9.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    } else if (resolvedBadge === 'council' || resolvedBadge === 'president') {
+      ctx.beginPath();
+      ctx.arc(50, 50, 44, 0, Math.PI * 2);
+      ctx.fillStyle = resolvedBadge === 'president' ? '#f6c313' : theme.accent;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(31.5, 52.5);
+      ctx.lineTo(44.5, 65.5);
+      ctx.lineTo(70, 35);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 11.5;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -1256,7 +1311,7 @@ export async function renderShareCardImage916(
           'A10.8,10.8 0 0,1 21.15,21.15 ' +
           'A10.8,10.8 0 0,1 39.44,10.59 Z'
       );
-      ctx.fillStyle = '#f6c313';
+      ctx.fillStyle = resolvedBadge === 'teacher' ? '#2589f5' : '#f6c313';
       ctx.fill(petalPath);
       ctx.beginPath();
       ctx.moveTo(31.5, 52.5);

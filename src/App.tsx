@@ -98,6 +98,9 @@ function AppContent() {
     return null;
   });
   const [screen, setScreen] = useState<Screen>(initial.screen);
+  const [showStartupSplash, setShowStartupSplash] = useState<boolean>(
+    () => !sharedLink.code && !sharedLink.inlinePayload && !sharedContent
+  );
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [account, setAccount] = useState<BenchamaAccount | null>(initial.account);
   const [pendingRegistration, setPendingRegistration] =
@@ -370,8 +373,16 @@ function AppContent() {
     );
   }
 
-  if (screen === 'welcome') {
-    return <WelcomeSplash durationMs={3000} onComplete={handleWelcomeDone} />;
+  if (showStartupSplash || screen === 'welcome') {
+    return (
+      <WelcomeSplash
+        durationMs={2400}
+        onComplete={() => {
+          if (showStartupSplash) setShowStartupSplash(false);
+          if (screen === 'welcome') handleWelcomeDone();
+        }}
+      />
+    );
   }
 
   if (screen === 'home' && account) {

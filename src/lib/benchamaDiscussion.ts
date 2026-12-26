@@ -8,6 +8,11 @@ import {
   updatePostReactionsInCloud,
   updatePostShareCountInCloud,
 } from './benchamaCloudSync';
+import {
+  hasAnyBadge,
+  isModeratorAccount,
+  type BenchamaAccount,
+} from './benchamaAuth';
 
 export type ReactionType = 'like' | 'love' | 'wow' | 'haha' | 'support';
 
@@ -57,6 +62,7 @@ export interface DiscussionPost {
   comments: PostComment[];
   createdAt: string;
   editedAt?: string;
+  verifiedOnly?: boolean;
 }
 
 const POSTS_STORAGE_KEY = 'benchamaid_discussion_posts_v1';
@@ -177,6 +183,7 @@ function normalizePost(raw: DiscussionPost): DiscussionPost {
       typeof raw.shareCount === 'number' && raw.shareCount > 0
         ? Math.round(raw.shareCount)
         : 0,
+    verifiedOnly: Boolean(raw.verifiedOnly),
     reactions: normalizeReactionArray(raw.reactions),
     comments: Array.isArray(raw.comments)
       ? raw.comments.map((c) => ({
@@ -190,6 +197,18 @@ function normalizePost(raw: DiscussionPost): DiscussionPost {
         }))
       : [],
   };
+}
+
+export function isPostVisibleToViewer(
+  post: DiscussionPost,
+  viewerAccount: BenchamaAccount | null | undefined
+): boolean {
+  if (viewerAccount && post.createdByAccountId === viewerAccount.id) return true;
+  if (viewerAccount && isModeratorAccount(viewerAccount.handle)) return true;
+  if (post.verifiedOnly) {
+    return hasAnyBadge(viewerAccount);
+  }
+  return true;
 }
 
 export function listPosts(): DiscussionPost[] {
@@ -207,6 +226,7 @@ export function createPost(params: {
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  verifiedOnly?: boolean;
 }): { ok: true; post: DiscussionPost } | { ok: false; error: string } {
   const text = params.text.trim();
   const hasAttachment =
@@ -231,6 +251,7 @@ export function createPost(params: {
     attachedTaskId: params.attachedTaskId ?? null,
     attachedCard: params.attachedCard ?? null,
     shareCount: 0,
+    verifiedOnly: Boolean(params.verifiedOnly),
     reactions: [],
     comments: [],
     createdAt: new Date().toISOString(),
@@ -380,6 +401,7 @@ export function updatePost(params: {
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  verifiedOnly?: boolean;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
   const posts = readPosts();
@@ -398,6 +420,10 @@ export function updatePost(params: {
     params.attachedTaskId !== undefined ? params.attachedTaskId : existing.attachedTaskId;
   const nextCard =
     params.attachedCard !== undefined ? params.attachedCard : existing.attachedCard ?? null;
+  const nextVerifiedOnly =
+    params.verifiedOnly !== undefined
+      ? Boolean(params.verifiedOnly)
+      : Boolean(existing.verifiedOnly);
 
   const hasAttachment =
     Boolean(nextImage) ||
@@ -419,6 +445,7 @@ export function updatePost(params: {
     fileAttachment: nextFile,
     attachedTaskId: nextTaskId,
     attachedCard: nextCard,
+    verifiedOnly: nextVerifiedOnly,
     editedAt,
   };
   writePosts(posts);
@@ -428,6 +455,7 @@ export function updatePost(params: {
     fileAttachment: nextFile,
     attachedTaskId: nextTaskId,
     attachedCard: nextCard,
+    verifiedOnly: nextVerifiedOnly,
     editedAt,
   });
   return { ok: true, posts: listPosts() };

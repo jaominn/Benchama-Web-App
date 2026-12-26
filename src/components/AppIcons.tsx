@@ -37,11 +37,13 @@ import {
   ImageBroken,
   Images,
   ImageSquare,
+  Info as PhosphorInfo,
   Key,
   LinkSimple,
   ListBullets,
   LockKey,
   MapPin,
+  Medal,
   Microphone,
   Minus,
   NotePencil,
@@ -209,6 +211,9 @@ export { GlobeIcon as Globe };
 export const Heart = createAppIcon(PhosphorHeart, 'bold');
 export const History = createAppIcon(ClockCounterClockwise, 'bold');
 export const IdCard = createAppIcon(IdentificationCard, 'duotone');
+export const InfoIcon = createAppIcon(PhosphorInfo, 'bold');
+export { InfoIcon as Info };
+export const Award = createAppIcon(Medal, 'duotone');
 export const KeyRound = createAppIcon(Key, 'bold');
 export const LayoutGrid = createAppIcon(SquaresFour, 'bold');
 export const List = createAppIcon(ListBullets, 'bold');

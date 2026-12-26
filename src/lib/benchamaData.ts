@@ -16,6 +16,13 @@ import type {
   PostComment,
   PostFileAttachment,
 } from './benchamaDiscussion';
+import {
+  findAccountById,
+  hasAnyBadge,
+  hasGoldPrivileges,
+  isModeratorAccount,
+  type BenchamaAccount,
+} from './benchamaAuth';
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'holiday' | 'other';
 
@@ -50,6 +57,7 @@ export interface TaskItem {
   shareCount?: number;
   roomSyncCode?: string;
   isPublic?: boolean;
+  verifiedOnly?: boolean;
 }
 
 export const ATTENDANCE_META: Record<
@@ -478,15 +486,40 @@ function normalizeTask(raw: TaskItem): TaskItem {
     shareCount: typeof raw.shareCount === 'number' && raw.shareCount > 0 ? Math.round(raw.shareCount) : 0,
     roomSyncCode: typeof raw.roomSyncCode === 'string' ? raw.roomSyncCode : '',
     isPublic: Boolean(raw.isPublic),
+    verifiedOnly: Boolean(raw.verifiedOnly),
   };
 }
 
 export function isTaskVisibleToRoom(
   task: TaskItem,
   viewerAccountId: string,
-  viewerSyncCode: string
+  viewerSyncCode: string,
+  options?: {
+    viewerAccount?: BenchamaAccount | null;
+    authorAccount?: BenchamaAccount | null;
+  }
 ): boolean {
+  const viewerAccount =
+    options?.viewerAccount !== undefined
+      ? options.viewerAccount
+      : viewerAccountId
+        ? findAccountById(viewerAccountId)
+        : null;
   if (task.createdByAccountId === viewerAccountId) return true;
+  if (viewerAccount && isModeratorAccount(viewerAccount.handle)) return true;
+
+  if (task.verifiedOnly) {
+    return hasAnyBadge(viewerAccount);
+  }
+
+  const authorAccount =
+    options?.authorAccount !== undefined
+      ? options.authorAccount
+      : findAccountById(task.createdByAccountId);
+  if (hasGoldPrivileges(authorAccount)) {
+    return true;
+  }
+
   if (task.isPublic) return true;
   if (!task.roomSyncCode) return true; // Legacy tasks created before room scoping
   if (!viewerSyncCode) return false;
@@ -511,6 +544,7 @@ export function createTask(params: {
   createdByAccountId: string;
   roomSyncCode?: string;
   isPublic?: boolean;
+  verifiedOnly?: boolean;
 }): { ok: true; task: TaskItem } | { ok: false; error: string } {
   const title = params.title.trim();
   const subject = params.subject.trim();
@@ -541,6 +575,7 @@ export function createTask(params: {
     shareCount: 0,
     roomSyncCode: (params.roomSyncCode ?? '').trim().slice(0, 40),
     isPublic: Boolean(params.isPublic),
+    verifiedOnly: Boolean(params.verifiedOnly),
   };
 
   const tasks = readTasks();
@@ -799,6 +834,7 @@ export function updateTask(params: {
   assignedDate: string;
   dueDate: string;
   isPublic?: boolean;
+  verifiedOnly?: boolean;
 }): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
   const title = params.title.trim();
   const subject = params.subject.trim();
@@ -827,6 +863,10 @@ export function updateTask(params: {
   const nextDescription = description.slice(0, 4000);
   const nextIsPublic =
     params.isPublic !== undefined ? Boolean(params.isPublic) : Boolean(tasks[idx].isPublic);
+  const nextVerifiedOnly =
+    params.verifiedOnly !== undefined
+      ? Boolean(params.verifiedOnly)
+      : Boolean(tasks[idx].verifiedOnly);
   tasks[idx] = {
     ...tasks[idx],
     title: nextTitle,
@@ -835,6 +875,7 @@ export function updateTask(params: {
     assignedDate,
     dueDate,
     isPublic: nextIsPublic,
+    verifiedOnly: nextVerifiedOnly,
     editedAt,
   };
   writeTasks(tasks);
@@ -845,6 +886,7 @@ export function updateTask(params: {
     assignedDate,
     dueDate,
     isPublic: nextIsPublic,
+    verifiedOnly: nextVerifiedOnly,
     editedAt,
   });
   return { ok: true, tasks: listTasks() };

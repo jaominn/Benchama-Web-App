@@ -20,7 +20,17 @@
   --radius-btn: 9999px;      /* all primary/secondary/icon/tab buttons are pill/circle */
 }
 
-/* Dynamic App Color Themes */
+/* Dynamic App Color Themes & Responsive Top Safe-Area Offset */
+:root {
+  --app-top-pad: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --app-top-pad: 1.75rem;
+  }
+}
+
 :root,
 :root[data-app-theme="sky"] {
   --app-bg-1: #74bcff;

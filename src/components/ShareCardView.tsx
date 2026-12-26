@@ -239,8 +239,11 @@ export function ShareCardView({
         role="dialog"
         aria-modal="true"
         aria-label="แชร์โปรไฟล์ BenchamaID"
-        className={`${containerBgClass} fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-8 py-6 sm:py-8 transition-colors duration-300`}
-        style={bgStyle}
+        className={`${containerBgClass} fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-6 pb-6 sm:pb-8 transition-colors duration-300`}
+        style={{
+          ...bgStyle,
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+        }}
       >
         {/* Hidden custom background picker */}
         <input
@@ -280,10 +283,7 @@ export function ShareCardView({
         )}
 
         {/* Top bar with close button */}
-        <div
-          className="relative z-10 w-full max-w-[440px] mx-auto flex items-center justify-end"
-          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-        >
+        <div className="relative z-10 w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}

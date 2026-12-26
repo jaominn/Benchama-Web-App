@@ -198,9 +198,9 @@ export function DmEditChatPage({
 
       {/* Main content area — completely replaces chat messages */}
       <div
-        className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 pb-10"
+        className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-6 pb-10"
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)',
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',
         }}
       >
@@ -231,7 +231,7 @@ export function DmEditChatPage({
 
                 <h3 className="text-[22px] font-bold text-[#1e293b] leading-tight break-words inline-flex items-center justify-center gap-1.5 flex-wrap">
                   <span>{displayName}</span>
-                  <VerifiedBadge handle={peer.handle} className="w-5 h-5" />
+                  <VerifiedBadge account={peer} className="w-5 h-5" />
                 </h3>
                 {savedNickname && (
                   <p className="text-[12.5px] text-[#64748b] mt-0.5">

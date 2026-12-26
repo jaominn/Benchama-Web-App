@@ -234,3 +234,8 @@ export function applyAppBgTextureToDocument(textureId: AppBgTextureId): void {
 export function applyAppLanguageToDocument(lang: AppLanguage): void {
   document.documentElement.lang = lang;
 }
+
+export function getAppThemeMeta(themeId?: AppThemeId) {
+  const found = APP_THEMES.find((t) => t.id === themeId);
+  return found ?? APP_THEMES[0];
+}
