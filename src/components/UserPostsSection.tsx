@@ -1,19 +1,16 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Check,
   ClipboardList,
   Download,
-  Eye,
-  EyeOff,
   FileText,
-  MoreHorizontal,
-  Pencil,
-  Send,
-  Trash2,
+  MessageCircle,
   User,
 } from './AppIcons';
 import {
+  formatRoomSyncCode,
   listAllAccounts,
+  resolveDataVisibility,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -27,14 +24,9 @@ import {
 } from '../lib/benchamaData';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
-  addPostComment,
-  deletePostComment,
   formatFileSize,
   listPosts,
-  toggleCommentReaction,
-  toggleHidePostComment,
   togglePostReaction,
-  updatePostComment,
   type DiscussionPost,
 } from '../lib/benchamaDiscussion';
 import { buildProfileDmCard, buildStarsDmCard } from '../lib/benchamaDm';
@@ -43,11 +35,20 @@ import { EmojiReactionControl } from './EmojiReactionBar';
 import { MentionText } from './MentionTools';
 import { RichTextContent } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { VerifiedBadge } from './VerifiedBadge';
+import { ViewportPortal } from './ViewportPortal';
+import { setScrollMaskOverride } from './FixedHeaderFadeScrim';
+import { SharedContentDetailView } from './SharedContentDetailView';
 
 interface UserPostsSectionProps {
   targetAccount: BenchamaAccount;
   viewerAccount: BenchamaAccount;
   className?: string;
+  enableStickyBar?: boolean;
+  scrollContainerRef?: RefObject<HTMLElement | null>;
+  stickyOffsetPx?: number;
+  portalZClass?: string;
+  onStickyChange?: (stuck: boolean) => void;
 }
 
 type ProfileFeedTab = 'tasks' | 'discussion';
@@ -56,19 +57,126 @@ export function UserPostsSection({
   targetAccount,
   viewerAccount,
   className = 'mt-3.5',
+  enableStickyBar = false,
+  scrollContainerRef,
+  stickyOffsetPx = 77.6,
+  portalZClass = 'z-[15]',
+  onStickyChange,
 }: UserPostsSectionProps) {
   const { openProfile } = useProfilePreview();
-  const [subTab, setSubTab] = useState<ProfileFeedTab>('tasks');
+  const isOwner = targetAccount.id === viewerAccount.id;
+  const visibility = resolveDataVisibility(targetAccount.profile.dataVisibility);
+  const targetRoom = formatRoomSyncCode(targetAccount.profile, targetAccount.handle);
+  const viewerRoom = formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle);
+  const isSameRoom = Boolean(targetRoom && viewerRoom && targetRoom === viewerRoom);
+  const canViewTasks = isOwner || (visibility.showCreatedTasks && isSameRoom);
+  const canViewPosts = isOwner || visibility.showPosts;
+
+  const [subTab, setSubTab] = useState<ProfileFeedTab>(() =>
+    canViewTasks ? 'tasks' : 'discussion'
+  );
+  const effectiveSubTab: ProfileFeedTab =
+    subTab === 'tasks' && !canViewTasks
+      ? 'discussion'
+      : subTab === 'discussion' && !canViewPosts
+        ? 'tasks'
+        : subTab;
+
   const [tasks, setTasks] = useState<TaskItem[]>(() => listTasks());
   const [posts, setPosts] = useState<DiscussionPost[]>(() => listPosts());
   const [accountsVersion, setAccountsVersion] = useState(0);
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-  const [openCommentMenuKey, setOpenCommentMenuKey] = useState<string | null>(null);
-  const [editingComment, setEditingComment] = useState<{
-    postId: string;
-    commentId: string;
-    text: string;
+  const [detailTarget, setDetailTarget] = useState<{
+    kind: 'post' | 'task';
+    id: string;
   } | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const pinnedBarRef = useRef<HTMLDivElement | null>(null);
+  const isStuckRef = useRef(false);
+
+  useEffect(() => {
+    if (!enableStickyBar) return;
+    const scrollEl =
+      scrollContainerRef?.current ??
+      document.querySelector<HTMLElement>('[data-app-scroll="true"]');
+
+    const measureSafeTop = () => {
+      const probe = document.createElement('div');
+      probe.style.cssText =
+        'position:fixed;top:0;left:0;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none;';
+      document.body.appendChild(probe);
+      const h = probe.getBoundingClientRect().height || 0;
+      probe.remove();
+      return h;
+    };
+
+    let safeTop = measureSafeTop();
+    let rafId: number | null = null;
+
+    const applyPosition = () => {
+      rafId = null;
+      const sentinel = sentinelRef.current;
+      const bar = pinnedBarRef.current;
+      if (!sentinel || !bar) return;
+      const rect = sentinel.getBoundingClientRect();
+      const threshold = safeTop + stickyOffsetPx;
+      const clampedTop = Math.max(threshold, rect.top);
+      const stuck = rect.top <= threshold;
+
+      bar.style.transform = `translate3d(${rect.left}px, ${clampedTop}px, 0)`;
+      bar.style.width = `${rect.width}px`;
+      bar.style.visibility = rect.width > 0 ? 'visible' : 'hidden';
+
+      if (stuck !== isStuckRef.current) {
+        isStuckRef.current = stuck;
+        if (onStickyChange) {
+          onStickyChange(stuck);
+        } else if (!scrollContainerRef) {
+          if (stuck) {
+            setScrollMaskOverride({ start: '7.55rem', end: '8.95rem' });
+          } else {
+            setScrollMaskOverride({ start: null, end: null });
+          }
+        }
+      }
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applyPosition);
+    };
+
+    const onResize = () => {
+      safeTop = measureSafeTop();
+      scheduleUpdate();
+    };
+
+    applyPosition();
+    const scroller: EventTarget = scrollEl ?? window;
+    scroller.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    const ro =
+      typeof ResizeObserver !== 'undefined' && sentinelRef.current
+        ? new ResizeObserver(scheduleUpdate)
+        : null;
+    if (ro && sentinelRef.current) {
+      ro.observe(sentinelRef.current);
+    }
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      scroller.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+      if (isStuckRef.current) {
+        isStuckRef.current = false;
+        if (onStickyChange) {
+          onStickyChange(false);
+        } else if (!scrollContainerRef) {
+          setScrollMaskOverride({ start: null, end: null });
+        }
+      }
+    };
+  }, [enableStickyBar, detailTarget, scrollContainerRef, stickyOffsetPx, onStickyChange]);
 
   useEffect(() => {
     const onTasks = () => setTasks(listTasks());
@@ -126,77 +234,30 @@ export function UserPostsSection({
     setPosts(togglePostReaction(postId, viewerAccount.id, emoji));
   };
 
-  const handleCommentReact = (postId: string, commentId: string, emoji: string) => {
-    setPosts(toggleCommentReaction(postId, commentId, viewerAccount.id, emoji));
-  };
+  if (!canViewTasks && !canViewPosts) {
+    return null;
+  }
 
-  const handleAddComment = (e: FormEvent, postId: string) => {
-    e.preventDefault();
-    const draft = (commentDrafts[postId] ?? '').trim();
-    if (!draft) return;
-    const res = addPostComment({
-      postId,
-      accountId: viewerAccount.id,
-      text: draft,
-    });
-    if (res.ok) {
-      setPosts(res.posts);
-      setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
-    }
-  };
-
-  const handleSaveEditComment = (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingComment) return;
-    const res = updatePostComment({
-      postId: editingComment.postId,
-      commentId: editingComment.commentId,
-      accountId: viewerAccount.id,
-      text: editingComment.text,
-    });
-    if (res.ok) {
-      setPosts(res.posts);
-      setEditingComment(null);
-    }
-  };
-
-  const handleToggleHideComment = (postId: string, commentId: string) => {
-    setOpenCommentMenuKey(null);
-    setPosts(
-      toggleHidePostComment({
-        postId,
-        commentId,
-        accountId: viewerAccount.id,
-      })
-    );
-  };
-
-  const handleDeleteComment = (postId: string, commentId: string) => {
-    setOpenCommentMenuKey(null);
-    setPosts(deletePostComment(postId, commentId, viewerAccount.id));
-  };
-
-  return (
-    <section className={className} aria-label="โพสต์และงานของผู้ใช้">
-      {/* Segmented pill toggle matching TaskFeedTab: งาน | พูดคุย */}
+  const segmentedBar =
+    canViewTasks && canViewPosts ? (
       <div
         role="tablist"
         aria-label="สลับมุมมองงานและพูดคุยของผู้ใช้"
-        className="relative grid grid-cols-2 p-1 rounded-full bg-[#e5ebf1] mb-3 select-none"
+        className="relative grid grid-cols-2 p-1 rounded-full bg-[#e5ebf1] select-none"
       >
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            subTab === 'discussion' ? 'translate-x-full' : 'translate-x-0'
+            effectiveSubTab === 'discussion' ? 'translate-x-full' : 'translate-x-0'
           }`}
         />
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'tasks'}
+          aria-selected={effectiveSubTab === 'tasks'}
           onClick={() => setSubTab('tasks')}
           className={`relative z-10 h-[38px] rounded-full text-[14.5px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer tabular-nums ${
-            subTab === 'tasks'
+            effectiveSubTab === 'tasks'
               ? 'text-white'
               : 'text-[#313538] hover:text-[var(--app-accent)]'
           }`}
@@ -206,10 +267,10 @@ export function UserPostsSection({
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'discussion'}
+          aria-selected={effectiveSubTab === 'discussion'}
           onClick={() => setSubTab('discussion')}
           className={`relative z-10 h-[38px] rounded-full text-[14.5px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer tabular-nums ${
-            subTab === 'discussion'
+            effectiveSubTab === 'discussion'
               ? 'text-white'
               : 'text-[#313538] hover:text-[var(--app-accent)]'
           }`}
@@ -217,8 +278,39 @@ export function UserPostsSection({
           พูดคุย ({userPosts.length})
         </button>
       </div>
+    ) : (
+      <div className="p-1 rounded-full bg-[#e5ebf1] select-none">
+        <div className="h-[38px] rounded-full bg-[var(--app-accent-soft)] text-white text-[14.5px] font-semibold flex items-center justify-center tabular-nums">
+          {canViewTasks
+            ? `งาน (${userTasks.length})`
+            : `พูดคุย (${userPosts.length})`}
+        </div>
+      </div>
+    );
 
-      {subTab === 'tasks' ? (
+  return (
+    <section className={className} aria-label="โพสต์และงานของผู้ใช้">
+      {/* Segmented pill toggle matching TaskFeedTab: งาน | พูดคุย */}
+      {enableStickyBar ? (
+        <>
+          <div ref={sentinelRef} className="h-[46px] mb-3" aria-hidden="true" />
+          {!detailTarget && (
+            <ViewportPortal>
+              <div
+                ref={pinnedBarRef}
+                className={`fixed top-0 left-0 ${portalZClass} will-change-transform pointer-events-auto`}
+                style={{ visibility: 'hidden' }}
+              >
+                {segmentedBar}
+              </div>
+            </ViewportPortal>
+          )}
+        </>
+      ) : (
+        <div className="mb-3">{segmentedBar}</div>
+      )}
+
+      {effectiveSubTab === 'tasks' ? (
         userTasks.length === 0 ? (
           <div className="benchama-card px-5 py-6 text-center">
             <p className="text-[14px] text-[#607286]">
@@ -253,16 +345,20 @@ export function UserPostsSection({
                       <p className="text-[14.5px] font-semibold text-[#6e7e91] truncate leading-snug">
                         {authorName}
                       </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium">
-                          {task.subject}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium tabular-nums">
-                          {task.dueDate
-                            ? formatThaiDateFromKey(task.dueDate)
-                            : 'ไม่มีกำหนดส่ง'}
-                        </span>
-                      </div>
+                      {(task.subject.trim() || task.dueDate) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {task.subject.trim() && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium">
+                              {task.subject}
+                            </span>
+                          )}
+                          {task.dueDate && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium tabular-nums">
+                              {formatThaiDateFromKey(task.dueDate)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -288,14 +384,9 @@ export function UserPostsSection({
                     </div>
                   )}
 
-                  <p className="mt-2 text-[12px] text-[#6e7e91] tabular-nums">
-                    <span>สั่งงาน {formatThaiDateFromKey(task.assignedDate)}</span>
-                    <span aria-hidden="true"> · </span>
-                    <span>เพิ่มเมื่อ {formatThaiDateTimeShort(task.createdAt)}</span>
-                    {task.editedAt && (
-                      <span className="text-[#8492a2]"> (แก้ไขแล้ว)</span>
-                    )}
-                  </p>
+                  {task.editedAt && (
+                    <p className="mt-2 text-[12px] text-[#8492a2]">แก้ไขแล้ว</p>
+                  )}
 
                   <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
@@ -320,6 +411,22 @@ export function UserPostsSection({
                         onReact={(emoji) => handleTaskReact(task.id, emoji)}
                         size="sm"
                       />
+
+                      <button
+                        type="button"
+                        onClick={() => setDetailTarget({ kind: 'task', id: task.id })}
+                        aria-label={
+                          (task.comments?.length ?? 0) > 0
+                            ? `ความคิดเห็น ${task.comments?.length}`
+                            : 'ความคิดเห็น'
+                        }
+                        className="h-[34px] min-w-[34px] px-2.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1 text-[12.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.1} />
+                        {(task.comments?.length ?? 0) > 0 && (
+                          <span>{task.comments?.length}</span>
+                        )}
+                      </button>
                     </div>
 
                     <span className="text-[12.5px] font-medium text-[#5c6d80] tabular-nums">
@@ -359,8 +466,12 @@ export function UserPostsSection({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[14.5px] font-bold text-[#2b3036] truncate leading-tight">
-                      {authorName}
+                    <p className="text-[14.5px] font-bold text-[#2b3036] flex items-center gap-1 min-w-0 leading-tight">
+                      <span className="truncate">{authorName}</span>
+                      <VerifiedBadge
+                        handle={targetAccount.handle}
+                        className="w-[15px] h-[15px]"
+                      />
                     </p>
                     <p className="text-[12px] text-[#6e7e91] tabular-nums">
                       @{targetAccount.handle} ·{' '}
@@ -415,9 +526,11 @@ export function UserPostsSection({
                   <div className="mt-2.5 rounded-2xl bg-[#f5f9ff] border border-[#dce9fb] px-3.5 py-2.5 flex items-start gap-2.5">
                     <ClipboardList className="w-4 h-4 text-[var(--app-accent)] shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
-                        {attachedTask.subject}
-                      </p>
+                      {attachedTask.subject.trim() && (
+                        <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
+                          {attachedTask.subject}
+                        </p>
+                      )}
                       <p className="text-[13.5px] font-bold text-[#2b3036] truncate">
                         {attachedTask.title}
                       </p>
@@ -440,7 +553,7 @@ export function UserPostsSection({
                   </div>
                 )}
 
-                {/* Post Reactions */}
+                {/* Post Reactions & Comment link */}
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                   <EmojiReactionControl
                     currentAccountId={viewerAccount.id}
@@ -448,250 +561,41 @@ export function UserPostsSection({
                     accountsMap={accountsMap}
                     onReact={(emoji) => handlePostReact(post.id, emoji)}
                     size="sm"
-                    label="แสดงความรู้สึก"
-                  />
-                  <span className="text-[12px] text-[#6d7e91] tabular-nums whitespace-nowrap shrink-0">
-                    ความคิดเห็น {post.comments.length}
-                  </span>
-                </div>
-
-                {/* Comments with Reactions */}
-                {post.comments.length > 0 && (
-                  <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
-                    {post.comments.map((comment) => {
-                      const isPostOwner =
-                        post.createdByAccountId === viewerAccount.id;
-                      const isCommentAuthor =
-                        comment.accountId === viewerAccount.id;
-                      const canPostOwnerHide = isPostOwner && !isCommentAuthor;
-                      const isHidden = Boolean(comment.hidden);
-
-                      if (isHidden && !isPostOwner && !isCommentAuthor) {
-                        return null;
-                      }
-
-                      const cUser = accountsMap.get(comment.accountId);
-                      const cName =
-                        cUser?.profile.displayName || cUser?.handle || 'ผู้ใช้';
-                      const menuKey = `profile_${post.id}_${comment.id}`;
-                      const isEditingThis =
-                        editingComment?.postId === post.id &&
-                        editingComment?.commentId === comment.id;
-
-                      if (isHidden && isPostOwner && !isCommentAuthor) {
-                        return (
-                          <div
-                            key={comment.id}
-                            className="flex items-center justify-between gap-2 rounded-2xl bg-[#f4f7fb] px-3 py-2 text-[12px] text-[#7c8c9e]"
-                          >
-                            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                              <EyeOff className="w-3.5 h-3.5 shrink-0" />
-                              <span>คอมเมนต์ของ {cName} ถูกซ่อนไว้</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleToggleHideComment(post.id, comment.id)
-                              }
-                              className="inline-flex items-center gap-1 font-medium text-[var(--app-accent)] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>แสดง</span>
-                            </button>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div key={comment.id} className="flex items-start gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openProfile(comment.accountId)}
-                            aria-label={`ดูโปรไฟล์ ${cName}`}
-                            className="w-7 h-7 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0 mt-0.5 cursor-pointer"
-                          >
-                            {cUser?.profile.avatarDataUrl ? (
-                              <img
-                                src={cUser.profile.avatarDataUrl}
-                                alt={cName}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User className="w-3.5 h-3.5 text-[#5c6d80]" />
-                            )}
-                          </button>
-                          <div className="flex-1 min-w-0">
-                            <div className="rounded-2xl bg-[#f4f7fb] px-3 py-2">
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-[12px] font-semibold text-[#2b3036] truncate">
-                                  <button
-                                    type="button"
-                                    onClick={() => openProfile(comment.accountId)}
-                                    className="hover:text-[var(--app-accent)] hover:underline cursor-pointer"
-                                  >
-                                    {cName}
-                                  </button>
-                                  {(comment.editedAt || (isHidden && isCommentAuthor)) && (
-                                    <span className="font-normal text-[#7c8c9e] text-[10.5px]">
-                                      {comment.editedAt ? ' (แก้ไขแล้ว)' : ''}
-                                      {isHidden && isCommentAuthor ? ' · ถูกซ่อน' : ''}
-                                    </span>
-                                  )}
-                                </p>
-                                {(isCommentAuthor || canPostOwnerHide) && (
-                                  <div className="relative shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setOpenCommentMenuKey((prev) =>
-                                          prev === menuKey ? null : menuKey
-                                        )
-                                      }
-                                      aria-label="จัดการความคิดเห็น"
-                                      className="w-6 h-6 -mr-1 rounded-full flex items-center justify-center text-[#8492a2] hover:text-[#2b3036] hover:bg-white/80 cursor-pointer"
-                                    >
-                                      <MoreHorizontal className="w-3.5 h-3.5" />
-                                    </button>
-                                    {openCommentMenuKey === menuKey && (
-                                      <>
-                                        <div
-                                          className="fixed inset-0 z-30"
-                                          onClick={() => setOpenCommentMenuKey(null)}
-                                        />
-                                        <div
-                                          role="menu"
-                                          className="animate-benchama-modal absolute right-0 top-6 z-40 min-w-[136px] rounded-[22px] bg-white border border-slate-100 shadow-[0_10px_24px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
-                                        >
-                                          {isCommentAuthor && (
-                                            <>
-                                              <button
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() => {
-                                                  setOpenCommentMenuKey(null);
-                                                  setEditingComment({
-                                                    postId: post.id,
-                                                    commentId: comment.id,
-                                                    text: comment.text,
-                                                  });
-                                                }}
-                                                className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] cursor-pointer transition-colors"
-                                              >
-                                                <Pencil className="w-3.5 h-3.5 text-[#5f7690]" />
-                                                <span>แก้ไข</span>
-                                              </button>
-                                              <button
-                                                type="button"
-                                                role="menuitem"
-                                                onClick={() =>
-                                                  handleDeleteComment(post.id, comment.id)
-                                                }
-                                                className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#b42318] hover:bg-[#fff1f2] cursor-pointer transition-colors"
-                                              >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                                <span>ลบทิ้ง</span>
-                                              </button>
-                                            </>
-                                          )}
-                                          {canPostOwnerHide && (
-                                            <button
-                                              type="button"
-                                              role="menuitem"
-                                              onClick={() =>
-                                                handleToggleHideComment(post.id, comment.id)
-                                              }
-                                              className="w-full h-8 px-3 rounded-[16px] flex items-center gap-2 text-[12px] font-medium text-[#4b5b6c] hover:bg-slate-100 cursor-pointer whitespace-nowrap transition-colors"
-                                            >
-                                              <EyeOff className="w-3.5 h-3.5" />
-                                              <span>ซ่อนคอมเมนต์</span>
-                                            </button>
-                                          )}
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                              {isEditingThis ? (
-                                <form
-                                  onSubmit={handleSaveEditComment}
-                                  className="mt-1.5 flex items-center gap-1.5"
-                                >
-                                  <input
-                                    type="text"
-                                    maxLength={500}
-                                    autoFocus
-                                    value={editingComment.text}
-                                    onChange={(e) =>
-                                      setEditingComment({
-                                        ...editingComment,
-                                        text: e.target.value,
-                                      })
-                                    }
-                                    className="flex-1 min-w-0 h-8 rounded-full bg-white px-3 text-[12.5px] text-[#24292f] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
-                                  />
-                                  <button
-                                    type="submit"
-                                    className="benchama-primary-btn h-8 px-3 text-[12px] font-medium cursor-pointer"
-                                  >
-                                    บันทึก
-                                  </button>
-                                </form>
-                              ) : (
-                                <p className="text-[13px] text-[#313538] break-words whitespace-pre-wrap">
-                                  <MentionText text={comment.text} accountsMap={accountsMap} />
-                                </p>
-                              )}
-                            </div>
-                            <div className="mt-1 pl-1">
-                              <EmojiReactionControl
-                                currentAccountId={viewerAccount.id}
-                                reactions={comment.reactions}
-                                accountsMap={accountsMap}
-                                onReact={(emoji) =>
-                                  handleCommentReact(post.id, comment.id, emoji)
-                                }
-                                size="sm"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <form
-                  onSubmit={(e) => handleAddComment(e, post.id)}
-                  className="mt-2.5 flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    maxLength={500}
-                    value={commentDrafts[post.id] ?? ''}
-                    onChange={(e) =>
-                      setCommentDrafts((prev) => ({
-                        ...prev,
-                        [post.id]: e.target.value,
-                      }))
-                    }
-                    placeholder="เขียนความคิดเห็น..."
-                    aria-label="เขียนความคิดเห็น"
-                    className="flex-1 min-w-0 h-[36px] rounded-full bg-[#eef2f6] px-3.5 text-[13px] text-[#24292f] placeholder:text-[#8492a2] focus:outline-none focus:bg-[#f4f7fb] focus:ring-2 focus:ring-[var(--app-accent-ring)]"
                   />
                   <button
-                    type="submit"
-                    aria-label="ส่งความคิดเห็น"
-                    disabled={!(commentDrafts[post.id] ?? '').trim()}
-                    className="benchama-primary-btn w-[36px] h-[36px] flex items-center justify-center shrink-0 cursor-pointer"
+                    type="button"
+                    onClick={() => setDetailTarget({ kind: 'post', id: post.id })}
+                    aria-label={
+                      post.comments.length > 0
+                        ? `ความคิดเห็น ${post.comments.length}`
+                        : 'ความคิดเห็น'
+                    }
+                    className="h-[34px] min-w-[34px] px-2.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1 text-[12.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                   >
-                    <Send className="w-3.5 h-3.5" />
+                    <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                    {post.comments.length > 0 && <span>{post.comments.length}</span>}
                   </button>
-                </form>
+                </div>
               </article>
             );
           })}
         </div>
+      )}
+
+      {detailTarget && (
+        <ViewportPortal lockScroll>
+          <div className="fixed inset-0 z-[92] overflow-y-auto benchama-backdrop">
+            <SharedContentDetailView
+              kind={detailTarget.kind}
+              contentId={detailTarget.id}
+              viewerAccount={viewerAccount}
+              onClose={() => setDetailTarget(null)}
+              onOpenRelated={(nextKind, nextId) =>
+                setDetailTarget({ kind: nextKind, id: nextId })
+              }
+            />
+          </div>
+        </ViewportPortal>
       )}
     </section>
   );

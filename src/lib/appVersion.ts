@@ -1,0 +1,6 @@
+export const APP_VERSION_MAJOR = 2026;
+export const APP_VERSION_MINOR = 5;
+export const APP_VERSION_PATCH = 1;
+export const APP_VERSION_BETA = 6;
+
+export const APP_VERSION_LABEL = `BJ${APP_VERSION_MAJOR}.${APP_VERSION_MINOR}.${APP_VERSION_PATCH} Beta ${APP_VERSION_BETA}`;

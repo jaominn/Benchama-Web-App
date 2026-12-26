@@ -8,6 +8,7 @@ import {
   type TaskItem,
 } from '../lib/benchamaData';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface TaskCalendarViewProps {
   tasks: TaskItem[];
@@ -279,23 +280,31 @@ export function TaskCalendarView({
                 <li key={task.id} className="py-3.5 first:pt-1 last:pb-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[12.5px] font-medium text-[#5f7690]">
-                        {isDueToday && (
-                          <span className="text-[#c27803] font-semibold">
-                            กำหนดส่ง
-                          </span>
-                        )}
-                        {isDueToday && isAssignedToday && (
-                          <span aria-hidden="true"> · </span>
-                        )}
-                        {isAssignedToday && (
-                          <span className="text-[#1477ff] font-semibold">
-                            สั่งงาน
-                          </span>
-                        )}
-                        <span aria-hidden="true"> · </span>
-                        <span>{task.subject}</span>
-                      </p>
+                      {(isDueToday || isAssignedToday || task.subject.trim()) && (
+                        <p className="text-[12.5px] font-medium text-[#5f7690]">
+                          {isDueToday && (
+                            <span className="text-[#c27803] font-semibold">
+                              กำหนดส่ง
+                            </span>
+                          )}
+                          {isDueToday && isAssignedToday && (
+                            <span aria-hidden="true"> · </span>
+                          )}
+                          {isAssignedToday && (
+                            <span className="text-[#1477ff] font-semibold">
+                              สั่งงาน
+                            </span>
+                          )}
+                          {task.subject.trim() && (
+                            <>
+                              {(isDueToday || isAssignedToday) && (
+                                <span aria-hidden="true"> · </span>
+                              )}
+                              <span>{task.subject}</span>
+                            </>
+                          )}
+                        </p>
+                      )}
                       <p className="mt-0.5 text-[16px] font-bold text-[#2b3036] break-words">
                         {task.title}
                       </p>
@@ -304,15 +313,21 @@ export function TaskCalendarView({
                         <button
                           type="button"
                           onClick={() => openProfile(task.createdByAccountId)}
-                          className="font-medium text-[#5f7690] hover:text-[var(--app-accent)] hover:underline cursor-pointer"
+                          className="font-medium text-[#5f7690] hover:text-[var(--app-accent)] hover:underline cursor-pointer inline-flex items-center gap-1"
                         >
-                          {creatorName}
+                          <span>{creatorName}</span>
+                          <VerifiedBadge
+                            handle={accountsMap.get(task.createdByAccountId)?.handle}
+                            className="w-[13px] h-[13px]"
+                          />
                         </button>
                         {task.isPublic && (
-                          <span className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#0284c7]">
-                            <span>·</span>
-                            <Globe className="w-3 h-3" />
-                            <span>สาธารณะ</span>
+                          <span
+                            title="สาธารณะ"
+                            aria-label="สาธารณะ"
+                            className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-[#047857]"
+                          >
+                            <Globe className="w-3.5 h-3.5" />
                           </span>
                         )}
                         {task.assignedDate && !isAssignedToday && (

@@ -13,6 +13,43 @@ import {
   pushAccountToCloud,
 } from './benchamaCloudSync';
 
+export interface ProfileDataVisibility {
+  showAttendance: boolean;
+  showCompletedTasks: boolean;
+  showCreatedTasks: boolean;
+  showPosts: boolean;
+}
+
+export const DEFAULT_DATA_VISIBILITY: ProfileDataVisibility = {
+  showAttendance: false,
+  showCompletedTasks: true,
+  showCreatedTasks: true,
+  showPosts: true,
+};
+
+export function resolveDataVisibility(
+  raw?: Partial<ProfileDataVisibility> | null
+): ProfileDataVisibility {
+  return {
+    showAttendance:
+      typeof raw?.showAttendance === 'boolean'
+        ? raw.showAttendance
+        : DEFAULT_DATA_VISIBILITY.showAttendance,
+    showCompletedTasks:
+      typeof raw?.showCompletedTasks === 'boolean'
+        ? raw.showCompletedTasks
+        : DEFAULT_DATA_VISIBILITY.showCompletedTasks,
+    showCreatedTasks:
+      typeof raw?.showCreatedTasks === 'boolean'
+        ? raw.showCreatedTasks
+        : DEFAULT_DATA_VISIBILITY.showCreatedTasks,
+    showPosts:
+      typeof raw?.showPosts === 'boolean'
+        ? raw.showPosts
+        : DEFAULT_DATA_VISIBILITY.showPosts,
+  };
+}
+
 export interface BenchamaProfile {
   displayName: string;
   gradeLevel?: string;
@@ -31,19 +68,57 @@ export interface BenchamaProfile {
   cardStyle?: CardStyleId;
   studentId?: string;
   showStudentIdOnCard?: boolean;
+  dataVisibility?: ProfileDataVisibility;
 }
 
 export const GRADE_OPTIONS = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'] as const;
 export const ROOM_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i + 1));
 
-export function normalizeGradeChoice(raw?: string): string {
+export const OFFICIAL_SYSTEM_HANDLES = new Set([
+  'guide',
+  'camp',
+  'feedback',
+  'report',
+  'benchamarachuthit',
+]);
+
+export function isOfficialSystemAccount(handle?: string): boolean {
+  const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return OFFICIAL_SYSTEM_HANDLES.has(normalized);
+}
+
+export function isSpecialNaAccount(handle?: string): boolean {
+  return isOfficialSystemAccount(handle);
+}
+
+const SPECIAL_NA_HANDLES = OFFICIAL_SYSTEM_HANDLES;
+
+const VERIFIED_HANDLES = new Set([
+  'guide',
+  'jaomin',
+  'camp',
+  'report',
+  'feedback',
+  'benchamarachuthit',
+]);
+
+export function isVerifiedAccount(handle?: string): boolean {
+  const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
+  return VERIFIED_HANDLES.has(normalized);
+}
+
+export function normalizeGradeChoice(raw?: string, handle?: string): string {
+  if (isSpecialNaAccount(handle)) return 'N';
   const value = (raw ?? '').trim();
+  if (value.toUpperCase() === 'N') return 'N';
   const match = /[1-6]/.exec(value);
   return match ? `ม.${match[0]}` : '';
 }
 
-export function normalizeRoomChoice(raw?: string): string {
+export function normalizeRoomChoice(raw?: string, handle?: string): string {
+  if (isSpecialNaAccount(handle)) return 'A';
   const value = (raw ?? '').trim();
+  if (value.toUpperCase() === 'A') return 'A';
   const match = /\d{1,2}/.exec(value);
   if (!match) return '';
   const num = Number(match[0]);
@@ -56,6 +131,7 @@ const SPECIAL_SYNC_CODES: Record<string, string> = {
   camp: 'BJ-CAMP',
   test: 'BJ-TEST',
   feedback: 'BJ-FEEDBACK',
+  guide: 'BJ-GUIDE',
 };
 
 export function getSpecialSyncCode(handle?: string): string | null {
@@ -67,7 +143,7 @@ export function getSpecialSyncCode(handle?: string): string | null {
  * Generates the standardized BenchamaID room sync code:
  * BJ + M{grade} + R{room zero-padded to 2 digits} + C
  * Example: ม.4 ห้อง 12 -> BJM4R12C, ม.1 ห้อง 1 -> BJM1R01C
- * Special accounts @report, @camp, @test, @feedback use BJ-REPORT, BJ-CAMP, BJ-TEST, BJ-FEEDBACK.
+ * Special accounts @report, @camp, @test, @feedback, @guide use BJ-REPORT, BJ-CAMP, BJ-TEST, BJ-FEEDBACK, BJ-GUIDE.
  */
 export function formatRoomSyncCode(
   profile: Pick<BenchamaProfile, 'gradeLevel' | 'room' | 'classroom'>,
@@ -107,11 +183,17 @@ export function formatClassLabel(
   profile: BenchamaProfile,
   handle?: string
 ): string {
-  if (getSpecialSyncCode(handle)) {
+  if (getSpecialSyncCode(handle) || isSpecialNaAccount(handle)) {
     return '';
   }
   const grade = (profile.gradeLevel ?? '').trim();
   const room = (profile.room ?? '').trim();
+  if (
+    (grade.toUpperCase() === 'N' && room.toUpperCase() === 'A') ||
+    (profile.classroom ?? '').trim().toUpperCase() === 'N/A'
+  ) {
+    return '';
+  }
   if (grade && room) {
     return `${grade}/${room}`;
   }
@@ -505,6 +587,23 @@ export function cleanHandle(raw: string): string {
   return raw.trim().replace(/^@+/, '').replace(/\s+/g, '');
 }
 
+function applySpecialAccountDefaults(account: BenchamaAccount): BenchamaAccount {
+  if (!isSpecialNaAccount(account.handle)) return account;
+  const p = account.profile;
+  if (p.gradeLevel === 'N' && p.room === 'A' && p.classroom === 'N/A') {
+    return account;
+  }
+  return {
+    ...account,
+    profile: {
+      ...p,
+      gradeLevel: 'N',
+      room: 'A',
+      classroom: 'N/A',
+    },
+  };
+}
+
 let cachedAccountsRaw: string | null = null;
 let cachedAccountsList: BenchamaAccount[] = [];
 
@@ -531,7 +630,7 @@ function readAccounts(): BenchamaAccount[] {
         cachedAccountsList = [];
         return [];
       }
-      baseList = parsed as BenchamaAccount[];
+      baseList = (parsed as BenchamaAccount[]).map(applySpecialAccountDefaults);
     }
 
     // Automatically purge accounts whose 3-day recovery window has expired
@@ -663,12 +762,12 @@ export function replaceAccountsFromCloud(cloudAccounts: BenchamaAccount[]): void
         continue;
       }
     }
-    kept.push(acc);
+    kept.push(applySpecialAccountDefaults(acc));
   }
 
   // Never drop the active signed-in user just because global list is bounded to 200 docs
   if (sessionId && !seenSessionInCloud && existingLocalSession && !existingLocalSession.deletedAt) {
-    kept.unshift(existingLocalSession);
+    kept.unshift(applySpecialAccountDefaults(existingLocalSession));
   }
 
   const raw = JSON.stringify(kept);
@@ -692,16 +791,17 @@ export function upsertAccountFromCloud(cloudAccount: BenchamaAccount): void {
   if (!cloudAccount || typeof cloudAccount.id !== 'string' || typeof cloudAccount.username !== 'string') {
     return;
   }
+  const normalizedCloud = applySpecialAccountDefaults(cloudAccount);
   const sessionId = getStoredSessionId();
   const current = readAccounts();
-  const idx = current.findIndex((acc) => acc.id === cloudAccount.id);
+  const idx = current.findIndex((acc) => acc.id === normalizedCloud.id);
   const existing = idx >= 0 ? current[idx] : null;
   const resolved =
     existing &&
-    parseIsoMs(existing.updatedAt) > parseIsoMs(cloudAccount.updatedAt) &&
-    !cloudAccount.deletedAt
+    parseIsoMs(existing.updatedAt) > parseIsoMs(normalizedCloud.updatedAt) &&
+    !normalizedCloud.deletedAt
       ? existing
-      : cloudAccount;
+      : normalizedCloud;
 
   const next =
     idx >= 0
@@ -738,12 +838,12 @@ export function getSessionAccount(): BenchamaAccount | null {
     }
     const backup = readSessionAccountBackup();
     if (backup && backup.id === id && !backup.deletedAt) {
-      return backup;
+      return applySpecialAccountDefaults(backup);
     }
     return null;
   } catch {
     const backup = readSessionAccountBackup();
-    if (backup && !backup.deletedAt) return backup;
+    if (backup && !backup.deletedAt) return applySpecialAccountDefaults(backup);
     return null;
   }
 }
@@ -828,9 +928,10 @@ export async function restorePersistedSessionAccount(): Promise<BenchamaAccount 
     return null;
   }
 
-  setSessionAccountId(restored.id, restored);
-  upsertAccountFromCloud(restored);
-  return restored;
+  const normalizedRestored = applySpecialAccountDefaults(restored);
+  setSessionAccountId(normalizedRestored.id, normalizedRestored);
+  upsertAccountFromCloud(normalizedRestored);
+  return normalizedRestored;
 }
 
 export function getRecoveryDeadlineIso(deletedAtIso: string): string {
@@ -911,7 +1012,7 @@ export function restoreAccount(
   return { ok: true, account: updated };
 }
 
-export async function registerAccount(params: {
+export async function preparePendingAccount(params: {
   username: string;
   password: string;
   confirmPassword: string;
@@ -965,7 +1066,8 @@ export async function registerAccount(params: {
   ]);
 
   const now = new Date().toISOString();
-  const newAccount: BenchamaAccount = {
+  const isSpecialNa = isSpecialNaAccount(handle);
+  const pendingAccount: BenchamaAccount = {
     id: `bid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     username,
     handle,
@@ -975,7 +1077,9 @@ export async function registerAccount(params: {
     profileCompleted: false,
     profile: {
       displayName: '',
-      classroom: '',
+      gradeLevel: isSpecialNa ? 'N' : '',
+      room: isSpecialNa ? 'A' : '',
+      classroom: isSpecialNa ? 'N/A' : '',
       bio: '',
       avatarDataUrl: null,
     },
@@ -983,11 +1087,94 @@ export async function registerAccount(params: {
     updatedAt: now,
   };
 
-  writeAccounts([...accounts, newAccount]);
-  void pushAccountToCloud(newAccount);
-  setSessionAccountId(newAccount.id, newAccount);
+  return { ok: true, account: pendingAccount };
+}
 
-  return { ok: true, account: newAccount };
+export async function finalizePendingAccount(
+  pendingAccount: BenchamaAccount,
+  profile: BenchamaProfile
+): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  const accounts = readAccounts();
+  if (accounts.some((acc) => acc.username === pendingAccount.username)) {
+    return { ok: false, error: 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาย้อนกลับเพื่อเปลี่ยนชื่อผู้ใช้' };
+  }
+  const existingCloud = await fetchCloudAccountByUsername(pendingAccount.username);
+  if (existingCloud) {
+    if (!accounts.some((acc) => acc.id === existingCloud.id)) {
+      writeAccounts([...accounts, existingCloud]);
+    }
+    return { ok: false, error: 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาย้อนกลับเพื่อเปลี่ยนชื่อผู้ใช้' };
+  }
+
+  const trimmedName = (profile.displayName.trim() || pendingAccount.handle).slice(0, 60);
+  const trimmedBio = profile.bio.trim().slice(0, 160);
+  const isSpecialNa = isSpecialNaAccount(pendingAccount.handle);
+  const gradeLevel = isSpecialNa
+    ? 'N'
+    : (profile.gradeLevel ?? '').trim().slice(0, 20);
+  const room = isSpecialNa
+    ? 'A'
+    : (profile.room ?? '').trim().slice(0, 16);
+  const classroom = isSpecialNa
+    ? 'N/A'
+    : gradeLevel && room
+      ? `${gradeLevel}/${room}`
+      : gradeLevel || (room ? `ห้อง ${room}` : '');
+
+  const now = new Date().toISOString();
+  const createdAccount: BenchamaAccount = {
+    ...pendingAccount,
+    profileCompleted: true,
+    profile: {
+      displayName: trimmedName,
+      gradeLevel,
+      room,
+      classroom,
+      birthday: '',
+      studentId: '',
+      showStudentIdOnCard: false,
+      bio: trimmedBio,
+      avatarDataUrl: profile.avatarDataUrl ?? null,
+      cardBgDataUrl: profile.cardBgDataUrl ?? null,
+      cardBackBgDataUrl: profile.cardBackBgDataUrl ?? null,
+      appTheme: profile.appTheme ?? 'sky',
+      appBgTexture: profile.appBgTexture ?? 'none',
+      appLanguage: profile.appLanguage ?? 'th',
+      cardFoil: profile.cardFoil ?? 'aurora',
+      cardTexture: profile.cardTexture ?? 'dots',
+      cardStyle: profile.cardStyle ?? 'classic',
+      dataVisibility: resolveDataVisibility(profile.dataVisibility),
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    writeAccounts([...accounts, createdAccount]);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'ไม่สามารถสร้างบัญชีได้',
+    };
+  }
+  void pushAccountToCloud(createdAccount);
+  setSessionAccountId(createdAccount.id, createdAccount);
+  return { ok: true, account: createdAccount };
+}
+
+export async function registerAccount(params: {
+  username: string;
+  password: string;
+  confirmPassword: string;
+  resetKey: string;
+}): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  const prepared = await preparePendingAccount(params);
+  if (!prepared.ok) return prepared;
+  const accounts = readAccounts();
+  writeAccounts([...accounts, prepared.account]);
+  void pushAccountToCloud(prepared.account);
+  setSessionAccountId(prepared.account.id, prepared.account);
+  return { ok: true, account: prepared.account };
 }
 
 export async function loginAccount(params: {
@@ -1016,8 +1203,8 @@ export async function loginAccount(params: {
   if (!account) {
     const cloudAccount = await fetchCloudAccountByUsername(username);
     if (cloudAccount) {
-      account = cloudAccount;
-      writeAccounts([...accounts.filter((a) => a.id !== cloudAccount.id), cloudAccount]);
+      account = applySpecialAccountDefaults(cloudAccount);
+      writeAccounts([...accounts.filter((a) => a.id !== cloudAccount.id), account]);
     }
   }
   if (!account) {
@@ -1296,6 +1483,80 @@ export async function changeAccountResetKey(params: {
   return { ok: true, account: updatedAccount };
 }
 
+export async function changeAccountUsername(params: {
+  accountId: string;
+  newUsername: string;
+}): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  const handle = cleanHandle(params.newUsername);
+  const username = normalizeUsername(params.newUsername);
+
+  if (!username) {
+    return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้' };
+  }
+  if (username.length < 3) {
+    return { ok: false, error: 'ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร' };
+  }
+  if (handle.length > 40) {
+    return { ok: false, error: 'ชื่อผู้ใช้ต้องไม่เกิน 40 ตัวอักษร' };
+  }
+  if (!/^[a-z0-9._-]+$/i.test(handle)) {
+    return {
+      ok: false,
+      error: 'ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข จุด ขีดล่าง และขีดกลาง',
+    };
+  }
+
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((acc) => acc.id === params.accountId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
+  }
+
+  const current = accounts[idx];
+  if (handle === current.handle && username === current.username) {
+    return { ok: true, account: current };
+  }
+
+  if (username !== current.username) {
+    const localConflict = accounts.some(
+      (acc) => acc.id !== params.accountId && acc.username === username
+    );
+    if (localConflict) {
+      return { ok: false, error: 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น' };
+    }
+
+    const existingCloud = await fetchCloudAccountByUsername(username);
+    if (existingCloud && existingCloud.id !== params.accountId) {
+      if (!accounts.some((acc) => acc.id === existingCloud.id)) {
+        writeAccounts([...accounts, applySpecialAccountDefaults(existingCloud)]);
+      }
+      return { ok: false, error: 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น' };
+    }
+  }
+
+  const baseUpdated: BenchamaAccount = applySpecialAccountDefaults({
+    ...current,
+    username,
+    handle,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const nextAccounts = accounts.map((acc, i) => (i === idx ? baseUpdated : acc));
+  try {
+    writeAccounts(nextAccounts);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนชื่อผู้ใช้ได้',
+    };
+  }
+  void pushAccountToCloud(baseUpdated);
+  if (getStoredSessionId() === baseUpdated.id) {
+    setSessionAccountId(baseUpdated.id, baseUpdated);
+  }
+  return { ok: true, account: baseUpdated };
+}
+
 export function saveBenchamaProfile(
   accountId: string,
   profile: BenchamaProfile
@@ -1315,21 +1576,22 @@ export function saveBenchamaProfile(
   }
 
   const existing = accounts[idx].profile;
-  const gradeLevel =
-    profile.gradeLevel !== undefined
+  const isSpecialNa = isSpecialNaAccount(accounts[idx].handle);
+  const gradeLevel = isSpecialNa
+    ? 'N'
+    : profile.gradeLevel !== undefined
       ? profile.gradeLevel.trim().slice(0, 20)
       : (existing.gradeLevel ?? '').trim();
-  const room =
-    profile.room !== undefined
+  const room = isSpecialNa
+    ? 'A'
+    : profile.room !== undefined
       ? profile.room.trim().slice(0, 16)
       : (existing.room ?? '').trim();
-  const birthday =
-    profile.birthday !== undefined
-      ? profile.birthday.trim().slice(0, 10)
-      : (existing.birthday ?? '').trim();
+  const birthday = '';
   const legacyClassroom = (profile.classroom ?? '').trim().slice(0, 32);
-  const classroom =
-    gradeLevel && room
+  const classroom = isSpecialNa
+    ? 'N/A'
+    : gradeLevel && room
       ? `${gradeLevel}/${room}`
       : gradeLevel || (room ? `ห้อง ${room}` : legacyClassroom);
 
@@ -1376,14 +1638,11 @@ export function saveBenchamaProfile(
         profile.cardStyle !== undefined
           ? profile.cardStyle
           : existing.cardStyle ?? 'classic',
-      studentId:
-        profile.studentId !== undefined
-          ? profile.studentId.trim().slice(0, 32)
-          : (existing.studentId ?? '').trim().slice(0, 32),
-      showStudentIdOnCard:
-        profile.showStudentIdOnCard !== undefined
-          ? Boolean(profile.showStudentIdOnCard)
-          : Boolean(existing.showStudentIdOnCard),
+      studentId: '',
+      showStudentIdOnCard: false,
+      dataVisibility: resolveDataVisibility(
+        profile.dataVisibility ?? existing.dataVisibility
+      ),
     },
     updatedAt: new Date().toISOString(),
   };
@@ -1395,6 +1654,40 @@ export function saveBenchamaProfile(
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'ไม่สามารถบันทึกโปรไฟล์ได้',
+    };
+  }
+  void pushAccountToCloud(updated);
+  if (getStoredSessionId() === updated.id) {
+    setSessionAccountId(updated.id, updated);
+  }
+  return { ok: true, account: updated };
+}
+
+export function saveDataVisibility(
+  accountId: string,
+  nextVisibility: ProfileDataVisibility
+): { ok: true; account: BenchamaAccount } | { ok: false; error: string } {
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((acc) => acc.id === accountId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้' };
+  }
+  const normalized = resolveDataVisibility(nextVisibility);
+  const updated: BenchamaAccount = {
+    ...accounts[idx],
+    profile: {
+      ...accounts[idx].profile,
+      dataVisibility: normalized,
+    },
+    updatedAt: new Date().toISOString(),
+  };
+  accounts[idx] = updated;
+  try {
+    writeAccounts(accounts);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'ไม่สามารถบันทึกการตั้งค่าได้',
     };
   }
   void pushAccountToCloud(updated);

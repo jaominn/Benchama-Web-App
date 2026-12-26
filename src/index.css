@@ -1154,9 +1154,9 @@
   position: absolute;
   border-radius: 9999px;
   filter: blur(56px);
-  opacity: 0.58;
+  opacity: 0.44;
   will-change: transform;
-  animation: benchama-bg-aurora-move 14s ease-in-out infinite;
+  animation: benchama-bg-aurora-move 16s ease-in-out infinite;
 }
 
 .benchama-bg-texture--aurora::before {
@@ -1166,7 +1166,7 @@
   max-height: 520px;
   top: -12%;
   left: -14%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, var(--app-bg-1) 48%, transparent 74%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, var(--app-bg-1) 48%, transparent 74%);
 }
 
 .benchama-bg-texture--aurora::after {
@@ -1176,29 +1176,29 @@
   max-height: 560px;
   bottom: -16%;
   right: -14%;
-  animation-duration: 18s;
+  animation-duration: 20s;
   animation-direction: reverse;
-  background: radial-gradient(circle, var(--app-accent-soft) 0%, var(--app-bg-3) 45%, transparent 72%);
+  background: radial-gradient(circle, var(--app-accent-soft) 0%, var(--app-bg-2) 44%, transparent 74%);
 }
 
 .benchama-bg-texture--grid {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 11%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 11%, transparent) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.38) 58%, rgba(0, 0, 0, 0.14) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.38) 58%, rgba(0, 0, 0, 0.14) 100%);
-  animation: benchama-bg-grid-drift 10s linear infinite;
+    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 10%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 10%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-grid-drift 12s linear infinite;
 }
 
 .benchama-bg-texture--bubbles {
   background-image:
-    radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.78) 0 4px, transparent 5px),
-    radial-gradient(circle at 68% 64%, color-mix(in srgb, var(--app-accent) 26%, transparent) 0 6px, transparent 7px);
-  background-size: 96px 96px, 120px 120px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.18) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.18) 100%);
-  animation: benchama-bg-bubbles-drift 16s linear infinite;
+    radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.56) 0 4px, rgba(255, 255, 255, 0.14) 5px, transparent 7px),
+    radial-gradient(circle at 68% 64%, color-mix(in srgb, var(--app-accent) 16%, transparent) 0 6px, color-mix(in srgb, var(--app-accent) 6%, transparent) 8px, transparent 10px);
+  background-size: 96px 96px, 124px 124px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-bubbles-drift 18s linear infinite;
 }
 
 /* Mini swatch previews for General Settings */
@@ -1212,8 +1212,8 @@
   content: "";
   position: absolute;
   inset: -40%;
-  background: radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.9) 0%, transparent 42%),
-    radial-gradient(circle at 75% 65%, var(--app-accent-soft) 0%, transparent 48%);
+  background: radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.72) 0%, transparent 44%),
+    radial-gradient(circle at 75% 65%, color-mix(in srgb, var(--app-accent-soft) 68%, transparent) 0%, transparent 50%);
   animation: benchama-bg-aurora-move 8s ease-in-out infinite;
 }
 
@@ -1222,8 +1222,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 24%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 24%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 14%, transparent) 1px, transparent 1px);
   background-size: 16px 16px;
   animation: benchama-bg-grid-drift 6s linear infinite;
 }
@@ -1233,8 +1233,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    radial-gradient(circle at 24% 30%, rgba(255, 255, 255, 0.9) 0 3px, transparent 4px),
-    radial-gradient(circle at 72% 68%, color-mix(in srgb, var(--app-accent) 34%, transparent) 0 4px, transparent 5px);
+    radial-gradient(circle at 24% 30%, rgba(255, 255, 255, 0.68) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 72% 68%, color-mix(in srgb, var(--app-accent) 18%, transparent) 0 3.5px, transparent 4.5px);
   background-size: 32px 32px, 44px 44px;
   animation: benchama-bg-bubbles-drift 8s linear infinite;
 }

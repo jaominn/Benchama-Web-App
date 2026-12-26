@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  Bell,
   Camera,
   Check,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   Lock,
   LogOut,
   Palette,
+  Pencil,
   Settings,
   Share2,
   ShieldCheck,
@@ -37,9 +39,13 @@ import {
   ROOM_OPTIONS,
   changeAccountPassword,
   changeAccountResetKey,
+  changeAccountUsername,
+  cleanHandle,
   verifyAccountPasswordAndResetKey,
   formatClassLabel,
   formatRoomSyncCode,
+  isOfficialSystemAccount,
+  isSpecialNaAccount,
   normalizeGradeChoice,
   normalizeRoomChoice,
   resizeImageFileToDataUrl,
@@ -50,6 +56,7 @@ import {
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
+import { APP_VERSION_LABEL } from '../lib/appVersion';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import type { AccountSchedules } from '../lib/benchamaSchedule';
 import { NotificationBellButton } from './NotificationsCenter';
@@ -74,10 +81,14 @@ import {
   type CardTextureId,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
+import { DataControlsPanel } from './DataControlsPanel';
+import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
+import { NotificationSettingsPanel } from './NotificationSettingsPanel';
 import { ScheduleUploadSection } from './ScheduleUploadSection';
 import { ShareCardView } from './ShareCardView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { UserPostsSection } from './UserPostsSection';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 interface BenchamaIdTabProps {
@@ -96,6 +107,13 @@ interface BenchamaIdTabProps {
   onTodayRecordChange?: (record: AttendanceRecord | null) => void;
   onOpenDm?: (peerAccountId: string) => void;
   onSignOut: () => void;
+  openAccountSubViewIntent?: {
+    subView: 'notifications';
+    nonce: number;
+    fromNotifications?: boolean;
+  } | null;
+  onConsumeAccountSubViewIntent?: () => void;
+  onReturnToNotifications?: () => void;
 }
 
 type IdSubView = 'card' | 'account';
@@ -106,6 +124,8 @@ type AccountSubView =
   | 'security'
   | 'security-password'
   | 'security-reset-key'
+  | 'notifications'
+  | 'data-controls'
   | 'general';
 
 export function BenchamaIdTab({
@@ -124,19 +144,37 @@ export function BenchamaIdTab({
   onTodayRecordChange,
   onOpenDm,
   onSignOut,
+  openAccountSubViewIntent,
+  onConsumeAccountSubViewIntent,
+  onReturnToNotifications,
 }: BenchamaIdTabProps) {
   const { t } = useAppLanguage();
   const [view, setView] = useState<IdSubView>('card');
   const [accountSubView, setAccountSubView] = useState<AccountSubView>('menu');
+  const [notifReturnToCenter, setNotifReturnToCenter] = useState(false);
+  const [dataControlsReturnToSummary, setDataControlsReturnToSummary] = useState(false);
+  const [reopenActivitySummaryNonce, setReopenActivitySummaryNonce] = useState(0);
+
+  useEffect(() => {
+    if (!openAccountSubViewIntent) return;
+    setView('account');
+    setAccountSubView(openAccountSubViewIntent.subView);
+    setNotifReturnToCenter(Boolean(openAccountSubViewIntent.fromNotifications));
+    onConsumeAccountSubViewIntent?.();
+  }, [openAccountSubViewIntent, onConsumeAccountSubViewIntent]);
   const [showShareCard, setShowShareCard] = useState(false);
   const [showCardPreview, setShowCardPreview] = useState(false);
 
   const [displayName, setDisplayName] = useState(account.profile.displayName);
+  const [usernameDraft, setUsernameDraft] = useState(account.handle);
+  const [editingUsername, setEditingUsername] = useState(false);
+  const [usernameBusy, setUsernameBusy] = useState(false);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
   const [gradeLevel, setGradeLevel] = useState(() =>
-    normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom)
+    normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom, account.handle)
   );
   const [room, setRoom] = useState(() =>
-    normalizeRoomChoice(account.profile.room || account.profile.classroom)
+    normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
   );
   const [syncUnlocked, setSyncUnlocked] = useState(false);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
@@ -144,11 +182,6 @@ export function BenchamaIdTab({
   const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
-  const [birthday, setBirthday] = useState(account.profile.birthday || '');
-  const [studentId, setStudentId] = useState(account.profile.studentId || '');
-  const [showStudentIdOnCard, setShowStudentIdOnCard] = useState(
-    Boolean(account.profile.showStudentIdOnCard)
-  );
   const [bio, setBio] = useState(account.profile.bio);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
     account.profile.avatarDataUrl
@@ -218,15 +251,15 @@ export function BenchamaIdTab({
 
   const syncDraftFromAccount = () => {
     setDisplayName(account.profile.displayName);
+    setUsernameDraft(account.handle);
+    setEditingUsername(false);
+    setUsernameError(null);
     setGradeLevel(
-      normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom)
+      normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom, account.handle)
     );
     setRoom(
-      normalizeRoomChoice(account.profile.room || account.profile.classroom)
+      normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
     );
-    setBirthday(account.profile.birthday || '');
-    setStudentId(account.profile.studentId || '');
-    setShowStudentIdOnCard(Boolean(account.profile.showStudentIdOnCard));
     setBio(account.profile.bio);
     setAvatarDataUrl(account.profile.avatarDataUrl);
     setCardBgDataUrl(account.profile.cardBgDataUrl ?? null);
@@ -272,6 +305,8 @@ export function BenchamaIdTab({
     setDeleteError(null);
     setShowSignOutConfirm(false);
     setEditingCoverSide(null);
+    setNotifReturnToCenter(false);
+    setDataControlsReturnToSummary(false);
     setAccountSubView('menu');
     onPreviewAppTheme(null);
     onPreviewAppBgTexture(null);
@@ -349,17 +384,64 @@ export function BenchamaIdTab({
     }
   };
 
-  const handleSave = (e: FormEvent) => {
-    e.preventDefault();
+  const handleSaveUsernameOnly = async () => {
+    setUsernameError(null);
     setError(null);
     setSavedNotice(null);
-    const res = saveBenchamaProfile(account.id, {
-      displayName: displayName.trim() || account.handle,
+    setUsernameBusy(true);
+    try {
+      const res = await changeAccountUsername({
+        accountId: account.id,
+        newUsername: usernameDraft,
+      });
+      if (!res.ok) {
+        setUsernameError(res.error);
+        return;
+      }
+      setUsernameDraft(res.account.handle);
+      setEditingUsername(false);
+      onAccountUpdate(res.account);
+      setToastNotice(t('เปลี่ยนชื่อผู้ใช้เรียบร้อยแล้ว', 'Username updated'));
+    } finally {
+      setUsernameBusy(false);
+    }
+  };
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setUsernameError(null);
+    setSavedNotice(null);
+
+    let activeAccount = account;
+    const desiredHandle = cleanHandle(usernameDraft);
+    if (editingUsername || desiredHandle !== account.handle) {
+      setUsernameBusy(true);
+      try {
+        const userRes = await changeAccountUsername({
+          accountId: account.id,
+          newUsername: usernameDraft,
+        });
+        if (!userRes.ok) {
+          setUsernameError(userRes.error);
+          setError(userRes.error);
+          return;
+        }
+        activeAccount = userRes.account;
+        setUsernameDraft(activeAccount.handle);
+        setEditingUsername(false);
+      } finally {
+        setUsernameBusy(false);
+      }
+    }
+
+    const res = saveBenchamaProfile(activeAccount.id, {
+      displayName: displayName.trim() || activeAccount.handle,
       gradeLevel,
       room,
-      birthday,
-      studentId: studentId.trim(),
-      showStudentIdOnCard,
+      birthday: '',
+      studentId: '',
+      showStudentIdOnCard: false,
       bio,
       avatarDataUrl,
       cardBgDataUrl,
@@ -482,23 +564,28 @@ export function BenchamaIdTab({
   };
 
   const previewAccount = useMemo<BenchamaAccount>(() => {
-    const trimmedGrade = gradeLevel.trim();
-    const trimmedRoom = room.trim();
-    const classroom =
-      trimmedGrade && trimmedRoom
+    const previewHandle = cleanHandle(usernameDraft) || account.handle;
+    const isSpecialNa = isSpecialNaAccount(previewHandle);
+    const trimmedGrade = isSpecialNa ? 'N' : gradeLevel.trim();
+    const trimmedRoom = isSpecialNa ? 'A' : room.trim();
+    const classroom = isSpecialNa
+      ? 'N/A'
+      : trimmedGrade && trimmedRoom
         ? `${trimmedGrade}/${trimmedRoom}`
         : trimmedGrade || (trimmedRoom ? `ห้อง ${trimmedRoom}` : '');
     return {
       ...account,
+      handle: previewHandle,
+      username: previewHandle.toLowerCase(),
       profile: {
         ...account.profile,
-        displayName: displayName.trim() || account.handle,
+        displayName: displayName.trim() || previewHandle,
         gradeLevel: trimmedGrade,
         room: trimmedRoom,
         classroom,
-        birthday: birthday.trim(),
-        studentId: studentId.trim(),
-        showStudentIdOnCard,
+        birthday: '',
+        studentId: '',
+        showStudentIdOnCard: false,
         bio: bio.trim(),
         avatarDataUrl,
         cardBgDataUrl,
@@ -514,7 +601,6 @@ export function BenchamaIdTab({
     appTheme,
     avatarDataUrl,
     bio,
-    birthday,
     cardBackBgDataUrl,
     cardBgDataUrl,
     cardFoil,
@@ -523,8 +609,7 @@ export function BenchamaIdTab({
     displayName,
     gradeLevel,
     room,
-    showStudentIdOnCard,
-    studentId,
+    usernameDraft,
   ]);
 
   /* -------------------- SUB-VIEW: ศูนย์บัญชี -------------------- */
@@ -558,6 +643,21 @@ export function BenchamaIdTab({
       if (accountSubView === 'security-reset-key') {
         resetSecurityDrafts();
         setAccountSubView('security');
+        return;
+      }
+      if (accountSubView === 'notifications' && notifReturnToCenter) {
+        setNotifReturnToCenter(false);
+        setSavedNotice(null);
+        setError(null);
+        onReturnToNotifications?.();
+        return;
+      }
+      if (accountSubView === 'data-controls' && dataControlsReturnToSummary) {
+        setDataControlsReturnToSummary(false);
+        setSavedNotice(null);
+        setError(null);
+        setView('card');
+        setReopenActivitySummaryNonce(Date.now());
         return;
       }
       syncDraftFromAccount();
@@ -597,7 +697,11 @@ export function BenchamaIdTab({
                   : t('เปลี่ยนรหัสผ่าน', 'Change Password')
                 : accountSubView === 'security-reset-key'
                   ? t('เปลี่ยนคีย์ความปลอดภัย', 'Change Security Key')
-                  : t('การตั้งค่าทั่วไป', 'General Settings');
+                  : accountSubView === 'notifications'
+                    ? t('การแจ้งเตือน', 'Notifications')
+                    : accountSubView === 'data-controls'
+                      ? t('ควบคุมข้อมูล', 'Data Controls')
+                      : t('การตั้งค่าทั่วไป', 'General Settings');
 
     const saveFormId =
       accountSubView === 'edit'
@@ -712,7 +816,8 @@ export function BenchamaIdTab({
             className="fixed top-0 inset-x-0 z-30 pointer-events-none px-5 sm:px-6 md:px-8"
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
           >
-            <div className="relative w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
+            <FixedHeaderFadeScrim height="6.25rem" />
+            <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={
@@ -732,7 +837,7 @@ export function BenchamaIdTab({
                 <button
                   type="submit"
                   form={saveFormId}
-                  className="pointer-events-auto benchama-primary-btn h-[40px] px-4 sm:px-5 text-[14px] font-semibold shrink-0 cursor-pointer whitespace-nowrap shadow-[0_6px_18px_var(--app-accent-shadow)]"
+                  className="pointer-events-auto benchama-primary-btn h-[48px] px-5 sm:px-6 text-[15px] font-semibold shrink-0 cursor-pointer whitespace-nowrap shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
                   {t('บันทึก', 'Save')}
                 </button>
@@ -779,8 +884,14 @@ export function BenchamaIdTab({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[17px] font-bold text-[#222831] truncate leading-snug">
-                      {account.profile.displayName || account.handle}
+                    <p className="text-[17px] font-bold text-[#222831] flex items-center gap-1.5 min-w-0 leading-snug">
+                      <span className="truncate">
+                        {account.profile.displayName || account.handle}
+                      </span>
+                      <VerifiedBadge
+                        handle={account.handle}
+                        className="w-[17px] h-[17px]"
+                      />
                     </p>
                     <p className="text-[13.5px] text-[#5f7690] truncate">
                       @{account.handle}
@@ -857,6 +968,60 @@ export function BenchamaIdTab({
                   <button
                     type="button"
                     onClick={() => {
+                      setError(null);
+                      setSavedNotice(null);
+                      setNotifReturnToCenter(false);
+                      setAccountSubView('notifications');
+                    }}
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#fff1f2] text-[#e11d48] flex items-center justify-center shrink-0">
+                      <Bell className="w-5 h-5" strokeWidth={2.1} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                        {t('การแจ้งเตือน', 'Notifications')}
+                      </p>
+                      <p className="text-[13px] text-[#607286] truncate">
+                        {t(
+                          'เปิด/ปิดการแจ้งเตือน แท็ก ดาว ความคิดเห็น และแชต',
+                          'Manage alerts for mentions, stars, comments & DMs'
+                        )}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setSavedNotice(null);
+                      setDataControlsReturnToSummary(false);
+                      setAccountSubView('data-controls');
+                    }}
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#e0f2fe] text-[#0284c7] flex items-center justify-center shrink-0">
+                      <Lock className="w-5 h-5" strokeWidth={2.1} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                        {t('ควบคุมข้อมูล', 'Data Controls')}
+                      </p>
+                      <p className="text-[13px] text-[#607286] truncate">
+                        {t(
+                          'เลือกแสดงหรือซ่อน มาเรียน งาน และโพสต์บนโปรไฟล์',
+                          'Control visibility of attendance, tasks & posts'
+                        )}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       syncDraftFromAccount();
                       setError(null);
                       setSavedNotice(null);
@@ -920,7 +1085,7 @@ export function BenchamaIdTab({
                 </button>
 
                 <p className="pt-1 text-center text-[12.5px] font-medium tracking-[0.04em] text-[#7a8b9e] select-none">
-                  {t('เวอร์ชัน', 'Version')} BJ2026.5.1
+                  {t('เวอร์ชัน', 'Version')} {APP_VERSION_LABEL}
                 </p>
               </div>
             </div>
@@ -1073,132 +1238,132 @@ export function BenchamaIdTab({
                     </div>
 
                     {/* ซิงค์ข้อมูล: ระดับชั้น & ห้อง (ต้องยืนยันรหัสผ่านก่อนแก้ไข) */}
-                    <div className="rounded-[20px] bg-[#f4f7fb] p-4 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[14px] font-semibold text-[#2b3036]">
-                            ซิงค์ข้อมูล
-                          </span>
-                          <span className="text-[12.5px] font-bold tracking-[0.04em] text-[var(--app-accent)] tabular-nums truncate">
-                            {formatRoomSyncCode({ gradeLevel, room }, account.handle) || 'ยังไม่ระบุ'}
-                          </span>
-                        </div>
+                    {(() => {
+                      const isSpecialNa = isSpecialNaAccount(cleanHandle(usernameDraft) || account.handle);
+                      const effectiveGrade = isSpecialNa ? 'N' : gradeLevel;
+                      const effectiveRoom = isSpecialNa ? 'A' : room;
+                      const canEditSync = syncUnlocked && !isSpecialNa;
+                      return (
+                        <div className="rounded-[20px] bg-[#f4f7fb] p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-[14px] font-semibold text-[#2b3036]">
+                                ซิงค์ข้อมูล
+                              </span>
+                              <span className="text-[12.5px] font-bold tracking-[0.04em] text-[var(--app-accent)] tabular-nums truncate">
+                                {formatRoomSyncCode(
+                                  { gradeLevel: effectiveGrade, room: effectiveRoom },
+                                  cleanHandle(usernameDraft) || account.handle
+                                ) || 'ยังไม่ระบุ'}
+                              </span>
+                            </div>
 
-                        {!syncUnlocked ? (
-                          <button
-                            type="button"
-                            onClick={handleOpenUnlockSync}
-                            className="h-8 px-3 rounded-full bg-white hover:bg-[#eef4fb] text-[12.5px] font-medium text-[#2b3036] shadow-[0_2px_8px_rgba(15,23,42,0.06)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.96] transition-all"
-                          >
-                            <Lock className="w-3.5 h-3.5 text-[#5f7690]" />
-                            <span>ปลดล็อกเพื่อแก้ไข</span>
-                          </button>
-                        ) : (
-                          <span className="text-[12px] font-medium text-[#166534] shrink-0">
-                            ปลดล็อกแล้ว
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="min-w-0">
-                          <label
-                            htmlFor="center-grade"
-                            className="block text-[13px] font-medium text-[#4b5b6c] mb-1 pl-1.5"
-                          >
-                            ระดับชั้น
-                          </label>
-                          <div className="relative">
-                            <select
-                              id="center-grade"
-                              value={gradeLevel}
-                              disabled={!syncUnlocked}
-                              onChange={(e) => {
-                                setGradeLevel(e.target.value);
-                                setSavedNotice(null);
-                              }}
-                              className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] appearance-none transition-colors ${
-                                syncUnlocked
-                                  ? 'bg-white cursor-pointer'
-                                  : 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed opacity-90'
-                              }`}
-                            >
-                              <option value="">เลือกระดับชั้น</option>
-                              {GRADE_OPTIONS.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className="w-4 h-4 text-[#6d7e91] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
-                            />
+                            {isSpecialNa ? (
+                              <span className="text-[12px] font-medium text-[#5f7690] shrink-0">
+                                ไม่แสดงบนการ์ด
+                              </span>
+                            ) : !syncUnlocked ? (
+                              <button
+                                type="button"
+                                onClick={handleOpenUnlockSync}
+                                className="h-8 px-3 rounded-full bg-white hover:bg-[#eef4fb] text-[12.5px] font-medium text-[#2b3036] shadow-[0_2px_8px_rgba(15,23,42,0.06)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.96] transition-all"
+                              >
+                                <Lock className="w-3.5 h-3.5 text-[#5f7690]" />
+                                <span>ปลดล็อกเพื่อแก้ไข</span>
+                              </button>
+                            ) : (
+                              <span className="text-[12px] font-medium text-[#166534] shrink-0">
+                                ปลดล็อกแล้ว
+                              </span>
+                            )}
                           </div>
-                        </div>
 
-                        <div className="min-w-0">
-                          <label
-                            htmlFor="center-room"
-                            className="block text-[13px] font-medium text-[#4b5b6c] mb-1 pl-1.5"
-                          >
-                            ห้อง
-                          </label>
-                          <div className="relative">
-                            <select
-                              id="center-room"
-                              value={room}
-                              disabled={!syncUnlocked}
-                              onChange={(e) => {
-                                setRoom(e.target.value);
-                                setSavedNotice(null);
-                              }}
-                              className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] tabular-nums appearance-none transition-colors ${
-                                syncUnlocked
-                                  ? 'bg-white cursor-pointer'
-                                  : 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed opacity-90'
-                              }`}
-                            >
-                              <option value="">เลือกห้อง</option>
-                              {ROOM_OPTIONS.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  ห้อง {opt}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className="w-4 h-4 text-[#6d7e91] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
-                            />
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="min-w-0">
+                              <label
+                                htmlFor="center-grade"
+                                className="block text-[13px] font-medium text-[#4b5b6c] mb-1 pl-1.5"
+                              >
+                                ระดับชั้น
+                              </label>
+                              <div className="relative">
+                                <select
+                                  id="center-grade"
+                                  value={effectiveGrade}
+                                  disabled={!canEditSync}
+                                  onChange={(e) => {
+                                    setGradeLevel(e.target.value);
+                                    setSavedNotice(null);
+                                  }}
+                                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] appearance-none transition-colors ${
+                                    canEditSync
+                                      ? 'bg-white cursor-pointer'
+                                      : 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed opacity-90'
+                                  }`}
+                                >
+                                  <option value="">เลือกระดับชั้น</option>
+                                  {isSpecialNa && <option value="N">N</option>}
+                                  {GRADE_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown
+                                  aria-hidden="true"
+                                  className="w-4 h-4 text-[#6d7e91] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="min-w-0">
+                              <label
+                                htmlFor="center-room"
+                                className="block text-[13px] font-medium text-[#4b5b6c] mb-1 pl-1.5"
+                              >
+                                ห้อง
+                              </label>
+                              <div className="relative">
+                                <select
+                                  id="center-room"
+                                  value={effectiveRoom}
+                                  disabled={!canEditSync}
+                                  onChange={(e) => {
+                                    setRoom(e.target.value);
+                                    setSavedNotice(null);
+                                  }}
+                                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] tabular-nums appearance-none transition-colors ${
+                                    canEditSync
+                                      ? 'bg-white cursor-pointer'
+                                      : 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed opacity-90'
+                                  }`}
+                                >
+                                  <option value="">เลือกห้อง</option>
+                                  {isSpecialNa && <option value="A">A</option>}
+                                  {ROOM_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      ห้อง {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown
+                                  aria-hidden="true"
+                                  className="w-4 h-4 text-[#6d7e91] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"
+                                />
+                              </div>
+                            </div>
                           </div>
+
+                          <p className="text-[12px] leading-snug text-[#6d7e91] pl-1">
+                            {isSpecialNa
+                              ? 'บัญชีนี้กำหนดระดับชั้นเป็น N และห้องเรียนเป็น A (ไม่แสดงบนการ์ด BenchamaID)'
+                              : syncUnlocked
+                                ? 'เลือกเสร็จแล้วกด “บันทึก” ด้านบนเพื่ออัปเดตโค้ดห้องบน BenchamaID'
+                                : 'ต้องยืนยันรหัสผ่านบัญชีก่อนจึงจะเปลี่ยนระดับชั้นและห้องได้'}
+                          </p>
                         </div>
-                      </div>
-
-                      <p className="text-[12px] leading-snug text-[#6d7e91] pl-1">
-                        {syncUnlocked
-                          ? 'เลือกเสร็จแล้วกด “บันทึก” ด้านบนเพื่ออัปเดตโค้ดห้องบน BenchamaID'
-                          : 'ต้องยืนยันรหัสผ่านบัญชีก่อนจึงจะเปลี่ยนระดับชั้นและห้องได้'}
-                      </p>
-                    </div>
-
-                    <div className="min-w-0">
-                      <label
-                        htmlFor="center-birthday"
-                        className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-2"
-                      >
-                        วันเกิด
-                      </label>
-                      <input
-                        id="center-birthday"
-                        type="date"
-                        value={birthday}
-                        onChange={(e) => {
-                          setBirthday(e.target.value);
-                          setSavedNotice(null);
-                        }}
-                        className="benchama-input block w-full min-w-0 max-w-full box-border h-[48px] px-4 text-[15px] tabular-nums appearance-none"
-                      />
-                    </div>
+                      );
+                    })()}
 
                     <div>
                       <label
@@ -1230,11 +1395,96 @@ export function BenchamaIdTab({
                   </h2>
 
                   <dl className="divide-y divide-slate-100 text-[14.5px]">
-                    <div className="py-3 flex items-center justify-between gap-4">
-                      <dt className="text-[#607286]">ชื่อผู้ใช้</dt>
-                      <dd className="font-semibold text-[#222831] truncate">
-                        @{account.handle}
-                      </dd>
+                    <div className="py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-[#607286] shrink-0">
+                          {t('ชื่อผู้ใช้', 'Username')}
+                        </dt>
+                        {!editingUsername ? (
+                          <div className="flex items-center gap-2 min-w-0">
+                            <dd className="font-semibold text-[#222831] truncate">
+                              @{account.handle}
+                            </dd>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUsernameDraft(account.handle);
+                                setUsernameError(null);
+                                setEditingUsername(true);
+                              }}
+                              className="h-8 px-3 rounded-full bg-[#eef5ff] hover:bg-[#dfeeff] text-[12.5px] font-semibold text-[var(--app-accent)] inline-flex items-center gap-1 shrink-0 active:scale-[0.96] transition-all cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" strokeWidth={2.2} />
+                              <span>{t('แก้ไข', 'Edit')}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUsernameDraft(account.handle);
+                              setUsernameError(null);
+                              setEditingUsername(false);
+                            }}
+                            className="text-[12.5px] font-medium text-[#607286] hover:text-[#222831] cursor-pointer"
+                          >
+                            {t('ยกเลิก', 'Cancel')}
+                          </button>
+                        )}
+                      </div>
+
+                      {editingUsername && (
+                        <div className="mt-2.5 space-y-2 animate-benchama-card">
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1 min-w-0">
+                              <span
+                                aria-hidden="true"
+                                className="absolute left-4 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-[#5f7690] pointer-events-none"
+                              >
+                                @
+                              </span>
+                              <input
+                                id="center-username"
+                                type="text"
+                                maxLength={40}
+                                value={usernameDraft}
+                                autoComplete="username"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                onChange={(e) => {
+                                  setUsernameDraft(e.target.value);
+                                  setUsernameError(null);
+                                  setSavedNotice(null);
+                                }}
+                                placeholder="username"
+                                className="benchama-input w-full h-[44px] pl-8 pr-4 text-[15px] text-[#222831]"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={usernameBusy}
+                              onClick={() => void handleSaveUsernameOnly()}
+                              className="benchama-primary-btn h-[44px] px-4 text-[13.5px] font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                            >
+                              {usernameBusy
+                                ? t('กำลังบันทึก...', 'Saving...')
+                                : t('บันทึก', 'Save')}
+                            </button>
+                          </div>
+                          {usernameError ? (
+                            <p role="alert" className="text-[12.5px] text-[#b42318] pl-1">
+                              {usernameError}
+                            </p>
+                          ) : (
+                            <p className="text-[12px] text-[#6d7e91] pl-1">
+                              {t(
+                                'ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข . _ - (อย่างน้อย 3 ตัว) แก้ไขได้โดยไม่ต้องกรอกรหัสผ่าน',
+                                'Letters, numbers, . _ - (min 3 chars). No password required.'
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="py-3 flex items-center justify-between gap-4">
                       <dt className="text-[#607286]">ระดับชั้น / ห้อง</dt>
@@ -1262,63 +1512,6 @@ export function BenchamaIdTab({
                       </dd>
                     </div>
                   </dl>
-
-                  {/* หมายเลขบัตรนักเรียน & สวิตช์แสดงบนการ์ดโปรไฟล์ */}
-                  <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
-                    <div>
-                      <label
-                        htmlFor="center-student-id"
-                        className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-1"
-                      >
-                        หมายเลขบัตรนักเรียน
-                      </label>
-                      <input
-                        id="center-student-id"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={32}
-                        value={studentId}
-                        onChange={(e) => {
-                          setStudentId(e.target.value);
-                          setSavedNotice(null);
-                        }}
-                        placeholder="กรอกหมายเลขบัตรนักเรียน (ไม่บังคับ)"
-                        className="benchama-input w-full h-[46px] px-4 text-[15px] tabular-nums"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#f4f7fb] px-4 py-3">
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-semibold text-[#222831]">
-                          แสดงบนการ์ดโปรไฟล์
-                        </p>
-                        <p className="text-[12px] text-[#6d7e91] leading-snug">
-                          เปิดเพื่อแสดงหมายเลขบัตรนักเรียนบนการ์ด BenchamaID
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={showStudentIdOnCard}
-                        aria-label="แสดงหมายเลขบัตรนักเรียนบนการ์ดโปรไฟล์"
-                        onClick={() => {
-                          setShowStudentIdOnCard((prev) => !prev);
-                          setSavedNotice(null);
-                        }}
-                        className={`relative w-12 h-7 rounded-full shrink-0 transition-colors cursor-pointer ${
-                          showStudentIdOnCard
-                            ? 'bg-[var(--app-accent-soft)]'
-                            : 'bg-[#cbd5e1]'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
-                            showStudentIdOnCard ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
 
                   <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <p className="text-[12.5px] leading-snug text-[#6d7e91]">
@@ -1848,14 +2041,14 @@ export function BenchamaIdTab({
                         setSecPwError(null);
                         setPwStep('verify');
                       }}
-                      className="h-[42px] px-5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[14px] font-semibold text-[#475569] cursor-pointer"
+                      className="h-[48px] px-5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[14.5px] font-semibold text-[#475569] cursor-pointer"
                     >
                       {t('ย้อนกลับ', 'Back')}
                     </button>
                     <button
                       type="submit"
                       disabled={secPwBusy}
-                      className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-semibold cursor-pointer"
+                      className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
                     >
                       {secPwBusy
                         ? t('กำลังบันทึก...', 'Saving...')
@@ -1994,7 +2187,7 @@ export function BenchamaIdTab({
                   <button
                     type="submit"
                     disabled={rkBusy}
-                    className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-semibold cursor-pointer"
+                    className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
                   >
                     {rkBusy
                       ? t('กำลังบันทึก...', 'Saving...')
@@ -2193,6 +2386,19 @@ export function BenchamaIdTab({
               </div>
             </section>
           </form>
+        )}
+
+        {/* ---------- SUB-PAGE: การแจ้งเตือน ---------- */}
+        {accountSubView === 'notifications' && (
+          <NotificationSettingsPanel accountId={account.id} />
+        )}
+
+        {/* ---------- SUB-PAGE: ควบคุมข้อมูล ---------- */}
+        {accountSubView === 'data-controls' && (
+          <DataControlsPanel
+            account={account}
+            onAccountUpdate={onAccountUpdate}
+          />
         )}
 
         {/* Centered Responsive Save Confirmation Popup ("เรียบร้อยแล้ว") */}
@@ -2585,18 +2791,26 @@ export function BenchamaIdTab({
     <div
       key="card"
       className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.75rem)' }}
     >
-      <header className="mb-6 min-h-[56px] flex items-center justify-between gap-3">
-        <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-          BenchamaID
-        </h1>
-        <NotificationBellButton />
-      </header>
+      <ViewportPortal>
+        <header
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
+          <FixedHeaderFadeScrim height="6.25rem" />
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-3">
+            <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+              BenchamaID
+            </h1>
+            <NotificationBellButton className="pointer-events-auto" />
+          </div>
+        </header>
+      </ViewportPortal>
 
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-3.5 md:gap-8 lg:gap-10 items-start">
         {/* Left column: 3D BenchamaID card + actions + summary + schedules */}
-        <div className="min-w-0 md:sticky md:top-8">
+        <div className="min-w-0 md:sticky md:top-24">
           {/* 1. Interactive 3D Holographic BenchamaID Card */}
           <StudentIdCard3D
             account={account}
@@ -2623,19 +2837,30 @@ export function BenchamaIdTab({
               className="h-[50px] px-4 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] active:scale-[0.97] transition-all duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-[17px] h-[17px] text-[#313538] shrink-0" strokeWidth={2.2} />
-              <span>{t('แชร์การ์ด', 'Share Card')}</span>
+              <span>{t('แชร์โปรไฟล์', 'Share Profile')}</span>
             </button>
           </div>
 
           {/* 3. Activity Summary (long capsule + round edit button on mobile, iPad & desktop) */}
-          <ActivityOverviewCard
-            account={account}
-            isOwner
-            compactMobile
-            className="mt-3"
-            onDataChanged={onTodayRecordChange}
-            refreshSignal={todayRecord?.updatedAt}
-          />
+          {!isOfficialSystemAccount(account.handle) && (
+            <ActivityOverviewCard
+              account={account}
+              isOwner
+              compactMobile
+              className="mt-3"
+              onDataChanged={onTodayRecordChange}
+              refreshSignal={todayRecord?.updatedAt}
+              reopenModalNonce={reopenActivitySummaryNonce}
+              onOpenDataControls={() => {
+                setError(null);
+                setSavedNotice(null);
+                setDataControlsReturnToSummary(true);
+                setNotifReturnToCenter(false);
+                setView('account');
+                setAccountSubView('data-controls');
+              }}
+            />
+          )}
 
           {/* 4. Class & Exam Schedules (two side-by-side capsules on mobile, iPad & desktop) */}
           <ScheduleUploadSection
@@ -2657,6 +2882,7 @@ export function BenchamaIdTab({
             targetAccount={account}
             viewerAccount={account}
             className="mt-0"
+            enableStickyBar
           />
         </div>
       </div>

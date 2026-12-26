@@ -39,6 +39,7 @@ import { ViewportPortal } from './ViewportPortal';
 
 interface ShareCardViewProps {
   account: BenchamaAccount;
+  viewerAccount?: BenchamaAccount;
   todayRecord?: AttendanceRecord | null;
   onClose: () => void;
   onOpenDm?: (peerAccountId: string) => void;
@@ -54,6 +55,7 @@ const BG_OPTIONS: ReadonlyArray<{ id: ShareBgMode; label: string }> = [
 
 export function ShareCardView({
   account,
+  viewerAccount,
   todayRecord,
   onClose,
   onOpenDm,
@@ -236,8 +238,8 @@ export function ShareCardView({
         data-share-screen="true"
         role="dialog"
         aria-modal="true"
-        aria-label="แชร์การ์ด BenchamaID"
-        className={`${containerBgClass} fixed inset-0 z-[70] flex flex-col justify-between overflow-y-auto px-5 sm:px-8 py-6 sm:py-8 transition-colors duration-300`}
+        aria-label="แชร์โปรไฟล์ BenchamaID"
+        className={`${containerBgClass} fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-8 py-6 sm:py-8 transition-colors duration-300`}
         style={bgStyle}
       >
         {/* Hidden custom background picker */}
@@ -285,8 +287,8 @@ export function ShareCardView({
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดหน้าแชร์การ์ด"
-            className={`w-11 h-11 rounded-full backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer ${
+            aria-label="ปิดหน้าแชร์โปรไฟล์"
+            className={`w-[48px] h-[48px] rounded-full backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer ${
               isDarkUi
                 ? 'bg-white/20 hover:bg-white/30 text-white ring-1 ring-white/25'
                 : 'bg-white/85 hover:bg-white text-[#222831]'
@@ -383,7 +385,7 @@ export function ShareCardView({
               type="button"
               onClick={() => void handleSaveImage()}
               disabled={savingImage}
-              className="h-[52px] px-5 rounded-full bg-white/95 hover:bg-white text-[#222831] text-[15px] font-semibold shadow-[0_12px_30px_rgba(15,23,42,0.14)] inline-flex items-center justify-center gap-2 active:scale-[0.96] disabled:opacity-65 transition-all cursor-pointer"
+              className="h-[48px] px-5 rounded-full bg-white/95 hover:bg-white text-[#222831] text-[15px] font-semibold shadow-[0_10px_26px_rgba(15,23,42,0.12)] inline-flex items-center justify-center gap-2 active:scale-[0.96] disabled:opacity-65 transition-all cursor-pointer"
             >
               {savingImage ? (
                 <Loader2 className="w-[18px] h-[18px] animate-spin shrink-0" />
@@ -397,7 +399,7 @@ export function ShareCardView({
               type="button"
               onClick={() => void handleShareLink()}
               disabled={sharingLink}
-              className={`h-[52px] px-5 rounded-full text-[15px] font-semibold shadow-[0_12px_30px_rgba(15,23,42,0.2)] inline-flex items-center justify-center gap-2 active:scale-[0.96] disabled:opacity-65 transition-all cursor-pointer ${
+              className={`h-[48px] px-5 rounded-full text-[15px] font-semibold shadow-[0_10px_26px_rgba(15,23,42,0.16)] inline-flex items-center justify-center gap-2 active:scale-[0.96] disabled:opacity-65 transition-all cursor-pointer ${
                 isDarkUi
                   ? 'bg-white/20 hover:bg-white/30 text-white ring-1 ring-white/25 backdrop-blur-md'
                   : 'bg-[#1d2530]/92 hover:bg-[#1d2530] text-white'
@@ -417,10 +419,14 @@ export function ShareCardView({
           <button
             type="button"
             onClick={() => setShowDmPicker(true)}
-            className="mt-3 w-full h-[50px] px-5 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[15px] font-semibold shadow-[0_12px_30px_rgba(20,119,255,0.28)] inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
+            style={{
+              boxShadow:
+                '0 12px 28px color-mix(in srgb, var(--app-accent) 42%, transparent), 0 4px 12px color-mix(in srgb, var(--app-accent) 26%, transparent)',
+            }}
+            className="mt-3 w-full h-[48px] px-5 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[15px] font-semibold shadow-[0_12px_28px_var(--app-accent-shadow)] inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-all cursor-pointer"
           >
             <Send className="w-[17px] h-[17px] shrink-0 -translate-x-[0.5px]" strokeWidth={2.3} />
-            <span>ส่งเข้า DM</span>
+            <span>แชร์ไปยังข้อความ</span>
           </button>
         </div>
 
@@ -435,7 +441,7 @@ export function ShareCardView({
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-none fixed inset-0 z-[85] flex items-center justify-center p-5"
+            className="pointer-events-none fixed inset-0 z-[98] flex items-center justify-center p-5"
           >
             <div
               className={`animate-benchama-modal rounded-3xl px-6 py-3.5 text-white shadow-[0_18px_40px_rgba(15,23,42,0.28)] flex items-center gap-2.5 text-[15px] font-semibold ${
@@ -450,9 +456,9 @@ export function ShareCardView({
 
         {showDmPicker && (
           <ShareToDmPickerModal
-            currentAccount={account}
+            currentAccount={viewerAccount ?? account}
             sharedCard={buildProfileDmCard(account)}
-            title="ส่งการ์ดโปรไฟล์เข้า DM"
+            title="แชร์การ์ดไปยังข้อความ"
             onClose={() => setShowDmPicker(false)}
             onSent={(peer) => {
               const peerName = peer.profile.displayName || peer.handle;

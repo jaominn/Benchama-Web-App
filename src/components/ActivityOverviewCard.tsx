@@ -4,12 +4,17 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  Lock,
   Pencil,
   Plus,
   Trash2,
   X,
 } from './AppIcons';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import {
+  formatRoomSyncCode,
+  resolveDataVisibility,
+  type BenchamaAccount,
+} from '../lib/benchamaAuth';
 import { ViewportPortal } from './ViewportPortal';
 import {
   ATTENDANCE_META,
@@ -74,18 +79,25 @@ interface ActivityHistoryModalProps {
   account: BenchamaAccount;
   isOwner: boolean;
   initialTab?: ActivityTabKey;
+  visibleTabs?: ActivityTabKey[];
   onClose: () => void;
   onDataChanged?: (todayRecord: AttendanceRecord | null) => void;
+  onOpenDataControls?: () => void;
 }
 
 export function ActivityHistoryModal({
   account,
   isOwner,
   initialTab = 'attendance',
+  visibleTabs = ['attendance', 'completed', 'created'],
   onClose,
   onDataChanged,
+  onOpenDataControls,
 }: ActivityHistoryModalProps) {
-  const [tab, setTab] = useState<ActivityTabKey>(initialTab);
+  const safeInitialTab = visibleTabs.includes(initialTab)
+    ? initialTab
+    : visibleTabs[0] ?? 'attendance';
+  const [tab, setTab] = useState<ActivityTabKey>(safeInitialTab);
   const [version, setVersion] = useState(0);
 
   // Retroactive attendance form state
@@ -238,20 +250,43 @@ export function ActivityHistoryModal({
               {account.profile.classroom ? ` · ${account.profile.classroom}` : ''}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิดหน้าต่าง"
-            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {isOwner && onOpenDataControls && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenDataControls();
+                }}
+                aria-label="จัดการการควบคุมข้อมูล"
+                title="ควบคุมข้อมูล"
+                className="w-[44px] h-[44px] rounded-full hover:bg-[#eff5ff] flex items-center justify-center text-[#5f7690] hover:text-[var(--app-accent)] transition-colors shrink-0 cursor-pointer active:scale-95"
+              >
+                <Lock className="w-[19px] h-[19px]" strokeWidth={2.2} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer active:scale-95"
+            >
+              <X className="w-5 h-5" strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
 
         {/* Sub-tabs */}
+        {visibleTabs.length > 0 && (
         <div
           role="tablist"
-          className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#eef2f6] mb-4"
+          className={`grid gap-1 p-1 rounded-full bg-[#eef2f6] mb-4 ${
+            visibleTabs.length === 1
+              ? 'grid-cols-1'
+              : visibleTabs.length === 2
+                ? 'grid-cols-2'
+                : 'grid-cols-3'
+          }`}
         >
           {(
             [
@@ -268,7 +303,9 @@ export function ActivityHistoryModal({
                 label: `งานที่เพิ่ม (${summary.createdTasks.length})`,
               },
             ] as Array<{ id: ActivityTabKey; label: string }>
-          ).map((item) => {
+          )
+            .filter((item) => visibleTabs.includes(item.id))
+            .map((item) => {
             const active = tab === item.id;
             return (
               <button
@@ -292,6 +329,7 @@ export function ActivityHistoryModal({
             );
           })}
         </div>
+        )}
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto pr-0.5 space-y-3">
@@ -326,7 +364,7 @@ export function ActivityHistoryModal({
                     <button
                       type="button"
                       onClick={() => setShowAttForm(false)}
-                      className="text-[12.5px] text-[#607286] hover:text-[#2b3036] cursor-pointer"
+                      className="h-[36px] px-3.5 rounded-full bg-slate-200/60 hover:bg-slate-200 text-[12.5px] font-medium text-[#475569] cursor-pointer transition-colors"
                     >
                       ยกเลิก
                     </button>
@@ -409,7 +447,7 @@ export function ActivityHistoryModal({
                   <div className="flex justify-end">
                     <button
                       type="submit"
-                      className="benchama-primary-btn h-[38px] px-5 text-[13.5px] font-medium cursor-pointer"
+                      className="benchama-primary-btn h-[40px] px-6 text-[14px] font-semibold cursor-pointer shadow-[0_4px_14px_var(--app-accent-shadow)]"
                     >
                       บันทึก
                     </button>
@@ -494,8 +532,12 @@ export function ActivityHistoryModal({
                   >
                     <div className="min-w-0">
                       <p className="text-[12.5px] text-[#5f7690]">
-                        {task.subject}
-                        <span aria-hidden="true"> · </span>
+                        {task.subject.trim() && (
+                          <>
+                            <span>{task.subject}</span>
+                            <span aria-hidden="true"> · </span>
+                          </>
+                        )}
                         <span>ติ๊กเมื่อ {formatThaiDateTimeShort(completedAt)}</span>
                       </p>
                       <p className="mt-0.5 text-[15px] font-semibold text-[#2b3036] break-words">
@@ -588,7 +630,7 @@ export function ActivityHistoryModal({
                   <div className="flex justify-end">
                     <button
                       type="submit"
-                      className="benchama-primary-btn h-[36px] px-5 text-[13.5px] font-medium cursor-pointer"
+                      className="benchama-primary-btn h-[40px] px-6 text-[14px] font-semibold cursor-pointer shadow-[0_4px_14px_var(--app-accent-shadow)]"
                     >
                       บันทึกงาน
                     </button>
@@ -609,8 +651,12 @@ export function ActivityHistoryModal({
                     >
                       <div className="min-w-0">
                         <p className="text-[12.5px] text-[#5f7690]">
-                          {task.subject}
-                          <span aria-hidden="true"> · </span>
+                          {task.subject.trim() && (
+                            <>
+                              <span>{task.subject}</span>
+                              <span aria-hidden="true"> · </span>
+                            </>
+                          )}
                           <span>สั่ง {formatThaiDateFromKey(task.assignedDate)}</span>
                           {task.dueDate && (
                             <>
@@ -680,7 +726,10 @@ export function ActivityHistoryModal({
 interface ActivityOverviewCardProps {
   account: BenchamaAccount;
   isOwner: boolean;
+  viewerAccount?: BenchamaAccount | null;
   onDataChanged?: (todayRecord: AttendanceRecord | null) => void;
+  onOpenDataControls?: () => void;
+  reopenModalNonce?: number;
   refreshSignal?: string | number;
   compactMobile?: boolean;
   className?: string;
@@ -689,7 +738,10 @@ interface ActivityOverviewCardProps {
 export function ActivityOverviewCard({
   account,
   isOwner,
+  viewerAccount,
   onDataChanged,
+  onOpenDataControls,
+  reopenModalNonce = 0,
   refreshSignal,
   compactMobile = false,
   className = 'mt-3',
@@ -718,7 +770,34 @@ export function ActivityOverviewCard({
     onDataChanged?.(today);
   };
 
-  const latestAttendance = summary.attendanceRecords[0] ?? null;
+  const visibility = resolveDataVisibility(account.profile.dataVisibility);
+  const targetRoom = formatRoomSyncCode(account.profile, account.handle);
+  const viewerRoom = viewerAccount
+    ? formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle)
+    : '';
+  const isSameRoom = Boolean(targetRoom && viewerRoom && targetRoom === viewerRoom);
+
+  const canShowAttendance = isOwner || visibility.showAttendance;
+  const canShowCompleted = isOwner || visibility.showCompletedTasks;
+  const canShowCreated = isOwner || (visibility.showCreatedTasks && isSameRoom);
+
+  const visibleTabs: ActivityTabKey[] = [];
+  if (canShowAttendance) visibleTabs.push('attendance');
+  if (canShowCompleted) visibleTabs.push('completed');
+  if (canShowCreated) visibleTabs.push('created');
+
+  const safeFirstTab = visibleTabs[0];
+  useEffect(() => {
+    if (!reopenModalNonce || !safeFirstTab) return;
+    setModalTab(safeFirstTab);
+  }, [safeFirstTab, reopenModalNonce]);
+
+  if (visibleTabs.length === 0) {
+    return null;
+  }
+
+  const firstTab = visibleTabs[0];
+  const latestAttendance = canShowAttendance ? (summary.attendanceRecords[0] ?? null) : null;
 
   return (
     <>
@@ -730,7 +809,7 @@ export function ActivityOverviewCard({
           <div className="rounded-full bg-white shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] p-[9px] h-[54px] flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setModalTab('attendance')}
+              onClick={() => setModalTab(firstTab)}
               className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-full pr-1 hover:bg-[#f2f7ff] active:scale-[0.99] transition-all cursor-pointer"
             >
               <span className="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
@@ -741,24 +820,51 @@ export function ActivityOverviewCard({
                   ข้อมูลสรุป
                 </p>
                 <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
-                  <span>มา </span>
-                  <span className="font-semibold text-[#166534]">
-                    {summary.counts.present}
-                  </span>
-                  <span className="mx-1.5 text-[#c4d0dc]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>ทำแล้ว </span>
-                  <span className="font-semibold text-[#2b3036]">
-                    {summary.completedTasks.length}
-                  </span>
-                  <span className="mx-1.5 text-[#c4d0dc]" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>เพิ่ม </span>
-                  <span className="font-semibold text-[#2b3036]">
-                    {summary.createdTasks.length}
-                  </span>
+                  {visibleTabs
+                    .map((k) => {
+                      if (k === 'attendance') {
+                        return (
+                          <span key={k}>
+                            <span>มา </span>
+                            <span className="font-semibold text-[#166534]">
+                              {summary.counts.present}
+                            </span>
+                          </span>
+                        );
+                      }
+                      if (k === 'completed') {
+                        return (
+                          <span key={k}>
+                            <span>ทำแล้ว </span>
+                            <span className="font-semibold text-[#2b3036]">
+                              {summary.completedTasks.length}
+                            </span>
+                          </span>
+                        );
+                      }
+                      return (
+                        <span key={k}>
+                          <span>เพิ่ม </span>
+                          <span className="font-semibold text-[#2b3036]">
+                            {summary.createdTasks.length}
+                          </span>
+                        </span>
+                      );
+                    })
+                    .flatMap((el, idx) =>
+                      idx === 0
+                        ? [el]
+                        : [
+                            <span
+                              key={`sep-${idx}`}
+                              className="mx-1.5 text-[#c4d0dc]"
+                              aria-hidden="true"
+                            >
+                              ·
+                            </span>,
+                            el,
+                          ]
+                    )}
                 </p>
               </div>
             </button>
@@ -766,7 +872,7 @@ export function ActivityOverviewCard({
             {isOwner ? (
               <button
                 type="button"
-                onClick={() => setModalTab('attendance')}
+                onClick={() => setModalTab(firstTab)}
                 aria-label="แก้ไขข้อมูลสรุป"
                 className="w-9 h-9 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer"
               >
@@ -775,7 +881,7 @@ export function ActivityOverviewCard({
             ) : (
               <button
                 type="button"
-                onClick={() => setModalTab('attendance')}
+                onClick={() => setModalTab(firstTab)}
                 aria-label="ดูข้อมูลสรุปทั้งหมด"
                 className="w-9 h-9 rounded-full bg-white hover:bg-[#f2f7ff] text-[#5f7690] flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer"
               >
@@ -786,79 +892,94 @@ export function ActivityOverviewCard({
         </section>
       ) : (
       <section
-        className={`${className} benchama-card px-5 py-4 sm:px-6 sm:py-5`}
+        className={`${className} benchama-card px-4 py-3 sm:px-5 sm:py-3.5`}
         aria-label="สรุปข้อมูลการมาเรียนและงาน"
       >
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="text-[14.5px] font-bold text-[#2b3036] inline-flex items-center gap-1.5">
-            <CalendarDays className="w-4 h-4 text-[#075985]" />
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <h3 className="text-[13.5px] font-bold text-[#2b3036] inline-flex items-center gap-1.5">
+            <CalendarDays className="w-3.5 h-3.5 text-[#075985]" />
             <span>ข้อมูลสรุป</span>
           </h3>
           {latestAttendance && (
-            <span className="text-[12px] text-[#6d7e91] tabular-nums">
+            <span className="text-[11px] text-[#6d7e91] tabular-nums">
               ล่าสุด {formatThaiDateFromKey(latestAttendance.dateKey)}
             </span>
           )}
         </div>
 
-        {/* Clean unboxed summary stats */}
-        <div className="grid grid-cols-3 gap-2 text-center py-2 rounded-2xl bg-[#f5f8fc]">
-          <button
-            type="button"
-            onClick={() => setModalTab('attendance')}
-            className="px-2 py-1.5 rounded-xl hover:bg-white transition-colors cursor-pointer"
-          >
-            <p className="text-[19px] font-bold text-[#166534] tabular-nums leading-tight">
-              {summary.counts.present}
-            </p>
-            <p className="text-[11.5px] text-[#5c6d80] mt-0.5">มาเรียน</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setModalTab('completed')}
-            className="px-2 py-1.5 rounded-xl hover:bg-white transition-colors cursor-pointer"
-          >
-            <p className="text-[19px] font-bold text-[#2b3036] tabular-nums leading-tight">
-              {summary.completedTasks.length}
-            </p>
-            <p className="text-[11.5px] text-[#5c6d80] mt-0.5">งานที่ทำแล้ว</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setModalTab('created')}
-            className="px-2 py-1.5 rounded-xl hover:bg-white transition-colors cursor-pointer"
-          >
-            <p className="text-[19px] font-bold text-[#2b3036] tabular-nums leading-tight">
-              {summary.createdTasks.length}
-            </p>
-            <p className="text-[11.5px] text-[#5c6d80] mt-0.5">งานที่เพิ่ม</p>
-          </button>
-        </div>
-
-        {(summary.counts.absent > 0 ||
-          summary.counts.late > 0 ||
-          summary.counts.holiday > 0 ||
-          summary.counts.other > 0) && (
-          <p className="mt-2.5 text-[12.5px] text-[#5f7690] text-center tabular-nums">
-            {[
-              summary.counts.absent > 0 && `ขาด/ลา ${summary.counts.absent}`,
-              summary.counts.late > 0 && `สาย/บ่าย ${summary.counts.late}`,
-              summary.counts.holiday > 0 && `รร. หยุด ${summary.counts.holiday}`,
-              summary.counts.other > 0 && `อื่นๆ ${summary.counts.other}`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        )}
-
-        <div className="mt-3.5 flex items-center gap-2">
-          {isOwner && (
+        {/* Compact unboxed summary stats */}
+        <div
+          className={`grid gap-1 text-center py-1.5 px-1 rounded-[18px] bg-[#f5f8fc] ${
+            visibleTabs.length === 1
+              ? 'grid-cols-1'
+              : visibleTabs.length === 2
+                ? 'grid-cols-2'
+                : 'grid-cols-3'
+          }`}
+        >
+          {canShowAttendance && (
             <button
               type="button"
               onClick={() => setModalTab('attendance')}
-              className="flex-1 h-[40px] px-3 rounded-full bg-[#f0f4f8] hover:bg-[#e5ecf3] text-[13.5px] font-medium text-[#2b3036] transition-colors whitespace-nowrap cursor-pointer"
+              className="px-1.5 py-1 rounded-full hover:bg-white transition-colors cursor-pointer"
+            >
+              <p className="text-[17px] font-bold text-[#166534] tabular-nums leading-tight">
+                {summary.counts.present}
+              </p>
+              <p className="text-[11px] text-[#5c6d80]">มาเรียน</p>
+            </button>
+          )}
+
+          {canShowCompleted && (
+            <button
+              type="button"
+              onClick={() => setModalTab('completed')}
+              className="px-1.5 py-1 rounded-full hover:bg-white transition-colors cursor-pointer"
+            >
+              <p className="text-[17px] font-bold text-[#2b3036] tabular-nums leading-tight">
+                {summary.completedTasks.length}
+              </p>
+              <p className="text-[11px] text-[#5c6d80]">งานที่ทำแล้ว</p>
+            </button>
+          )}
+
+          {canShowCreated && (
+            <button
+              type="button"
+              onClick={() => setModalTab('created')}
+              className="px-1.5 py-1 rounded-full hover:bg-white transition-colors cursor-pointer"
+            >
+              <p className="text-[17px] font-bold text-[#2b3036] tabular-nums leading-tight">
+                {summary.createdTasks.length}
+              </p>
+              <p className="text-[11px] text-[#5c6d80]">งานที่เพิ่ม</p>
+            </button>
+          )}
+        </div>
+
+        {canShowAttendance &&
+          (summary.counts.absent > 0 ||
+            summary.counts.late > 0 ||
+            summary.counts.holiday > 0 ||
+            summary.counts.other > 0) && (
+            <p className="mt-1.5 text-[11.5px] text-[#5f7690] text-center tabular-nums">
+              {[
+                summary.counts.absent > 0 && `ขาด/ลา ${summary.counts.absent}`,
+                summary.counts.late > 0 && `สาย/บ่าย ${summary.counts.late}`,
+                summary.counts.holiday > 0 && `รร. หยุด ${summary.counts.holiday}`,
+                summary.counts.other > 0 && `อื่นๆ ${summary.counts.other}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+
+        <div className="mt-2.5 flex items-center gap-2">
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => setModalTab(firstTab)}
+              className="flex-1 h-[34px] px-3 rounded-full bg-[#f0f4f8] hover:bg-[#e5ecf3] text-[12.5px] font-semibold text-[#2b3036] transition-colors whitespace-nowrap cursor-pointer"
             >
               แก้ไขข้อมูล
             </button>
@@ -866,8 +987,8 @@ export function ActivityOverviewCard({
 
           <button
             type="button"
-            onClick={() => setModalTab('attendance')}
-            className="flex-1 h-[40px] px-3 rounded-full bg-[#e0f2fe] hover:bg-[#cfeafc] text-[13.5px] font-medium text-[#075985] transition-all whitespace-nowrap cursor-pointer"
+            onClick={() => setModalTab(firstTab)}
+            className="flex-1 h-[34px] px-3 rounded-full bg-[#e0f2fe] hover:bg-[#cfeafc] text-[12.5px] font-semibold text-[#075985] transition-all whitespace-nowrap cursor-pointer"
           >
             ดูข้อมูลทั้งหมด
           </button>
@@ -880,8 +1001,10 @@ export function ActivityOverviewCard({
           account={account}
           isOwner={isOwner}
           initialTab={modalTab}
+          visibleTabs={visibleTabs}
           onClose={() => setModalTab(null)}
           onDataChanged={handleChanged}
+          onOpenDataControls={onOpenDataControls}
         />
       )}
     </>

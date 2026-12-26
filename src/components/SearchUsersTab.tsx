@@ -1,19 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronRight, Send, Share2, Star, User, X } from './AppIcons';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronRight, Send, Share2, Star, User, X } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
+  isOfficialSystemAccount,
   listAllAccounts,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import type { AttendanceRecord } from '../lib/benchamaData';
-import {
-  buildProfileDmCard,
-  buildStarsDmCard,
-  type DmSharedCard,
-} from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   formatStarCooldown,
@@ -26,12 +22,74 @@ import {
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
+import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { PullToRefresh } from './PullToRefresh';
-import { ShareToDmPickerModal } from './ShareToDmPickerModal';
+import { ShareCardView } from './ShareCardView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
 import { UserPostsSection } from './UserPostsSection';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
+
+interface IndexedUser {
+  user: BenchamaAccount;
+  displayName: string;
+  classLabel: string;
+  searchIndex: string;
+}
+
+const UserSearchRow = memo(function UserSearchRow({
+  item,
+  isSelf,
+  onSelect,
+}: {
+  item: IndexedUser;
+  isSelf: boolean;
+  onSelect: (user: BenchamaAccount) => void;
+}) {
+  const { user, displayName, classLabel } = item;
+  return (
+    <li className="min-w-0 animate-benchama-card">
+      <button
+        type="button"
+        onClick={() => onSelect(user)}
+        className="w-full rounded-[28px] bg-white px-5 py-4 flex items-center justify-between gap-3 shadow-[0_6px_18px_var(--app-card-shadow),0_2px_6px_rgba(15,23,42,0.045)] hover:bg-[#f6f9ff] hover:shadow-[0_10px_24px_var(--app-card-shadow),0_3px_10px_rgba(15,23,42,0.06)] active:scale-[0.985] transition-[transform,background-color,box-shadow] duration-200 text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+            {user.profile.avatarDataUrl ? (
+              <img
+                src={user.profile.avatarDataUrl}
+                alt={displayName}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User className="w-6 h-6 text-[#5a9fff]" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="text-[16px] font-semibold text-[#2b3036] flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{displayName}</span>
+              <VerifiedBadge handle={user.handle} className="w-4 h-4" />
+              {isSelf && (
+                <span className="text-[13px] font-normal text-[#607286] shrink-0">
+                  (คุณ)
+                </span>
+              )}
+            </p>
+            <p className="text-[13.5px] text-[#5f7690] truncate">
+              @{user.handle}
+              {classLabel ? ` · ${classLabel}` : ''}
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+      </button>
+    </li>
+  );
+});
 
 interface SearchUsersTabProps {
   account: BenchamaAccount;
@@ -47,10 +105,10 @@ export function SearchUsersTab({
   onOpenDm,
 }: SearchUsersTabProps) {
   const [query, setQuery] = useState('');
-  const [selectedUser, setSelectedUser] = useState<BenchamaAccount | null>(null);
+  const deferredQuery = useDeferredValue(query);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [accountsVersion, setAccountsVersion] = useState(0);
-  const [sharePickerCard, setSharePickerCard] = useState<DmSharedCard | null>(null);
-  const [shareToast, setShareToast] = useState<{ text: string; peerId: string } | null>(null);
+  const [shareCardTarget, setShareCardTarget] = useState<BenchamaAccount | null>(null);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => {
@@ -58,90 +116,109 @@ export function SearchUsersTab({
     });
   }, []);
 
-  useEffect(() => {
-    if (!shareToast) return;
-    const t = window.setTimeout(() => setShareToast(null), 3500);
-    return () => window.clearTimeout(t);
-  }, [shareToast]);
-
-  const allUsers = useMemo(() => {
-    const list = listAllAccounts();
-    return list.sort((a, b) => {
+  const indexedUsers = useMemo<IndexedUser[]>(() => {
+    void accountsVersion;
+    const list = listAllAccounts().sort((a, b) => {
       if (a.id === account.id) return -1;
       if (b.id === account.id) return 1;
       const nameA = (a.profile.displayName || a.handle).toLowerCase();
       const nameB = (b.profile.displayName || b.handle).toLowerCase();
       return nameA.localeCompare(nameB, 'th');
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, accountsVersion]);
+
+    return list.map((user) => {
+      const displayName = user.profile.displayName || user.handle;
+      const classLabel = formatClassLabel(user.profile, user.handle);
+      const syncCode = formatRoomSyncCode(user.profile, user.handle);
+      const searchIndex = [
+        displayName,
+        user.handle,
+        classLabel,
+        syncCode,
+        user.profile.gradeLevel ?? '',
+        user.profile.room ?? '',
+        user.profile.bio ?? '',
+      ]
+        .join('\n')
+        .toLowerCase();
+      return { user, displayName, classLabel, searchIndex };
+    });
+  }, [account.id, accountsVersion]);
 
   const filteredUsers = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^@+/, '');
-    if (!q) return allUsers;
-    return allUsers.filter((u) => {
-      const dn = (u.profile.displayName || '').toLowerCase();
-      const handle = u.handle.toLowerCase();
-      const cls = formatClassLabel(u.profile, u.handle).toLowerCase();
-      const syncCode = formatRoomSyncCode(u.profile, u.handle).toLowerCase();
-      const grade = (u.profile.gradeLevel || '').toLowerCase();
-      const rm = (u.profile.room || '').toLowerCase();
-      const uBio = (u.profile.bio || '').toLowerCase();
-      return (
-        dn.includes(q) ||
-        handle.includes(q) ||
-        cls.includes(q) ||
-        syncCode.includes(q) ||
-        grade.includes(q) ||
-        rm.includes(q) ||
-        uBio.includes(q)
-      );
-    });
-  }, [allUsers, query]);
+    const q = deferredQuery.trim().toLowerCase().replace(/^@+/, '');
+    if (!q) return indexedUsers;
+    return indexedUsers.filter((item) => item.searchIndex.includes(q));
+  }, [indexedUsers, deferredQuery]);
+
+  const selectedUser = useMemo(() => {
+    if (!selectedUserId) return null;
+    if (selectedUserId === account.id) return account;
+    return indexedUsers.find((item) => item.user.id === selectedUserId)?.user ?? null;
+  }, [selectedUserId, account, indexedUsers]);
+
+  const handleSelectUser = useCallback((user: BenchamaAccount) => {
+    setSelectedUserId(user.id);
+  }, []);
+
+  const setSelectedUser = useCallback((next: BenchamaAccount | null) => {
+    setSelectedUserId(next ? next.id : null);
+  }, []);
 
   const { t } = useAppLanguage();
-  const handleSearchRefresh = () => {
+  const handleSearchRefresh = useCallback(() => {
     setAccountsVersion((v) => v + 1);
-  };
+  }, []);
 
   return (
     <PullToRefresh onRefresh={handleSearchRefresh}>
+      {/* Fixed header & search bar matching other tabs */}
+      <ViewportPortal>
+        <header
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
+          <FixedHeaderFadeScrim height="10.25rem" />
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto">
+            <div className="mb-3 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+              <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
+                {t('ค้นหาผู้ใช้', 'Search Users')}
+              </h1>
+              <p className="mt-0.5 text-[14px] text-[#5c6d80] tabular-nums">
+                {t(`พบทั้งหมด ${filteredUsers.length} บัญชี`, `${filteredUsers.length} accounts found`)}
+              </p>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative pointer-events-auto">
+              <SearchUicon className="w-[19px] h-[19px] text-[#6d7e91] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('ค้นหาชื่อ, @username หรือคำอธิบาย', 'Search name, @username, or bio')}
+                aria-label={t('ค้นหาผู้ใช้', 'Search users')}
+                className="w-full h-[50px] pl-12 pr-11 rounded-full bg-white text-[15px] text-[#24292f] placeholder:text-[#8492a2] shadow-[0_10px_28px_rgba(34,102,184,0.11),0_2px_8px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-[2.5px] focus:ring-[#1477ff]/35"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="ล้างคำค้นหา"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#6d7e91] hover:text-[#313538] hover:bg-slate-100 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+      </ViewportPortal>
+
       <div
         className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 9.25rem)' }}
       >
-        <header className="mb-5">
-          <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-            {t('ค้นหาผู้ใช้', 'Search Users')}
-          </h1>
-          <p className="mt-0.5 text-[14px] text-[#5c6d80] tabular-nums">
-            {t(`พบทั้งหมด ${filteredUsers.length} บัญชี`, `${filteredUsers.length} accounts found`)}
-          </p>
-        </header>
-
-        {/* Search Input with rounded UIcons-style Search icon */}
-        <div className="relative mb-5">
-          <SearchUicon className="w-[19px] h-[19px] text-[#6d7e91] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('ค้นหาชื่อ, @username หรือคำอธิบาย', 'Search name, @username, or bio')}
-            aria-label={t('ค้นหาผู้ใช้', 'Search users')}
-            className="w-full h-[50px] pl-12 pr-11 rounded-full bg-white text-[15px] text-[#24292f] placeholder:text-[#8492a2] shadow-[0_8px_28px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] focus:outline-none focus:ring-[2.5px] focus:ring-[#1477ff]/35"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="ล้างคำค้นหา"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#6d7e91] hover:text-[#313538] hover:bg-slate-100 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
         {/* User list (2-column left/right cards on iPad & desktop) */}
         <section aria-label="รายชื่อผู้ใช้">
           {filteredUsers.length === 0 ? (
@@ -154,52 +231,15 @@ export function SearchUsersTab({
               </p>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 benchama-stagger">
-              {filteredUsers.map((user) => {
-                const name = user.profile.displayName || user.handle;
-                const isSelf = user.id === account.id;
-                return (
-                  <li key={user.id} className="min-w-0 animate-benchama-card">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedUser(user)}
-                      className="benchama-card w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#f6f9ff] active:scale-[0.985] transition-all text-left cursor-pointer"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
-                          {user.profile.avatarDataUrl ? (
-                            <img
-                              src={user.profile.avatarDataUrl}
-                              alt={name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <User className="w-6 h-6 text-[#5a9fff]" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[16px] font-semibold text-[#2b3036] truncate">
-                            {name}
-                            {isSelf && (
-                              <span className="text-[13px] font-normal text-[#607286]">
-                                {' '}
-                                (คุณ)
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[13.5px] text-[#5f7690] truncate">
-                            @{user.handle}
-                            {formatClassLabel(user.profile, user.handle)
-                              ? ` · ${formatClassLabel(user.profile, user.handle)}`
-                              : ''}
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
-                    </button>
-                  </li>
-                );
-              })}
+            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {filteredUsers.map((item) => (
+                <UserSearchRow
+                  key={item.user.id}
+                  item={item}
+                  isSelf={item.user.id === account.id}
+                  onSelect={handleSelectUser}
+                />
+              ))}
             </ul>
           )}
         </section>
@@ -224,9 +264,9 @@ export function SearchUsersTab({
                       type="button"
                       onClick={() => setSelectedUser(null)}
                       aria-label="ปิดหน้าต่าง"
-                      className="pointer-events-auto w-10 h-10 rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.95] transition-transform"
+                      className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.12)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.94] transition-all"
                     >
-                      <X className="w-5 h-5" />
+                      <X className="w-5 h-5" strokeWidth={2.3} />
                     </button>
                   </div>
                   <StudentIdCard3D
@@ -236,77 +276,85 @@ export function SearchUsersTab({
                     cardStyle={resolveCardStyle(selectedUser.profile.cardStyle)}
                   />
                   {selectedUser.id !== account.id ? (
-                    <div className="mt-3 space-y-2.5">
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <GiveStarBar
-                          fromAccountId={account.id}
-                          targetAccountId={selectedUser.id}
-                        />
+                    isOfficialSystemAccount(selectedUser.handle) ? (
+                      <div className="mt-3">
                         <button
                           type="button"
-                          onClick={() => {
-                            const targetId = selectedUser.id;
-                            setSelectedUser(null);
-                            onOpenDm?.(targetId);
-                          }}
-                          className="w-full h-[50px] px-4 rounded-[22px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[15px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                          onClick={() => setShareCardTarget(selectedUser)}
+                          className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
                         >
-                          <Send
-                            className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                          <Share2
+                            className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0"
                             strokeWidth={2.2}
                           />
-                          <span>ส่งข้อความ</span>
+                          <span>แชร์โปรไฟล์</span>
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
-                        className="w-full h-[46px] px-4 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        <Share2
-                          className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                          strokeWidth={2.2}
-                        />
-                        <span>แชร์การ์ดเข้า DM</span>
-                      </button>
-                    </div>
+                    ) : (
+                      <div className="mt-3 space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <GiveStarBar
+                            fromAccountId={account.id}
+                            targetAccountId={selectedUser.id}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetId = selectedUser.id;
+                              setSelectedUser(null);
+                              onOpenDm?.(targetId);
+                            }}
+                            className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                          >
+                            <Send
+                              className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                              strokeWidth={2.2}
+                            />
+                            <span>ส่งข้อความ</span>
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShareCardTarget(selectedUser)}
+                          className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                        >
+                          <Share2
+                            className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                            strokeWidth={2.2}
+                          />
+                          <span>แชร์โปรไฟล์</span>
+                        </button>
+                      </div>
+                    )
                   ) : (
-                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    <div className="mt-3">
                       <button
                         type="button"
-                        onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
-                        className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                        onClick={() => setShareCardTarget(selectedUser)}
+                        className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
                       >
                         <Share2
                           className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
                           strokeWidth={2.2}
                         />
-                        <span>แชร์การ์ดเข้า DM</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSharePickerCard(buildStarsDmCard(selectedUser))}
-                        className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#fffdf0] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        <Star
-                          className="w-[17px] h-[17px] shrink-0"
-                          fill="#facc15"
-                          stroke="none"
-                        />
-                        <span>แชร์ค่าดาวเข้า DM</span>
+                        <span>แชร์โปรไฟล์</span>
                       </button>
                     </div>
                   )}
-                  <ActivityOverviewCard
-                    account={selectedUser}
-                    isOwner={selectedUser.id === account.id}
-                    onDataChanged={
-                      selectedUser.id === account.id ? onTodayRecordChange : undefined
-                    }
-                    refreshSignal={
-                      selectedUser.id === account.id ? todayRecord?.updatedAt : undefined
-                    }
-                  />
+                  {!isOfficialSystemAccount(selectedUser.handle) && (
+                    <ActivityOverviewCard
+                      account={selectedUser}
+                      isOwner={selectedUser.id === account.id}
+                      viewerAccount={account}
+                      compactMobile
+                      onDataChanged={
+                        selectedUser.id === account.id ? onTodayRecordChange : undefined
+                      }
+                      refreshSignal={
+                        selectedUser.id === account.id ? todayRecord?.updatedAt : undefined
+                      }
+                    />
+                  )}
                   <UserPostsSection
                     targetAccount={selectedUser}
                     viewerAccount={account}
@@ -317,51 +365,24 @@ export function SearchUsersTab({
           </ViewportPortal>
         )}
 
-        {sharePickerCard && (
-          <ShareToDmPickerModal
-            currentAccount={account}
-            sharedCard={sharePickerCard}
-            onClose={() => setSharePickerCard(null)}
-            onSent={(peer) => {
-              const peerName = peer.profile.displayName || peer.handle;
-              setSharePickerCard(null);
-              setShareToast({
-                text: `แชร์ให้ ${peerName} แล้ว`,
-                peerId: peer.id,
-              });
-            }}
+        {shareCardTarget && (
+          <ShareCardView
+            account={shareCardTarget}
+            viewerAccount={account}
+            todayRecord={shareCardTarget.id === account.id ? todayRecord : undefined}
+            onClose={() => setShareCardTarget(null)}
+            onOpenDm={
+              onOpenDm
+                ? (peerId) => {
+                    setShareCardTarget(null);
+                    setSelectedUser(null);
+                    onOpenDm(peerId);
+                  }
+                : undefined
+            }
           />
         )}
 
-        {shareToast && (
-          <ViewportPortal>
-            <div
-              role="status"
-              aria-live="polite"
-              className="fixed left-1/2 -translate-x-1/2 z-[95] px-4 max-w-[calc(100vw-2rem)]"
-              style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
-            >
-              <div className="animate-benchama-modal rounded-full bg-[#166534] text-white pl-4 pr-2.5 py-2 shadow-[0_14px_34px_rgba(22,101,52,0.34)] flex items-center gap-2.5 text-[14px] font-semibold whitespace-nowrap">
-                <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={2.5} />
-                <span>{shareToast.text}</span>
-                {onOpenDm && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = shareToast.peerId;
-                      setShareToast(null);
-                      setSelectedUser(null);
-                      onOpenDm(targetId);
-                    }}
-                    className="h-7 px-3 rounded-full bg-white/20 hover:bg-white/30 text-[12.5px] font-bold transition-colors cursor-pointer"
-                  >
-                    เปิดแชต
-                  </button>
-                )}
-              </div>
-            </div>
-          </ViewportPortal>
-        )}
       </div>
     </PullToRefresh>
   );
@@ -422,7 +443,7 @@ function GiveStarBar({
       type="button"
       onClick={() => void handleGiveStar()}
       disabled={isCoolingDown}
-      className={`w-full h-[50px] px-4 rounded-[22px] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[15px] font-bold transition-all ${
+      className={`w-full h-[48px] px-4 rounded-full shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14.5px] font-bold transition-all ${
         isCoolingDown
           ? 'bg-white/75 text-[#7c8c9e] cursor-not-allowed'
           : 'bg-white hover:bg-[#fffdf0] text-[#1f2937] active:scale-[0.97] cursor-pointer'

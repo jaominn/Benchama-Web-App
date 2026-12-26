@@ -14,6 +14,7 @@ import {
   Users,
   X,
 } from './AppIcons';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import {
   formatRoomSyncCode,
@@ -24,36 +25,29 @@ import {
 } from '../lib/benchamaAuth';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
-  addTaskComment,
   createTask,
   deleteTask,
-  deleteTaskComment,
   formatThaiDateFromKey,
   formatThaiDateTimeShort,
   getTodayDateKey,
   incrementTaskShareCount,
   isTaskVisibleToRoom,
   listTasks,
-  toggleHideTaskComment,
-  toggleTaskCommentReaction,
   toggleTaskCompletion,
   toggleTaskReaction,
   updateTask,
-  updateTaskComment,
   type TaskItem,
 } from '../lib/benchamaData';
 import { buildTaskDmCard, type DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
-import { CommentsModal } from './CommentsModal';
 import { DiscussionFeedView } from './DiscussionFeedView';
 import { EmojiReactionControl } from './EmojiReactionBar';
-import {
-  MentionSuggestions,
-  sendMentionNotifications,
-} from './MentionTools';
-import { RichTextContent, RichTextToolbar } from './RichTextTools';
+import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
+import { sendMentionNotifications } from './MentionTools';
+import { RichTextContent, RichTextEditor } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
+import { SharedContentDetailView } from './SharedContentDetailView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { TaskCalendarView } from './TaskCalendarView';
 
@@ -77,7 +71,10 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
   const [isComposePostOpen, setIsComposePostOpen] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
-  const [commentTaskId, setCommentTaskId] = useState<string | null>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+  } | null>(null);
   const [shareTaskState, setShareTaskState] = useState<{
     taskId: string;
     card: DmSharedCard;
@@ -88,15 +85,12 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
-  const [descCursor, setDescCursor] = useState(0);
   const [assignedDate, setAssignedDate] = useState(() => getTodayDateKey());
   const [dueDate, setDueDate] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [taskImage, setTaskImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [descPreview, setDescPreview] = useState(false);
   const taskImageInputRef = useRef<HTMLInputElement | null>(null);
-  const descRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const onTasks = () => setTasks(listTasks());
@@ -119,7 +113,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const accountsList = useMemo(() => {
     return listAllAccounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, accountsVersion, isAddOpen, isComposePostOpen, inspectTaskId, commentTaskId, account]);
+  }, [tasks, accountsVersion, isAddOpen, isComposePostOpen, inspectTaskId, detailTarget, account]);
 
   const accountsMap = useMemo(() => {
     const map = new Map<string, BenchamaAccount>();
@@ -145,17 +139,11 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     [visibleTasks, inspectTaskId]
   );
 
-  const commentedTask = useMemo(
-    () => visibleTasks.find((t) => t.id === commentTaskId) ?? null,
-    [visibleTasks, commentTaskId]
-  );
-
   const openAddModal = (presetAssignedDate?: string) => {
     setEditingTaskId(null);
     setTitle('');
     setSubject('');
     setDescription('');
-    setDescCursor(0);
     setAssignedDate(presetAssignedDate || getTodayDateKey());
     setDueDate('');
     setIsPublic(false);
@@ -170,7 +158,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
     setTitle(task.title);
     setSubject(task.subject);
     setDescription(task.description);
-    setDescCursor(task.description.length);
     setAssignedDate(task.assignedDate);
     setDueDate(task.dueDate || '');
     setIsPublic(Boolean(task.isPublic));
@@ -272,97 +259,102 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
 
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
-      {/* Fixed transparent header matching DM inbox */}
+      {/* Fixed header & segmented tab bar matching SearchUsersTab */}
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
-          <div className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto flex items-center justify-between gap-4">
-            <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
-              <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-                {t('ฟีดงาน', 'Task Feed')}
-              </h1>
-              <p className="text-[13.5px] sm:text-[14.5px] text-[#5c6d80] mt-0.5 tabular-nums truncate">
-                {subTab === 'discussion'
-                  ? t('พูดคุย แชร์รูป ไฟล์ และชิ้นงาน', 'Discuss, share photos, files & tasks')
-                  : t(`ทั้งหมด ${visibleTasks.length} งาน`, `${visibleTasks.length} tasks total`)}
-              </p>
+          {/* Smooth theme-matched fade scrim shown as content scrolls under fixed bar */}
+          <FixedHeaderFadeScrim height="10.75rem" />
+
+          <div className="relative z-10 w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto">
+            <div className="flex items-center justify-between gap-4 mb-3">
+              <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+                <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
+                  {t('ฟีดงาน', 'Task Feed')}
+                </h1>
+                <p className="text-[13.5px] sm:text-[14.5px] text-[#5c6d80] mt-0.5 tabular-nums truncate">
+                  {subTab === 'discussion'
+                    ? t('พูดคุย แชร์รูป ไฟล์ และชิ้นงาน', 'Discuss, share photos, files & tasks')
+                    : t(`ทั้งหมด ${visibleTasks.length} งาน`, `${visibleTasks.length} tasks total`)}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (subTab === 'discussion') {
+                    setIsComposePostOpen(true);
+                  } else {
+                    openAddModal(subTab === 'calendar' ? selectedDateKey : undefined);
+                  }
+                }}
+                aria-label={subTab === 'discussion' ? 'โพสต์พูดคุยใหม่' : 'เพิ่มงานใหม่'}
+                className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+              >
+                <Plus className="w-6 h-6" strokeWidth={2.5} />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (subTab === 'discussion') {
-                  setIsComposePostOpen(true);
-                } else {
-                  openAddModal(subTab === 'calendar' ? selectedDateKey : undefined);
-                }
-              }}
-              aria-label={subTab === 'discussion' ? 'โพสต์พูดคุยใหม่' : 'เพิ่มงานใหม่'}
-              className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+            {/* Segmented pill toggle: งาน | ปฏิทิน | พูดคุย */}
+            <div
+              role="tablist"
+              aria-label="สลับมุมมองงาน ปฏิทิน และพูดคุย"
+              className="pointer-events-auto relative grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_8px_24px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] select-none"
             >
-              <Plus className="w-6 h-6" strokeWidth={2.5} />
-            </button>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/3)] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] transition-transform duration-[440ms] ease-[cubic-bezier(0.22,1.3,0.36,1)] ${
+                  subTab === 'calendar'
+                    ? 'translate-x-full'
+                    : subTab === 'discussion'
+                      ? 'translate-x-[200%]'
+                      : 'translate-x-0'
+                }`}
+              />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'list'}
+                onClick={() => setSubTab('list')}
+                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                  subTab === 'list' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
+                }`}
+              >
+                {t('งาน', 'Tasks')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'calendar'}
+                onClick={() => setSubTab('calendar')}
+                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                  subTab === 'calendar' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
+                }`}
+              >
+                ปฏิทิน
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === 'discussion'}
+                onClick={() => setSubTab('discussion')}
+                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                  subTab === 'discussion' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
+                }`}
+              >
+                พูดคุย
+              </button>
+            </div>
           </div>
         </header>
       </ViewportPortal>
 
       <div
         className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 9.75rem)' }}
       >
-
-      {/* Segmented pill toggle: งาน | ปฏิทิน | พูดคุย */}
-      <div
-        role="tablist"
-        aria-label="สลับมุมมองงาน ปฏิทิน และพูดคุย"
-        className="relative grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1] mb-5 select-none"
-      >
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/3)] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] transition-transform duration-[440ms] ease-[cubic-bezier(0.22,1.3,0.36,1)] ${
-            subTab === 'calendar'
-              ? 'translate-x-full'
-              : subTab === 'discussion'
-                ? 'translate-x-[200%]'
-                : 'translate-x-0'
-          }`}
-        />
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'list'}
-          onClick={() => setSubTab('list')}
-          className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-            subTab === 'list' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-          }`}
-        >
-          {t('งาน', 'Tasks')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'calendar'}
-          onClick={() => setSubTab('calendar')}
-          className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-            subTab === 'calendar' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-          }`}
-        >
-          ปฏิทิน
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'discussion'}
-          onClick={() => setSubTab('discussion')}
-          className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-            subTab === 'discussion' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-          }`}
-        >
-          พูดคุย
-        </button>
-      </div>
 
       {/* Discussion, Calendar, or Task List */}
       <div key={subTab} className="animate-benchama-page">
@@ -442,26 +434,37 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                       <button
                         type="button"
                         onClick={() => openProfile(creator ?? task.createdByAccountId)}
-                        className="text-[15px] font-semibold text-[#7c8c9e] hover:text-[var(--app-accent)] hover:underline underline-offset-2 truncate leading-snug cursor-pointer text-left max-w-full"
+                        className="text-[15px] font-semibold text-[#7c8c9e] hover:text-[var(--app-accent)] hover:underline underline-offset-2 leading-snug cursor-pointer text-left inline-flex items-center gap-1 max-w-full min-w-0"
                       >
-                        {creatorName}
+                        <span className="truncate">{creatorName}</span>
+                        <VerifiedBadge
+                          handle={creator?.handle}
+                          className="w-[14px] h-[14px]"
+                        />
                       </button>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium">
-                          {task.subject}
-                        </span>
-                        <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium tabular-nums">
-                          {task.dueDate
-                            ? formatThaiDateFromKey(task.dueDate)
-                            : 'ไม่มีกำหนดส่ง'}
-                        </span>
-                        {task.isPublic && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#047857] text-[11.5px] font-semibold">
-                            <Globe className="w-3 h-3" />
-                            <span>สาธารณะ</span>
-                          </span>
-                        )}
-                      </div>
+                      {(task.subject.trim() || task.dueDate || task.isPublic) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {task.subject.trim() && (
+                            <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium">
+                              {task.subject}
+                            </span>
+                          )}
+                          {task.dueDate && (
+                            <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium tabular-nums">
+                              {formatThaiDateFromKey(task.dueDate)}
+                            </span>
+                          )}
+                          {task.isPublic && (
+                            <span
+                              title="สาธารณะ"
+                              aria-label="สาธารณะ"
+                              className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#ecfdf5] text-[#047857]"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -495,7 +498,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                               type="button"
                               role="menuitem"
                               onClick={() => openEditModal(task)}
-                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
+                              className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
                             >
                               <Pencil className="w-4 h-4 text-[#5f7690]" />
                               <span>แก้ไข</span>
@@ -504,7 +507,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                               type="button"
                               role="menuitem"
                               onClick={() => handleDeleteTask(task.id)}
-                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
+                              className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                               <span>ลบทิ้ง</span>
@@ -542,14 +545,9 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   </button>
                 )}
 
-                <p className="mt-2.5 text-[12.5px] text-[#6e7e91] tabular-nums">
-                  <span>สั่งงาน {formatThaiDateFromKey(task.assignedDate)}</span>
-                  <span aria-hidden="true"> · </span>
-                  <span>เพิ่มเมื่อ {formatThaiDateTimeShort(task.createdAt)}</span>
-                  {task.editedAt && (
-                    <span className="text-[#8492a2]"> (แก้ไขแล้ว)</span>
-                  )}
-                </p>
+                {task.editedAt && (
+                  <p className="mt-2.5 text-[12px] text-[#8492a2]">แก้ไขแล้ว</p>
+                )}
 
                 {/* Single footer row matching design: tick done + emoji button | completed count */}
                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
@@ -585,12 +583,14 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
 
                     <button
                       type="button"
-                      onClick={() => setCommentTaskId(task.id)}
-                      aria-label={`ความคิดเห็น (${commentCount})`}
-                      className="h-[36px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#313538] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                      onClick={() => setDetailTarget({ kind: 'task', id: task.id })}
+                      aria-label={
+                        commentCount > 0 ? `ความคิดเห็น ${commentCount}` : 'ความคิดเห็น'
+                      }
+                      className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                     >
-                      <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                      <span>{commentCount}</span>
+                      <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+                      {commentCount > 0 && <span>{commentCount}</span>}
                     </button>
 
                     <button
@@ -609,11 +609,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                         });
                         setShareTaskState({ taskId: task.id, card });
                       }}
-                      aria-label={`แชร์งาน (${shareCount})`}
-                      className="h-[36px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#313538] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                      aria-label={
+                        shareCount > 0 ? `แชร์งาน (${shareCount})` : 'แชร์งาน'
+                      }
+                      className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                     >
-                      <Share2 className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                      <span>{shareCount > 0 ? shareCount : 'แชร์'}</span>
+                      <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+                      {shareCount > 0 && <span>{shareCount}</span>}
                     </button>
                   </div>
 
@@ -668,7 +670,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             onClick={() => setIsAddOpen(false)}
           >
             <div
-              className="benchama-card animate-benchama-modal my-auto w-full max-w-[420px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-6 sm:p-7"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[500px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="flex items-center justify-between gap-3 mb-5">
@@ -682,9 +684,9 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 type="button"
                 onClick={() => setIsAddOpen(false)}
                 aria-label="ปิดหน้าต่าง"
-                className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer"
+                className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" strokeWidth={2.2} />
               </button>
             </div>
 
@@ -726,7 +728,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   htmlFor="task-subject"
                   className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-2"
                 >
-                  รายวิชา
+                  รายวิชา (ไม่บังคับ)
                 </label>
                 <input
                   id="task-subject"
@@ -749,55 +751,15 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 >
                   คำอธิบาย (พิมพ์ @ เพื่อแท็กผู้ใช้)
                 </label>
-                <RichTextToolbar
+                <RichTextEditor
+                  id="task-description"
                   value={description}
                   onChange={setDescription}
-                  textareaRef={descRef}
-                  preview={descPreview}
-                  onTogglePreview={() => setDescPreview((v) => !v)}
-                />
-                {descPreview ? (
-                  <div className="min-h-[96px] w-full rounded-[20px] bg-[#f8fafc] border border-[#e2e8f0] px-4 py-3 text-[15px] text-[#24292f]">
-                    {description.trim() ? (
-                      <RichTextContent text={description} accountsMap={accountsMap} />
-                    ) : (
-                      <span className="text-[#8492a2]">ยังไม่มีข้อความสำหรับแสดงตัวอย่าง</span>
-                    )}
-                  </div>
-                ) : (
-                  <textarea
-                    ref={descRef}
-                    id="task-description"
-                    rows={3}
-                    maxLength={4000}
-                    value={description}
-                    onChange={(e) => {
-                      setDescription(e.target.value);
-                      setDescCursor(e.target.selectionStart ?? e.target.value.length);
-                    }}
-                    onKeyUp={(e) =>
-                      setDescCursor(e.currentTarget.selectionStart ?? description.length)
-                    }
-                    onClick={(e) =>
-                      setDescCursor(e.currentTarget.selectionStart ?? description.length)
-                    }
-                    placeholder="รายละเอียดงาน กำหนดส่ง หรือหมายเหตุเพิ่มเติม"
-                    className="w-full rounded-[20px] bg-[#e8edf2] px-5 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
-                  />
-                )}
-                <MentionSuggestions
-                  text={description}
-                  cursorPos={descCursor}
+                  placeholder="รายละเอียดงาน กำหนดส่ง หรือหมายเหตุเพิ่มเติม"
+                  minHeightClass="min-h-[96px]"
+                  ariaLabel="คำอธิบายงาน"
                   accounts={accountsList}
                   excludeAccountId={account.id}
-                  onSelect={(next, cur) => {
-                    setDescription(next);
-                    setDescCursor(cur);
-                    window.requestAnimationFrame(() => {
-                      descRef.current?.focus();
-                      descRef.current?.setSelectionRange(cur, cur);
-                    });
-                  }}
                 />
               </div>
 
@@ -908,13 +870,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="h-[42px] px-5 rounded-full text-[14.5px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="h-[48px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-medium cursor-pointer"
+                  className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
                   {editingTaskId ? 'บันทึกการแก้ไข' : 'เพิ่มงาน'}
                 </button>
@@ -995,11 +957,14 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[15px] font-semibold text-[#313538] truncate">
-                            {name}
+                          <p className="text-[15px] font-semibold text-[#313538] flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{name}</span>
+                            <VerifiedBadge
+                              handle={handle}
+                              className="w-[15px] h-[15px]"
+                            />
                             {entry.accountId === account.id && (
-                              <span className="text-[12.5px] font-normal text-[#607286]">
-                                {' '}
+                              <span className="text-[12.5px] font-normal text-[#607286] shrink-0">
                                 (คุณ)
                               </span>
                             )}
@@ -1066,55 +1031,19 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           </div>
         </ViewportPortal>
       )}
-      {/* Task Comments Popup Sheet */}
-      {commentedTask && (
-        <CommentsModal
-          open={Boolean(commentedTask)}
-          onClose={() => setCommentTaskId(null)}
-          title={commentedTask.title}
-          subtitle={commentedTask.subject}
-          sourceType="task"
-          sourceId={commentedTask.id}
-          ownerAccountId={commentedTask.createdByAccountId}
-          currentAccount={account}
-          comments={commentedTask.comments ?? []}
-          accountsList={accountsList}
-          accountsMap={accountsMap}
-          onAddComment={(txt) => {
-            const res = addTaskComment({
-              taskId: commentedTask.id,
-              accountId: account.id,
-              text: txt,
-            });
-            if (res.ok) setTasks(res.tasks);
-          }}
-          onUpdateComment={(commentId, txt) => {
-            const res = updateTaskComment({
-              taskId: commentedTask.id,
-              commentId,
-              accountId: account.id,
-              text: txt,
-            });
-            if (res.ok) setTasks(res.tasks);
-          }}
-          onDeleteComment={(commentId) => {
-            setTasks(deleteTaskComment(commentedTask.id, commentId, account.id));
-          }}
-          onToggleHideComment={(commentId) => {
-            setTasks(
-              toggleHideTaskComment({
-                taskId: commentedTask.id,
-                commentId,
-                accountId: account.id,
-              })
-            );
-          }}
-          onReactComment={(commentId, emoji) => {
-            setTasks(
-              toggleTaskCommentReaction(commentedTask.id, commentId, account.id, emoji)
-            );
-          }}
-        />
+      {/* Full Task / Post Detail View (with inline rich comments) */}
+      {detailTarget && (
+        <ViewportPortal lockScroll>
+          <div className="fixed inset-0 z-[85] overflow-y-auto benchama-backdrop">
+            <SharedContentDetailView
+              kind={detailTarget.kind}
+              contentId={detailTarget.id}
+              viewerAccount={account}
+              onClose={() => setDetailTarget(null)}
+              onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
+            />
+          </div>
+        </ViewportPortal>
       )}
 
       {/* Share Task to DM Picker */}
@@ -1124,7 +1053,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           sharedCard={shareTaskState.card}
           onClose={() => setShareTaskState(null)}
           onCopyLink={() => {
-            setTasks(incrementTaskShareCount(shareTaskState.taskId));
             setShareNotice('คัดลอกลิงก์งานแล้ว');
           }}
           onSent={(peer) => {

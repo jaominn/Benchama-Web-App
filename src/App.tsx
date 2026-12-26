@@ -99,6 +99,8 @@ function AppContent() {
   const [screen, setScreen] = useState<Screen>(initial.screen);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [account, setAccount] = useState<BenchamaAccount | null>(initial.account);
+  const [pendingRegistration, setPendingRegistration] =
+    useState<BenchamaAccount | null>(null);
   const [previewAppTheme, setPreviewAppTheme] = useState<AppThemeId | null>(null);
   const [previewAppBgTexture, setPreviewAppBgTexture] =
     useState<AppBgTextureId | null>(null);
@@ -279,12 +281,11 @@ function AppContent() {
     }
   }, []);
 
-  const handleRegisterSuccess = useCallback((created: BenchamaAccount) => {
-    persistCurrentSession(created);
+  const handleRegisterDraft = useCallback((draft: BenchamaAccount) => {
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
     setPreviewAppLanguage(null);
-    setAccount(created);
+    setPendingRegistration(draft);
     setScreen('create-profile');
   }, []);
 
@@ -293,9 +294,20 @@ function AppContent() {
     setPreviewAppTheme(null);
     setPreviewAppBgTexture(null);
     setPreviewAppLanguage(null);
+    setPendingRegistration(null);
     setAccount(updated);
     setScreen('welcome');
   }, []);
+
+  const handleCreateProfileBack = useCallback(() => {
+    if (pendingRegistration) {
+      setPendingRegistration(null);
+      setAuthMode('register');
+      setScreen('auth');
+      return;
+    }
+    handleSignOut();
+  }, [handleSignOut, pendingRegistration]);
 
   const handleWelcomeDone = useCallback(() => {
     setScreen('home');
@@ -334,6 +346,7 @@ function AppContent() {
         kind={sharedContent.kind}
         contentId={sharedContent.id}
         viewerAccount={account}
+        countShareOnLoad
         onClose={handleExitSharedContent}
         onOpenRelated={(nextKind, nextId) =>
           setSharedContent({ kind: nextKind, id: nextId })
@@ -373,7 +386,9 @@ function AppContent() {
     );
   }
 
-  const isCreateProfile = screen === 'create-profile' && Boolean(account);
+  const createProfileTarget = pendingRegistration ?? account;
+  const isCreateProfile =
+    screen === 'create-profile' && Boolean(createProfileTarget);
 
   return (
     <main
@@ -383,7 +398,7 @@ function AppContent() {
         paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
       }}
     >
-      {isCreateProfile && account ? (
+      {isCreateProfile && createProfileTarget ? (
         <div
           key="create-profile"
           className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[980px] flex flex-col"
@@ -392,9 +407,10 @@ function AppContent() {
             <BenchamaHeader size="auth" compact />
           </div>
           <CreateProfileCard
-            account={account}
+            account={createProfileTarget}
+            isPendingRegistration={Boolean(pendingRegistration)}
             onComplete={handleProfileComplete}
-            onBack={handleSignOut}
+            onBack={handleCreateProfileBack}
           />
         </div>
       ) : (
@@ -411,7 +427,7 @@ function AppContent() {
               mode={authMode}
               onModeChange={setAuthMode}
               onLoginSuccess={handleLoginSuccess}
-              onRegisterSuccess={handleRegisterSuccess}
+              onRegisterDraft={handleRegisterDraft}
             />
           </div>
         </div>

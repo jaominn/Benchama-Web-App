@@ -18,7 +18,7 @@ import {
   ChevronRight,
   BookOpen,
 } from './AppIcons';
-import { getSpecialSyncCode, type BenchamaAccount } from '../lib/benchamaAuth';
+import { getSpecialSyncCode, isOfficialSystemAccount, type BenchamaAccount } from '../lib/benchamaAuth';
 import {
   ATTENDANCE_META,
   formatThaiDateFromKey,
@@ -35,6 +35,7 @@ import {
   type CardFoilId,
 } from '../lib/benchamaTheme';
 import { BenchamaEmblem } from './BenchamaHeader';
+import { VerifiedBadge } from './VerifiedBadge';
 
 const ATTENDANCE_CARD_STYLES: Record<
   AttendanceStatus | 'unmarked',
@@ -162,10 +163,6 @@ export function DmSharedCardBubble({
     const bio = liveAccount?.profile.bio ?? card.bio;
     const avatarUrl = liveAccount?.profile.avatarDataUrl ?? null;
     const bgUrl = liveAccount?.profile.cardBgDataUrl ?? null;
-    const showStudentId =
-      Boolean(liveAccount?.profile.showStudentIdOnCard) &&
-      Boolean(liveAccount?.profile.studentId?.trim());
-    const studentId = liveAccount?.profile.studentId?.trim() || '';
     const stars = Math.max(liveStarCount, 0);
     const isTicket = cardStyle === 'ticket';
     const isReceipt = cardStyle === 'receipt';
@@ -234,11 +231,13 @@ export function DmSharedCardBubble({
                   BenchamaID
                 </span>
               </div>
-              {card.classroom && !getSpecialSyncCode(handle) && (
-                <span className="text-[11.5px] font-semibold text-[#2b3c4f] whitespace-nowrap shrink-0">
-                  {card.classroom}
-                </span>
-              )}
+              {card.classroom &&
+                !getSpecialSyncCode(handle) &&
+                card.classroom.trim().toUpperCase() !== 'N/A' && (
+                  <span className="text-[11.5px] font-semibold text-[#2b3c4f] whitespace-nowrap shrink-0">
+                    {card.classroom}
+                  </span>
+                )}
             </div>
 
             {/* Avatar & identity */}
@@ -255,31 +254,29 @@ export function DmSharedCardBubble({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[16px] font-bold text-[#222831] leading-snug truncate">
-                  {displayName}
+                <p className="text-[16px] font-bold text-[#222831] leading-snug flex items-center gap-1 min-w-0">
+                  <span className="truncate">{displayName}</span>
+                  <VerifiedBadge handle={handle} className="w-4 h-4" />
                 </p>
                 <p className="text-[12.5px] font-medium text-[#5f7690] truncate">
                   @{handle}
                 </p>
-                {showStudentId && (
-                  <p className="text-[11px] font-semibold text-[#334155] tabular-nums truncate mt-0.5">
-                    ID: {studentId}
-                  </p>
-                )}
               </div>
             </div>
 
             {/* Star count & bio */}
             <div className="mt-3 pt-2.5 border-t border-[#d4e6ff]/90 flex items-start justify-between gap-2">
               <p className="text-[12.5px] leading-snug text-[#3d4d5e] line-clamp-2 flex-1 min-w-0">
-                <span className="inline-flex items-center gap-1 align-middle mr-1.5 px-2 py-[2px] -translate-y-[0.5px] rounded-full bg-[#b9d4f7]/65 text-[#173056] font-bold text-[12px] leading-tight tabular-nums">
-                  <Star
-                    className="w-[12.5px] h-[12.5px] shrink-0"
-                    fill="#facc15"
-                    stroke="none"
-                  />
-                  <span>{formatStarCount(liveAccount ? stars : card.starCount)}</span>
-                </span>
+                {!isOfficialSystemAccount(handle) && (
+                  <span className="inline-flex items-center gap-1 align-middle mr-1.5 px-2 py-[2px] -translate-y-[0.5px] rounded-full bg-[#b9d4f7]/65 text-[#173056] font-bold text-[12px] leading-tight tabular-nums">
+                    <Star
+                      className="w-[12.5px] h-[12.5px] shrink-0"
+                      fill="#facc15"
+                      stroke="none"
+                    />
+                    <span>{formatStarCount(liveAccount ? stars : card.starCount)}</span>
+                  </span>
+                )}
                 <span>{bio || 'แตะเพื่อดูการ์ด 3D'}</span>
               </p>
               {liveAccount && onOpenProfile && (
@@ -326,12 +323,17 @@ export function DmSharedCardBubble({
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-[14px] font-bold text-[#422006] truncate leading-tight">
-                {displayName}
+              <p className="text-[14px] font-bold text-[#422006] flex items-center gap-1 min-w-0 leading-tight">
+                <span className="truncate">{displayName}</span>
+                <VerifiedBadge handle={handle} className="w-[14px] h-[14px]" />
               </p>
               <p className="text-[11.5px] text-[#854d0e] truncate leading-tight">
                 @{handle}
-                {card.classroom && !getSpecialSyncCode(handle) ? ` · ${card.classroom}` : ''}
+                {card.classroom &&
+                !getSpecialSyncCode(handle) &&
+                card.classroom.trim().toUpperCase() !== 'N/A'
+                  ? ` · ${card.classroom}`
+                  : ''}
               </p>
             </div>
           </div>
@@ -369,8 +371,15 @@ export function DmSharedCardBubble({
         className={`w-[252px] sm:w-[272px] max-w-[82vw] rounded-[22px] border ${st.border} ${st.bg} p-4 shadow-[0_8px_22px_rgba(15,23,42,0.06)]`}
       >
         <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#52657a] mb-2.5">
-          <span className="font-medium truncate">
-            {card.displayName} · วันนี้มาไหม
+          <span className="font-medium truncate inline-flex items-center gap-1 min-w-0">
+            <span className="truncate">
+              {liveAccount?.profile.displayName || card.displayName}
+            </span>
+            <VerifiedBadge
+              handle={liveAccount?.handle || card.handle}
+              className="w-[12px] h-[12px]"
+            />
+            <span className="shrink-0">· วันนี้มาไหม</span>
           </span>
           <span className="shrink-0 tabular-nums">{dateLabel}</span>
         </div>
@@ -455,8 +464,12 @@ export function DmSharedCardBubble({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-bold text-[#1e293b] truncate leading-tight">
-              {authorName}
+            <p className="text-[13.5px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0 leading-tight">
+              <span className="truncate">{authorName}</span>
+              <VerifiedBadge
+                handle={liveAccount?.handle || card.handle}
+                className="w-[13px] h-[13px]"
+              />
             </p>
             <p className="text-[11px] text-[#64748b] truncate leading-tight">
               @{liveAccount?.handle || card.handle}
@@ -593,9 +606,13 @@ export function DmSharedCardBubble({
             <ChevronRight className="w-4 h-4 text-[#7c3aed] shrink-0" />
           )}
         </div>
-        <p className="text-[13.5px] font-bold text-[#2e1065] leading-snug truncate">
-          {senderName}{' '}
-          <span className="font-normal text-[12px] text-[#6d28d9]">
+        <p className="text-[13.5px] font-bold text-[#2e1065] leading-snug flex items-center gap-1 min-w-0">
+          <span className="truncate">{senderName}</span>
+          <VerifiedBadge
+            handle={liveAccount?.handle || card.handle}
+            className="w-[13px] h-[13px]"
+          />
+          <span className="font-normal text-[12px] text-[#6d28d9] shrink-0">
             @{liveAccount?.handle || card.handle}
           </span>
         </p>

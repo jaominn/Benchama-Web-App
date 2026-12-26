@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Link2, Send, User, X } from './AppIcons';
 import {
   formatClassLabel,
+  isOfficialSystemAccount,
   listAllAccounts,
   subscribeAccountsUpdated,
   type BenchamaAccount,
@@ -18,6 +19,7 @@ import {
 } from '../lib/benchamaShare';
 import { DmSharedCardBubble } from './DmSharedCardView';
 import { SearchUicon } from './Uicons';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 interface ShareToDmPickerModalProps {
@@ -66,7 +68,7 @@ export function ShareToDmPickerModal({
 
     const q = query.trim().toLowerCase().replace(/^@+/, '');
     const list = all
-      .filter((u) => u.id !== currentAccount.id)
+      .filter((u) => u.id !== currentAccount.id && !isOfficialSystemAccount(u.handle))
       .filter((u) => {
         if (!q) return true;
         const dn = (u.profile.displayName || '').toLowerCase();
@@ -122,7 +124,7 @@ export function ShareToDmPickerModal({
   return (
     <ViewportPortal lockScroll>
       <div
-        className="fixed inset-0 z-[85] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
+        className="fixed inset-0 z-[96] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -143,9 +145,9 @@ export function ShareToDmPickerModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center cursor-pointer"
+              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center cursor-pointer active:scale-95 transition-all"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" strokeWidth={2.2} />
             </button>
           </header>
 
@@ -231,8 +233,12 @@ export function ShareToDmPickerModal({
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[14.5px] font-semibold text-[#222831] truncate">
-                            {name}
+                          <p className="text-[14.5px] font-semibold text-[#222831] flex items-center gap-1 min-w-0">
+                            <span className="truncate">{name}</span>
+                            <VerifiedBadge
+                              handle={peer.handle}
+                              className="w-[14px] h-[14px]"
+                            />
                           </p>
                           <p className="text-[12px] text-[#64748b] truncate">
                             @{peer.handle}

@@ -640,6 +640,9 @@ function writeDirectMessages(messages: DirectMessage[]): void {
 }
 
 export function replaceDirectMessagesFromCloud(messages: DirectMessage[]): void {
+  const currentList = listAllDirectMessages();
+  const currentById = new Map(currentList.map((m) => [m.id, m]));
+
   const validCloud = messages
     .filter(
       (m) =>
@@ -650,10 +653,21 @@ export function replaceDirectMessagesFromCloud(messages: DirectMessage[]): void 
         typeof m.recipientAccountId === 'string' &&
         typeof m.createdAtMs === 'number'
     )
-    .map((m) => ({ ...m, sendStatus: 'sent' as const }));
+    .map((m) => {
+      const local = currentById.get(m.id);
+      let readAtMs = m.readAtMs;
+      if (!readAtMs && local?.readAtMs) {
+        readAtMs = local.readAtMs;
+      }
+      return {
+        ...m,
+        readAtMs: readAtMs ?? null,
+        sendStatus: 'sent' as const,
+      };
+    });
 
   const cloudIds = new Set(validCloud.map((m) => m.id));
-  const pendingLocal = listAllDirectMessages().filter(
+  const pendingLocal = currentList.filter(
     (m) =>
       (m.sendStatus === 'failed' || m.sendStatus === 'sending') &&
       !cloudIds.has(m.id)
@@ -803,7 +817,6 @@ export function markDmThreadRead(accountId: string, peerAccountId: string): void
     if (
       m.threadId === threadId &&
       m.recipientAccountId === accountId &&
-      m.senderAccountId === peerAccountId &&
       !m.readAtMs &&
       m.sendStatus !== 'failed' &&
       m.sendStatus !== 'sending'

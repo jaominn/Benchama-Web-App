@@ -31,9 +31,11 @@ import {
 } from '../lib/benchamaSchedule';
 import { ActivityHistoryModal } from './ActivityOverviewCard';
 import { BenchamaEmblem } from './BenchamaHeader';
+import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { NotificationBellButton } from './NotificationsCenter';
 import { PullToRefresh } from './PullToRefresh';
 import { ClassEntryEditModal } from './ScheduleUploadSection';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 function formatTeacherLabel(teacher?: string): string {
@@ -248,23 +250,41 @@ export function HomeTab({
 
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
+      {/* Fixed greeting header matching other tabs */}
+      <ViewportPortal>
+        <header
+          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
+          <FixedHeaderFadeScrim height="11rem" />
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto">
+            <div className="flex items-start justify-between gap-3">
+              <BenchamaEmblem className="h-[60px] sm:h-[68px] w-auto mb-1.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
+              <NotificationBellButton className="pointer-events-auto mt-1" />
+            </div>
+            <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+              {getTimeGreeting(now)}{' '}
+              <span className="inline-flex items-center gap-1.5 align-baseline">
+                <span>{displayName}</span>
+                <span className="pointer-events-auto inline-flex items-center">
+                  <VerifiedBadge
+                    handle={account.handle}
+                    className="w-6 h-6 sm:w-7 sm:h-7"
+                  />
+                </span>
+              </span>
+            </h1>
+            <p className="mt-1 text-[15px] sm:text-[16px] text-[#5c6d80] [text-shadow:0_1px_10px_rgba(255,255,255,0.88)]">
+              เกียรติเลื่องลือ คือผลงาน การฝึกฝน
+            </p>
+          </div>
+        </header>
+      </ViewportPortal>
+
       <div
         className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.5rem)' }}
       >
-      {/* Greeting header */}
-      <header className="mb-7 sm:mb-8">
-        <div className="flex items-start justify-between gap-3">
-          <BenchamaEmblem className="h-[68px] sm:h-[76px] w-auto mb-2.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
-          <NotificationBellButton className="mt-1" />
-        </div>
-        <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words">
-          {getTimeGreeting(now)} {displayName}
-        </h1>
-        <p className="mt-1 text-[16px] sm:text-[17px] text-[#5c6d80]">
-          เกียรติเลื่องลือ คือผลงาน การฝึกฝน
-        </p>
-      </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start">
         {/* Attendance card */}

@@ -7,6 +7,7 @@ import {
 } from '../lib/benchamaAuth';
 import { sendDirectMessage } from '../lib/benchamaDm';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { VerifiedBadge } from './VerifiedBadge';
 
 const MENTION_REGEX = /@([a-zA-Z0-9_.\u0E00-\u0E7F-]{1,40})/g;
 
@@ -187,8 +188,9 @@ export function MentionSuggestions({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] font-semibold text-[#1e293b] truncate leading-tight">
-                    {name}
+                  <p className="text-[13.5px] font-semibold text-[#1e293b] flex items-center gap-1 min-w-0 leading-tight">
+                    <span className="truncate">{name}</span>
+                    <VerifiedBadge handle={u.handle} className="w-[13px] h-[13px]" />
                   </p>
                   <p className="text-[11.5px] text-[#64748b] truncate leading-tight">
                     @{u.handle}
@@ -259,7 +261,7 @@ export function MentionText({
               e.stopPropagation();
               openProfile(part.account);
             }}
-            className="inline font-semibold text-[var(--app-accent)] hover:underline underline-offset-2 cursor-pointer"
+            className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] font-bold hover:brightness-95 transition cursor-pointer align-baseline leading-tight"
           >
             {part.value}
           </button>

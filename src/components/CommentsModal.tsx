@@ -20,6 +20,7 @@ import {
   sendMentionNotifications,
 } from './MentionTools';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 interface CommentsModalProps {
@@ -156,9 +157,9 @@ export function CommentsModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่างความคิดเห็น"
-              className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" strokeWidth={2.2} />
             </button>
           </header>
 
@@ -213,11 +214,15 @@ export function CommentsModal({
                           <button
                             type="button"
                             onClick={() => openProfile(author ?? c.accountId)}
-                            className="text-[13.5px] font-bold text-[#1e293b] hover:text-[var(--app-accent)] hover:underline underline-offset-2 truncate cursor-pointer text-left"
+                            className="text-[13.5px] font-bold text-[#1e293b] hover:text-[var(--app-accent)] hover:underline underline-offset-2 inline-flex items-center gap-1 max-w-full min-w-0 cursor-pointer text-left"
                           >
-                            {name}
+                            <span className="truncate">{name}</span>
+                            <VerifiedBadge
+                              handle={author?.handle}
+                              className="w-[14px] h-[14px]"
+                            />
                             {author?.handle && (
-                              <span className="ml-1 font-normal text-[12px] text-[#64748b]">
+                              <span className="font-normal text-[12px] text-[#64748b] shrink-0">
                                 @{author.handle}
                               </span>
                             )}

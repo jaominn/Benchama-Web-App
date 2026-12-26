@@ -45,6 +45,7 @@ import {
   formatClassLabel,
   formatRoomSyncCode,
   isAccountActiveNow,
+  isOfficialSystemAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
   subscribeAccountsUpdated,
@@ -130,13 +131,16 @@ import {
 } from './DmSharedCardView';
 import { DmThemeBackdrop } from './DmThemeBackdrop';
 import { DmWaveformAudioPlayer } from './DmWaveformAudioPlayer';
+import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { MentionText } from './MentionTools';
 import { PullToRefresh } from './PullToRefresh';
+import { ShareCardView } from './ShareCardView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { SearchUicon } from './Uicons';
 import { UserPostsSection } from './UserPostsSection';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 interface DmTabProps {
@@ -267,7 +271,8 @@ export function DmTab({
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
-          <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto flex items-center justify-between gap-3">
+          <FixedHeaderFadeScrim height="6.75rem" />
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[760px] mx-auto flex items-center justify-between gap-3">
             <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
                 DM
@@ -358,8 +363,9 @@ export function DmTab({
                 </div>
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                   <div className="min-w-0">
-                    <p className="text-[16px] font-bold text-[#1e293b] truncate">
-                      {peerName}
+                    <p className="text-[16px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0">
+                      <span className="truncate">{peerName}</span>
+                      <VerifiedBadge handle={peer?.handle} className="w-4 h-4" />
                     </p>
                     {peer?.handle && (
                       <p className="text-[12.5px] text-[#64748b] truncate">
@@ -404,6 +410,21 @@ export function DmTab({
                     </>
                   )}
                 </button>
+
+                {actionThread.unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markDmThreadRead(account.id, actionThread.peerAccountId);
+                      setActionThread(null);
+                      setInboxNotice('ทำเครื่องหมายว่าอ่านแล้ว');
+                    }}
+                    className="w-full h-[46px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#e0effe] text-[var(--app-accent)] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <CheckCheck className="w-4.5 h-4.5 shrink-0" />
+                    <span>ทำเครื่องหมายว่าอ่านแล้ว</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -538,11 +559,15 @@ function DmInboxRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[15.5px] font-bold text-[#2b3036] truncate flex items-center gap-1.5">
+            <p className="text-[15.5px] font-bold text-[#2b3036] truncate flex items-center gap-1.5 min-w-0">
               {thread.isPinned && (
                 <Pin className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
               )}
               <span className="truncate">{peerName}</span>
+              <VerifiedBadge
+                handle={peer.handle}
+                className="w-[15px] h-[15px]"
+              />
             </p>
             <span className="text-[11.5px] text-[#7c8c9e] shrink-0 tabular-nums">
               {formatShortTime(thread.lastMessage.createdAtMs)}
@@ -699,6 +724,7 @@ function DmChatOverlay({
 
   // Profile preview & re-share state
   const [previewProfile, setPreviewProfile] = useState<BenchamaAccount | null>(null);
+  const [shareCardTarget, setShareCardTarget] = useState<BenchamaAccount | null>(null);
   const [sharePickerCard, setSharePickerCard] = useState<DmSharedCard | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
 
@@ -1157,7 +1183,7 @@ function DmChatOverlay({
             <button
               type="button"
               onClick={() => setPreviewProfile(peer)}
-              className={`pointer-events-auto min-w-0 max-w-full flex items-center gap-2.5 text-left pl-1.5 pr-3.5 py-1 rounded-full transition-all active:scale-[0.98] cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.1)] ${
+              className={`pointer-events-auto flex-1 min-w-0 h-[48px] flex items-center gap-2.5 text-left pl-1.5 pr-4 rounded-full transition-all active:scale-[0.985] cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.1)] ${
                 isDarkTheme
                   ? 'bg-slate-900/60 hover:bg-slate-900/75 text-white'
                   : 'bg-white/92 hover:bg-white text-[#222831]'
@@ -1175,13 +1201,17 @@ function DmChatOverlay({
                 )}
               </div>
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p
-                  className={`text-[14.5px] font-bold leading-tight truncate ${
+                  className={`text-[14.5px] font-bold leading-tight flex items-center gap-1 min-w-0 ${
                     isDarkTheme ? 'text-white' : 'text-[#222831]'
                   }`}
                 >
-                  {peerName}
+                  <span className="truncate">{peerName}</span>
+                  <VerifiedBadge
+                    handle={peer.handle}
+                    className="w-[14px] h-[14px]"
+                  />
                 </p>
                 <p
                   className={`text-[11.5px] leading-tight truncate flex items-center gap-1 ${
@@ -1200,7 +1230,7 @@ function DmChatOverlay({
                       <span>กำลังใช้งาน</span>
                     </>
                   ) : (
-                    <span>
+                    <span className="truncate">
                       @{peer.handle}
                       {peerClass ? ` · ${peerClass}` : ''}
                     </span>
@@ -1208,8 +1238,6 @@ function DmChatOverlay({
                 </p>
               </div>
             </button>
-
-            <div className="flex-1" aria-hidden="true" />
 
             <button
               type="button"
@@ -1612,8 +1640,13 @@ function DmChatOverlay({
               </div>
             )}
 
-            {/* Active voice recording capsule OR floating frosted-glass capsule */}
-            {isRecording ? (
+            {/* Disabled notice for official system accounts OR active voice recording capsule OR floating frosted-glass capsule */}
+            {isOfficialSystemAccount(peer.handle) ? (
+              <div className="h-[48px] px-4 rounded-full bg-white/88 backdrop-blur-xl border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
+                <VerifiedBadge handle={peer.handle} className="w-4 h-4" />
+                <span>บัญชีนี้เป็นบัญชีทางการ ไม่สามารถส่งข้อความได้</span>
+              </div>
+            ) : isRecording ? (
               <div className="h-[52px] px-2 rounded-full bg-[#fff1f2]/92 backdrop-blur-xl border border-[#fecdd3] shadow-[0_12px_32px_rgba(15,23,42,0.18)] flex items-center gap-2.5">
                 <button
                   type="button"
@@ -1907,9 +1940,15 @@ function DmChatOverlay({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-[14.5px] font-semibold text-[#2b3036] truncate">
-                              {name}
-                              {isMine ? ' (คุณ)' : ''}
+                            <p className="text-[14.5px] font-semibold text-[#2b3036] flex items-center gap-1 min-w-0">
+                              <span className="truncate">{name}</span>
+                              <VerifiedBadge
+                                handle={u?.handle}
+                                className="w-[14px] h-[14px]"
+                              />
+                              {isMine && (
+                                <span className="shrink-0">(คุณ)</span>
+                              )}
                             </p>
                             {u?.handle && (
                               <p className="text-[12px] text-[#6d7e91] truncate">
@@ -1962,9 +2001,9 @@ function DmChatOverlay({
                       type="button"
                       onClick={() => setPreviewProfile(null)}
                       aria-label="ปิดหน้าต่าง"
-                      className="pointer-events-auto w-10 h-10 rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-[#313538] cursor-pointer"
+                      className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.12)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.94] transition-all"
                     >
-                      <X className="w-5 h-5" />
+                      <X className="w-5 h-5" strokeWidth={2.3} />
                     </button>
                   </div>
                   <StudentIdCard3D
@@ -1973,46 +2012,62 @@ function DmChatOverlay({
                     textureId={resolveCardTexture(previewProfile.profile.cardTexture)}
                     cardStyle={resolveCardStyle(previewProfile.profile.cardStyle)}
                   />
-                  <div className="mt-3 grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const card = buildProfileDmCard(previewProfile);
-                        setPreviewProfile(null);
-                        setSharePickerCard(card);
-                      }}
-                      className="w-full h-[46px] px-3 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                      <span className="truncate">แชร์เข้า DM</span>
-                    </button>
-                    {previewProfile.id !== account.id && previewProfile.id !== peer.id ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const id = previewProfile.id;
-                          setPreviewProfile(null);
-                          onOpenPeer(id);
-                        }}
-                        className="w-full h-[46px] px-3 rounded-[20px] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white shadow-[0_8px_24px_var(--app-accent-shadow)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
-                      >
-                        <Send className="w-4 h-4 shrink-0" />
-                        <span className="truncate">เปิดแชท</span>
-                      </button>
+                  {previewProfile.id !== account.id && previewProfile.id !== peer.id ? (
+                    isOfficialSystemAccount(previewProfile.handle) ? (
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setShareCardTarget(previewProfile)}
+                          className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
+                        >
+                          <Share2 className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0" />
+                          <span className="truncate">แชร์โปรไฟล์</span>
+                        </button>
+                      </div>
                     ) : (
+                      <div className="mt-3 grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setShareCardTarget(previewProfile)}
+                          className="w-full h-[48px] px-3 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
+                        >
+                          <Share2 className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                          <span className="truncate">แชร์โปรไฟล์</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const id = previewProfile.id;
+                            setPreviewProfile(null);
+                            onOpenPeer(id);
+                          }}
+                          className="w-full h-[48px] px-3 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white shadow-[0_8px_24px_var(--app-accent-shadow)] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer"
+                        >
+                          <Send className="w-4 h-4 shrink-0" />
+                          <span className="truncate">เปิดแชท</span>
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    <div className="mt-3">
                       <button
                         type="button"
-                        onClick={() => setPreviewProfile(null)}
-                        className="w-full h-[46px] px-3 rounded-[20px] bg-white/85 hover:bg-white text-[#475569] flex items-center justify-center text-[14px] font-semibold cursor-pointer"
+                        onClick={() => setShareCardTarget(previewProfile)}
+                        className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
                       >
-                        ปิด
+                        <Share2 className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                        <span className="truncate">แชร์โปรไฟล์</span>
                       </button>
-                    )}
-                  </div>
-                  <ActivityOverviewCard
-                    account={previewProfile}
-                    isOwner={previewProfile.id === account.id}
-                  />
+                    </div>
+                  )}
+                  {!isOfficialSystemAccount(previewProfile.handle) && (
+                    <ActivityOverviewCard
+                      account={previewProfile}
+                      isOwner={previewProfile.id === account.id}
+                      viewerAccount={account}
+                      compactMobile
+                    />
+                  )}
                   <UserPostsSection
                     targetAccount={previewProfile}
                     viewerAccount={account}
@@ -2021,6 +2076,19 @@ function DmChatOverlay({
               </div>
             </div>
           </ViewportPortal>
+        )}
+
+        {shareCardTarget && (
+          <ShareCardView
+            account={shareCardTarget}
+            viewerAccount={account}
+            onClose={() => setShareCardTarget(null)}
+            onOpenDm={(peerId) => {
+              setShareCardTarget(null);
+              setPreviewProfile(null);
+              onOpenPeer(peerId);
+            }}
+          />
         )}
 
         {/* Re-share any profile card to another DM user */}
@@ -2576,8 +2644,12 @@ function DmContentSharePicker({
                       onClick={() => onSelectPost(post)}
                       className="animate-benchama-card w-full p-3.5 rounded-[16px] bg-[#f4f7fb] hover:bg-[#eff6ff] border border-transparent hover:border-[#bfdbfe] text-left transition-colors cursor-pointer"
                     >
-                      <p className="text-[12.5px] font-bold text-[#1e293b] truncate">
-                        {authorName}
+                      <p className="text-[12.5px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0">
+                        <span className="truncate">{authorName}</span>
+                        <VerifiedBadge
+                          handle={author?.handle}
+                          className="w-[13px] h-[13px]"
+                        />
                       </p>
                       <p className="mt-0.5 text-[13px] text-[#475569] line-clamp-2">
                         {post.text || (post.imageDataUrl ? 'รูปภาพ' : 'ไฟล์แนบ')}

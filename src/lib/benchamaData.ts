@@ -11,7 +11,7 @@ import {
   updateTaskReactionsInCloud,
   updateTaskShareCountInCloud,
 } from './benchamaCloudSync';
-import type { PostComment } from './benchamaDiscussion';
+import type { PostComment, PostFileAttachment } from './benchamaDiscussion';
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'holiday' | 'other';
 
@@ -512,9 +512,6 @@ export function createTask(params: {
   if (!title) {
     return { ok: false, error: 'กรุณากรอกชื่องาน' };
   }
-  if (!subject) {
-    return { ok: false, error: 'กรุณากรอกรายวิชา' };
-  }
   if (dueDate && dueDate < assignedDate) {
     return { ok: false, error: 'วันกำหนดส่งต้องไม่ก่อนวันที่สั่งงาน' };
   }
@@ -612,10 +609,14 @@ export function addTaskComment(params: {
   taskId: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
 }): { ok: true; tasks: TaskItem[]; comment: PostComment } | { ok: false; error: string } {
   const clean = params.text.trim();
-  if (!clean) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  const imageDataUrl = params.imageDataUrl ?? null;
+  const fileAttachment = params.fileAttachment ?? null;
+  if (!clean && !imageDataUrl && !fileAttachment) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
   }
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === params.taskId);
@@ -626,7 +627,9 @@ export function addTaskComment(params: {
   const comment: PostComment = {
     id: `tcm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     accountId: params.accountId,
-    text: clean.slice(0, 500),
+    text: clean.slice(0, 4000),
+    imageDataUrl,
+    fileAttachment,
     createdAt: new Date().toISOString(),
     reactions: [],
   };
@@ -642,21 +645,41 @@ export function updateTaskComment(params: {
   commentId: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
 }): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
   const clean = params.text.trim();
-  if (!clean) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
-  }
   const tasks = readTasks();
   const idx = tasks.findIndex((t) => t.id === params.taskId);
   if (idx === -1) return { ok: false, error: 'ไม่พบงาน' };
   const task = normalizeTask(tasks[idx]);
   const editedAt = new Date().toISOString();
-  const nextComments = (task.comments ?? []).map((c) =>
-    c.id === params.commentId && c.accountId === params.accountId
-      ? { ...c, text: clean.slice(0, 500), editedAt }
-      : c
-  );
+  let emptyError = false;
+  const nextComments = (task.comments ?? []).map((c) => {
+    if (c.id === params.commentId && c.accountId === params.accountId) {
+      const nextImg =
+        params.imageDataUrl !== undefined ? params.imageDataUrl : c.imageDataUrl ?? null;
+      const nextFile =
+        params.fileAttachment !== undefined
+          ? params.fileAttachment
+          : c.fileAttachment ?? null;
+      if (!clean && !nextImg && !nextFile) {
+        emptyError = true;
+        return c;
+      }
+      return {
+        ...c,
+        text: clean.slice(0, 4000),
+        imageDataUrl: nextImg,
+        fileAttachment: nextFile,
+        editedAt,
+      };
+    }
+    return c;
+  });
+  if (emptyError) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+  }
   tasks[idx] = { ...task, comments: nextComments };
   writeTasks(tasks);
   void updateTaskCommentsInCloud(params.taskId, nextComments);
@@ -755,9 +778,6 @@ export function updateTask(params: {
 
   if (!title) {
     return { ok: false, error: 'กรุณากรอกชื่องาน' };
-  }
-  if (!subject) {
-    return { ok: false, error: 'กรุณากรอกรายวิชา' };
   }
   if (dueDate && dueDate < assignedDate) {
     return { ok: false, error: 'วันกำหนดส่งต้องไม่ก่อนวันที่สั่งงาน' };

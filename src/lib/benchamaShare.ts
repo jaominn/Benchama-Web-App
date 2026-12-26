@@ -1,7 +1,7 @@
 import {
   formatClassLabel,
   formatRoomSyncCode,
-  formatThaiBirthday,
+  isVerifiedAccount,
   BENCHAMA_EMBLEM_URL,
   type BenchamaAccount,
 } from './benchamaAuth';
@@ -170,9 +170,9 @@ export function buildPublicCardSnapshot(
     gradeLevel: account.profile.gradeLevel ?? '',
     room: account.profile.room ?? '',
     classroom: account.profile.classroom ?? '',
-    birthday: account.profile.birthday ?? '',
-    studentId: account.profile.studentId?.trim() || '',
-    showStudentIdOnCard: Boolean(account.profile.showStudentIdOnCard),
+    birthday: '',
+    studentId: '',
+    showStudentIdOnCard: false,
     bio: account.profile.bio ?? '',
     avatarDataUrl: account.profile.avatarDataUrl ?? null,
     cardBgDataUrl: account.profile.cardBgDataUrl ?? null,
@@ -206,9 +206,9 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
       gradeLevel: snapshot.gradeLevel,
       room: snapshot.room,
       classroom: snapshot.classroom,
-      birthday: snapshot.birthday,
-      studentId: snapshot.studentId ?? '',
-      showStudentIdOnCard: Boolean(snapshot.showStudentIdOnCard),
+      birthday: '',
+      studentId: '',
+      showStudentIdOnCard: false,
       bio: snapshot.bio,
       avatarDataUrl: snapshot.avatarDataUrl,
       cardBgDataUrl: snapshot.cardBgDataUrl,
@@ -293,11 +293,9 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
     room: typeof obj.room === 'string' ? obj.room.trim().slice(0, 12) : '',
     classroom:
       typeof obj.classroom === 'string' ? obj.classroom.trim().slice(0, 24) : '',
-    birthday:
-      typeof obj.birthday === 'string' ? obj.birthday.trim().slice(0, 16) : '',
-    studentId:
-      typeof obj.studentId === 'string' ? obj.studentId.trim().slice(0, 32) : '',
-    showStudentIdOnCard: Boolean(obj.showStudentIdOnCard),
+    birthday: '',
+    studentId: '',
+    showStudentIdOnCard: false,
     bio: typeof obj.bio === 'string' ? obj.bio.trim().slice(0, 200) : '',
     avatarDataUrl: safeDataUrl(obj.avatarDataUrl, 450_000),
     cardBgDataUrl: safeDataUrl(obj.cardBgDataUrl, 950_000),
@@ -484,9 +482,9 @@ export async function createShareLink(
     gradeLevel: snapshot.gradeLevel,
     room: snapshot.room,
     classroom: snapshot.classroom,
-    birthday: snapshot.birthday,
-    studentId: snapshot.showStudentIdOnCard ? snapshot.studentId : '',
-    showStudentIdOnCard: Boolean(snapshot.showStudentIdOnCard),
+    birthday: '',
+    studentId: '',
+    showStudentIdOnCard: false,
     bio: snapshot.bio,
     appTheme: snapshot.appTheme,
     cardFoil: snapshot.cardFoil,
@@ -985,11 +983,6 @@ export async function renderShareCardImage916(
   const padBottom = isReceipt ? 92 : 66;
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const classroom = formatClassLabel(account.profile, account.handle);
-  const birthdayLabel = formatThaiBirthday(snapshot.birthday);
-  const visibleStudentId =
-    snapshot.showStudentIdOnCard && snapshot.studentId?.trim()
-      ? snapshot.studentId.trim()
-      : '';
   const bioText = snapshot.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์';
 
   const contentRightReserve = syncCode ? (isTicket ? 66 : 54) : 0;
@@ -998,10 +991,7 @@ export async function renderShareCardImage916(
   ctx.font = `400 32px ${fontStack}`;
   const bioLines = wrapTextLines(ctx, bioText, innerW, 4);
   const bioHeight = bioLines.length * 46;
-  const metaExtraH =
-    (visibleStudentId ? 44 : 0) +
-    (birthdayLabel ? 46 : 0) +
-    (snapshot.todayStatus ? 46 : 0);
+  const metaExtraH = snapshot.todayStatus ? 46 : 0;
 
   const cardH = Math.max(
     640,
@@ -1197,7 +1187,13 @@ export async function renderShareCardImage916(
 
   // Name & handle
   const textX = avatarCx + avatarR + 42;
-  const textMaxW = Math.max(120, contentX + innerW - textX);
+  const isVerified = isVerifiedAccount(snapshot.handle);
+  const badgeSize = 42;
+  const badgeGap = 14;
+  const textMaxW = Math.max(
+    120,
+    contentX + innerW - textX - (isVerified ? badgeSize + badgeGap : 0)
+  );
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#2b3036';
@@ -1213,6 +1209,42 @@ export async function renderShareCardImage916(
     nameDraw = `${nameDraw.trimEnd()}…`;
   }
   ctx.fillText(nameDraw, textX, avatarCy - 20);
+
+  if (isVerified) {
+    const nameWidth = ctx.measureText(nameDraw).width;
+    const badgeCx = textX + nameWidth + badgeGap + badgeSize / 2;
+    const badgeCy = avatarCy - 20;
+    const scale = badgeSize / 100;
+    ctx.save();
+    ctx.translate(badgeCx - 50 * scale, badgeCy - 50 * scale);
+    ctx.scale(scale, scale);
+    const petalPath = new Path2D(
+      'M39.44,10.59 A10.8,10.8 0 0,1 60.56,10.59 ' +
+        'A10.8,10.8 0 0,1 78.85,21.15 ' +
+        'A10.8,10.8 0 0,1 89.41,39.44 ' +
+        'A10.8,10.8 0 0,1 89.41,60.56 ' +
+        'A10.8,10.8 0 0,1 78.85,78.85 ' +
+        'A10.8,10.8 0 0,1 60.56,89.41 ' +
+        'A10.8,10.8 0 0,1 39.44,89.41 ' +
+        'A10.8,10.8 0 0,1 21.15,78.85 ' +
+        'A10.8,10.8 0 0,1 10.59,60.56 ' +
+        'A10.8,10.8 0 0,1 10.59,39.44 ' +
+        'A10.8,10.8 0 0,1 21.15,21.15 ' +
+        'A10.8,10.8 0 0,1 39.44,10.59 Z'
+    );
+    ctx.fillStyle = '#f6c313';
+    ctx.fill(petalPath);
+    ctx.beginPath();
+    ctx.moveTo(31.5, 52.5);
+    ctx.lineTo(44.5, 65.5);
+    ctx.lineTo(70, 35);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 11.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.fillStyle = '#5f7690';
   ctx.font = `500 32px ${fontStack}`;
@@ -1246,22 +1278,6 @@ export async function renderShareCardImage916(
   for (const line of bioLines) {
     ctx.fillText(line, contentX, cursorY);
     cursorY += 46;
-  }
-
-  if (visibleStudentId) {
-    cursorY += 12;
-    ctx.fillStyle = '#334155';
-    ctx.font = `600 28px ${fontStack}`;
-    ctx.fillText(`เลขบัตร ${visibleStudentId}`, contentX, cursorY);
-    cursorY += 38;
-  }
-
-  if (birthdayLabel) {
-    cursorY += 12;
-    ctx.fillStyle = '#4e6073';
-    ctx.font = `500 28px ${fontStack}`;
-    ctx.fillText(`วันเกิด ${birthdayLabel}`, contentX, cursorY);
-    cursorY += 38;
   }
 
   if (snapshot.todayStatus && snapshot.todayUpdatedAt) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DATA_EVENTS } from './benchamaEvents';
 import { pushProfileStarToCloud } from './benchamaCloudSync';
+import { listAllAccounts, isOfficialSystemAccount } from './benchamaAuth';
 
 export interface ProfileStarEvent {
   id: string;
@@ -112,11 +113,8 @@ export function getStarCooldownRemainingMs(
 }
 
 export function formatStarCooldown(remainingMs: number): string {
-  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  const hours = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)));
+  return `อีก ${hours} ชม.`;
 }
 
 export async function giveProfileStar(
@@ -124,6 +122,10 @@ export async function giveProfileStar(
   targetAccountId: string
 ): Promise<{ ok: boolean; remainingMs: number; event?: ProfileStarEvent }> {
   if (!fromAccountId || !targetAccountId || fromAccountId === targetAccountId) {
+    return { ok: false, remainingMs: 0 };
+  }
+  const targetAcc = listAllAccounts().find((a) => a.id === targetAccountId);
+  if (targetAcc && isOfficialSystemAccount(targetAcc.handle)) {
     return { ok: false, remainingMs: 0 };
   }
   const nowMs = Date.now();

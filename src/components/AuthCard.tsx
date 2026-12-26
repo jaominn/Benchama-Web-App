@@ -4,7 +4,7 @@ import {
   type BenchamaAccount,
   formatThaiRecoveryDeadline,
   loginAccount,
-  registerAccount,
+  preparePendingAccount,
   resetPasswordWithKey,
   restoreAccount,
 } from '../lib/benchamaAuth';
@@ -15,7 +15,8 @@ interface AuthCardProps {
   mode: AuthMode;
   onModeChange: (mode: AuthMode) => void;
   onLoginSuccess: (account: BenchamaAccount) => void;
-  onRegisterSuccess: (account: BenchamaAccount) => void;
+  onRegisterSuccess?: (account: BenchamaAccount) => void;
+  onRegisterDraft?: (pendingAccount: BenchamaAccount) => void;
 }
 
 export function AuthCard({
@@ -23,6 +24,7 @@ export function AuthCard({
   onModeChange,
   onLoginSuccess,
   onRegisterSuccess,
+  onRegisterDraft,
 }: AuthCardProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -91,7 +93,7 @@ export function AuthCard({
         }
         onLoginSuccess(res.account);
       } else if (mode === 'register') {
-        const res = await registerAccount({
+        const res = await preparePendingAccount({
           username,
           password,
           confirmPassword,
@@ -101,7 +103,11 @@ export function AuthCard({
           setError(res.error);
           return;
         }
-        onRegisterSuccess(res.account);
+        if (onRegisterDraft) {
+          onRegisterDraft(res.account);
+        } else if (onRegisterSuccess) {
+          onRegisterSuccess(res.account);
+        }
       } else {
         const res = await resetPasswordWithKey({
           username,

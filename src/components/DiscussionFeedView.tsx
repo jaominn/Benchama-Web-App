@@ -17,16 +17,14 @@ import {
   User,
   X,
 } from './AppIcons';
-import { CommentsModal } from './CommentsModal';
 import { DmSharedCardBubble } from './DmSharedCardView';
 import { EmojiReactionControl } from './EmojiReactionBar';
-import {
-  MentionSuggestions,
-  sendMentionNotifications,
-} from './MentionTools';
-import { RichTextContent, RichTextToolbar } from './RichTextTools';
+import { sendMentionNotifications } from './MentionTools';
+import { RichTextContent, RichTextEditor } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { SharedContentDetailView } from './SharedContentDetailView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import {
   resizeImageFileToDataUrl,
@@ -45,19 +43,14 @@ import {
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
-  addPostComment,
   createPost,
   deletePost,
-  deletePostComment,
   fileToPostAttachment,
   formatFileSize,
   incrementPostShareCount,
   listPosts,
-  toggleCommentReaction,
-  toggleHidePostComment,
   togglePostReaction,
   updatePost,
-  updatePostComment,
   type DiscussionPost,
   type PostAttachedCard,
   type PostFileAttachment,
@@ -82,7 +75,10 @@ export function DiscussionFeedView({
 }: DiscussionFeedViewProps) {
   const { openProfile } = useProfilePreview();
   const [posts, setPosts] = useState<DiscussionPost[]>(() => listPosts());
-  const [commentPostId, setCommentPostId] = useState<string | null>(null);
+  const [detailTarget, setDetailTarget] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+  } | null>(null);
   const [sharePostState, setSharePostState] = useState<{
     postId: string;
     card: DmSharedCard;
@@ -95,18 +91,15 @@ export function DiscussionFeedView({
 
   // Compose modal state
   const [postText, setPostText] = useState('');
-  const [postCursor, setPostCursor] = useState(0);
   const [postImage, setPostImage] = useState<string | null>(null);
   const [postFile, setPostFile] = useState<PostFileAttachment | null>(null);
   const [attachedTaskId, setAttachedTaskId] = useState<string | null>(null);
   const [attachedCard, setAttachedCard] = useState<PostAttachedCard | null>(null);
   const [showTaskPicker, setShowTaskPicker] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
-  const [postPreview, setPostPreview] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const composeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const onPosts = () => setPosts(listPosts());
@@ -129,14 +122,9 @@ export function DiscussionFeedView({
   }, [tasks]);
 
   const selectedTask = attachedTaskId ? tasksMap.get(attachedTaskId) ?? null : null;
-  const commentedPost = useMemo(
-    () => posts.find((p) => p.id === commentPostId) ?? null,
-    [posts, commentPostId]
-  );
 
   const resetAndCloseCompose = () => {
     setPostText('');
-    setPostCursor(0);
     setPostImage(null);
     setPostFile(null);
     setAttachedTaskId(null);
@@ -311,11 +299,14 @@ export function DiscussionFeedView({
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[15px] font-bold text-[#2b3036] hover:text-[var(--app-accent)] truncate leading-tight">
-                      {authorName}
+                    <p className="text-[15px] font-bold text-[#2b3036] hover:text-[var(--app-accent)] flex items-center gap-1 min-w-0 leading-tight">
+                      <span className="truncate">{authorName}</span>
+                      <VerifiedBadge
+                        handle={author?.handle}
+                        className="w-[15px] h-[15px]"
+                      />
                       {author?.profile.classroom && (
-                        <span className="text-[12.5px] font-normal text-[#607286]">
-                          {' '}
+                        <span className="text-[12.5px] font-normal text-[#607286] shrink-0">
                           · {author.profile.classroom}
                         </span>
                       )}
@@ -385,15 +376,17 @@ export function DiscussionFeedView({
               {editingPostId === post.id ? (
                 <form
                   onSubmit={(e) => handleSaveEditPost(e, post.id)}
-                  className="mt-3 space-y-2"
+                  className="mt-3 space-y-2.5"
                 >
-                  <textarea
-                    rows={3}
-                    maxLength={4000}
-                    autoFocus
+                  <RichTextEditor
                     value={editingPostText}
-                    onChange={(e) => setEditingPostText(e.target.value)}
-                    className="w-full rounded-2xl bg-[#eef2f6] px-4 py-2.5 text-[14.5px] text-[#24292f] resize-none focus:outline-none focus:bg-[#f4f7fb] focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                    onChange={setEditingPostText}
+                    placeholder="แก้ไขข้อความโพสต์..."
+                    minHeightClass="min-h-[88px]"
+                    autoFocus
+                    ariaLabel="แก้ไขข้อความโพสต์"
+                    accounts={accountsList}
+                    excludeAccountId={account.id}
                   />
                   <div className="flex items-center justify-end gap-2">
                     <button
@@ -402,13 +395,13 @@ export function DiscussionFeedView({
                         setEditingPostId(null);
                         setEditingPostText('');
                       }}
-                      className="h-8 px-3.5 rounded-full text-[13px] font-medium text-[#5f7690] hover:bg-slate-100 cursor-pointer"
+                      className="h-[40px] px-4 rounded-full text-[13.5px] font-medium text-[#5f7690] hover:bg-slate-100 cursor-pointer"
                     >
                       ยกเลิก
                     </button>
                     <button
                       type="submit"
-                      className="benchama-primary-btn h-8 px-4 text-[13px] font-medium cursor-pointer"
+                      className="benchama-primary-btn h-[40px] px-5 text-[13.5px] font-semibold cursor-pointer"
                     >
                       บันทึก
                     </button>
@@ -473,7 +466,7 @@ export function DiscussionFeedView({
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
-                          งานที่แนบ · {attachedTask.subject}
+                          งานที่แนบ{attachedTask.subject.trim() ? ` · ${attachedTask.subject}` : ''}
                         </p>
                         <p className="text-[14.5px] font-bold text-[#2b3036] break-words">
                           {attachedTask.title}
@@ -517,17 +510,21 @@ export function DiscussionFeedView({
                   reactions={post.reactions}
                   accountsMap={accountsMap}
                   onReact={(emoji) => handleReact(post.id, emoji)}
-                  label="แสดงความรู้สึก"
                 />
 
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setCommentPostId(post.id)}
-                    className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                    onClick={() => setDetailTarget({ kind: 'post', id: post.id })}
+                    aria-label={
+                      post.comments.length > 0
+                        ? `ความคิดเห็น ${post.comments.length}`
+                        : 'ความคิดเห็น'
+                    }
+                    className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                   >
-                    <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                    <span>ความคิดเห็น {post.comments.length}</span>
+                    <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+                    {post.comments.length > 0 && <span>{post.comments.length}</span>}
                   </button>
                   <button
                     type="button"
@@ -544,11 +541,13 @@ export function DiscussionFeedView({
                       });
                       setSharePostState({ postId: post.id, card });
                     }}
-                    aria-label={`แชร์โพสต์ (${shareCount})`}
-                    className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                    aria-label={
+                      shareCount > 0 ? `แชร์โพสต์ (${shareCount})` : 'แชร์โพสต์'
+                    }
+                    className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                   >
-                    <Share2 className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                    <span>{shareCount > 0 ? shareCount : 'แชร์'}</span>
+                    <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+                    {shareCount > 0 && <span>{shareCount}</span>}
                   </button>
                 </div>
               </div>
@@ -568,7 +567,7 @@ export function DiscussionFeedView({
             onClick={resetAndCloseCompose}
           >
             <div
-              className="benchama-card animate-benchama-modal my-auto w-full max-w-[430px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-6 sm:p-7"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="flex items-center justify-between gap-3 mb-4">
@@ -582,7 +581,7 @@ export function DiscussionFeedView({
                 type="button"
                 onClick={resetAndCloseCompose}
                 aria-label="ปิดหน้าต่าง"
-                className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer"
+                className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -599,62 +598,19 @@ export function DiscussionFeedView({
             )}
 
             <form onSubmit={handleCreatePost} className="space-y-3.5">
-              <div>
-                <RichTextToolbar
-                  value={postText}
-                  onChange={(next) => {
-                    setPostText(next);
-                    if (composeError) setComposeError(null);
-                  }}
-                  textareaRef={composeTextareaRef}
-                  preview={postPreview}
-                  onTogglePreview={() => setPostPreview((v) => !v)}
-                />
-                {postPreview ? (
-                  <div className="min-h-[116px] w-full rounded-[20px] bg-[#f8fafc] border border-[#e2e8f0] px-4 py-3 text-[15px] text-[#24292f]">
-                    {postText.trim() ? (
-                      <RichTextContent text={postText} accountsMap={accountsMap} />
-                    ) : (
-                      <span className="text-[#8492a2]">ยังไม่มีข้อความสำหรับแสดงตัวอย่าง</span>
-                    )}
-                  </div>
-                ) : (
-                  <textarea
-                    ref={composeTextareaRef}
-                    rows={4}
-                    maxLength={4000}
-                    autoFocus
-                    value={postText}
-                    onChange={(e) => {
-                      setPostText(e.target.value);
-                      setPostCursor(e.target.selectionStart ?? e.target.value.length);
-                      if (composeError) setComposeError(null);
-                    }}
-                    onKeyUp={(e) =>
-                      setPostCursor(e.currentTarget.selectionStart ?? postText.length)
-                    }
-                    onClick={(e) =>
-                      setPostCursor(e.currentTarget.selectionStart ?? postText.length)
-                    }
-                    placeholder="อยากคุยเรื่องอะไรหรือแชร์อะไรดี? (พิมพ์ @ เพื่อแท็กเพื่อน)"
-                    className="w-full rounded-[20px] bg-[#e8edf2] px-4 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[var(--app-accent-ring)] transition-colors"
-                  />
-                )}
-                <MentionSuggestions
-                  text={postText}
-                  cursorPos={postCursor}
-                  accounts={accountsList}
-                  excludeAccountId={account.id}
-                  onSelect={(next, cur) => {
-                    setPostText(next);
-                    setPostCursor(cur);
-                    window.requestAnimationFrame(() => {
-                      composeTextareaRef.current?.focus();
-                      composeTextareaRef.current?.setSelectionRange(cur, cur);
-                    });
-                  }}
-                />
-              </div>
+              <RichTextEditor
+                value={postText}
+                onChange={(next) => {
+                  setPostText(next);
+                  if (composeError) setComposeError(null);
+                }}
+                placeholder="อยากคุยเรื่องอะไรหรือแชร์อะไรดี? (พิมพ์ @ เพื่อแท็กเพื่อน)"
+                minHeightClass="min-h-[116px]"
+                autoFocus
+                ariaLabel="เนื้อหาโพสต์"
+                accounts={accountsList}
+                excludeAccountId={account.id}
+              />
 
               {/* Attached Image Preview */}
               {postImage && (
@@ -796,25 +752,25 @@ export function DiscussionFeedView({
                 <button
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
-                  className="h-[36px] px-3.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13px] font-medium text-[#313538] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13.5px] font-medium text-[#313538] inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                 >
-                  <ImagePlus className="w-4 h-4 text-[var(--app-accent)]" />
+                  <ImagePlus className="w-[18px] h-[18px] text-[var(--app-accent)]" />
                   <span>รูปภาพ</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="h-[36px] px-3.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13px] font-medium text-[#313538] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13.5px] font-medium text-[#313538] inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                 >
-                  <Paperclip className="w-4 h-4 text-[var(--app-accent)]" />
+                  <Paperclip className="w-[18px] h-[18px] text-[var(--app-accent)]" />
                   <span>แนบไฟล์</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowTaskPicker((prev) => !prev)}
-                  className="h-[36px] px-3.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13px] font-medium text-[#313538] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13.5px] font-medium text-[#313538] inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                 >
-                  <ClipboardList className="w-4 h-4 text-[var(--app-accent)]" />
+                  <ClipboardList className="w-[18px] h-[18px] text-[var(--app-accent)]" />
                   <span>แนบงาน</span>
                 </button>
                 <button
@@ -822,13 +778,13 @@ export function DiscussionFeedView({
                   onClick={() =>
                     setAttachedCard((prev) => (prev === 'profile' ? null : 'profile'))
                   }
-                  className={`h-[36px] px-3.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-[42px] px-4 rounded-full text-[13.5px] font-medium inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer ${
                     attachedCard === 'profile'
                       ? 'bg-[#ede9fe] text-[#6d28d9] ring-1 ring-[#c4b5fd]'
                       : 'bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#313538]'
                   }`}
                 >
-                  <IdCard className="w-4 h-4" />
+                  <IdCard className="w-[18px] h-[18px]" />
                   <span>การ์ด ID</span>
                 </button>
                 <button
@@ -836,13 +792,13 @@ export function DiscussionFeedView({
                   onClick={() =>
                     setAttachedCard((prev) => (prev === 'stars' ? null : 'stars'))
                   }
-                  className={`h-[36px] px-3.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`h-[42px] px-4 rounded-full text-[13.5px] font-medium inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer ${
                     attachedCard === 'stars'
                       ? 'bg-[#fef9c3] text-[#854d0e] ring-1 ring-[#fde047]'
                       : 'bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#313538]'
                   }`}
                 >
-                  <Star className="w-4 h-4" fill="#facc15" stroke="#ca8a04" />
+                  <Star className="w-[18px] h-[18px]" fill="#facc15" stroke="#ca8a04" />
                   <span>การ์ดดาว</span>
                 </button>
 
@@ -865,13 +821,13 @@ export function DiscussionFeedView({
                 <button
                   type="button"
                   onClick={resetAndCloseCompose}
-                  className="h-[42px] px-5 rounded-full text-[14.5px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
+                  className="h-[48px] px-6 rounded-full text-[15px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
-                  className="benchama-primary-btn h-[42px] px-6 text-[14.5px] font-medium cursor-pointer"
+                  className="benchama-primary-btn h-[48px] px-7 text-[15px] font-semibold cursor-pointer"
                 >
                   โพสต์
                 </button>
@@ -908,55 +864,19 @@ export function DiscussionFeedView({
           </div>
         </ViewportPortal>
       )}
-      {/* Discussion Comments Popup Sheet */}
-      {commentedPost && (
-        <CommentsModal
-          open={Boolean(commentedPost)}
-          onClose={() => setCommentPostId(null)}
-          title="โพสต์พูดคุย"
-          subtitle={commentedPost.text.slice(0, 60) || undefined}
-          sourceType="post"
-          sourceId={commentedPost.id}
-          ownerAccountId={commentedPost.createdByAccountId}
-          currentAccount={account}
-          comments={commentedPost.comments}
-          accountsList={accountsList}
-          accountsMap={accountsMap}
-          onAddComment={(txt) => {
-            const res = addPostComment({
-              postId: commentedPost.id,
-              accountId: account.id,
-              text: txt,
-            });
-            if (res.ok) setPosts(res.posts);
-          }}
-          onUpdateComment={(commentId, txt) => {
-            const res = updatePostComment({
-              postId: commentedPost.id,
-              commentId,
-              accountId: account.id,
-              text: txt,
-            });
-            if (res.ok) setPosts(res.posts);
-          }}
-          onDeleteComment={(commentId) => {
-            setPosts(deletePostComment(commentedPost.id, commentId, account.id));
-          }}
-          onToggleHideComment={(commentId) => {
-            setPosts(
-              toggleHidePostComment({
-                postId: commentedPost.id,
-                commentId,
-                accountId: account.id,
-              })
-            );
-          }}
-          onReactComment={(commentId, emoji) => {
-            setPosts(
-              toggleCommentReaction(commentedPost.id, commentId, account.id, emoji)
-            );
-          }}
-        />
+      {/* Full Post / Task Detail View (with inline rich comments) */}
+      {detailTarget && (
+        <ViewportPortal lockScroll>
+          <div className="fixed inset-0 z-[85] overflow-y-auto benchama-backdrop">
+            <SharedContentDetailView
+              kind={detailTarget.kind}
+              contentId={detailTarget.id}
+              viewerAccount={account}
+              onClose={() => setDetailTarget(null)}
+              onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
+            />
+          </div>
+        </ViewportPortal>
       )}
 
       {/* Share Post to DM Picker */}
@@ -966,7 +886,6 @@ export function DiscussionFeedView({
           sharedCard={sharePostState.card}
           onClose={() => setSharePostState(null)}
           onCopyLink={() => {
-            setPosts(incrementPostShareCount(sharePostState.postId));
             setShareNotice('คัดลอกลิงก์โพสต์แล้ว');
           }}
           onSent={(peer) => {

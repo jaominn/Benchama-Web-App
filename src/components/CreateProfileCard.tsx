@@ -4,7 +4,9 @@ import {
   GRADE_OPTIONS,
   ROOM_OPTIONS,
   type BenchamaAccount,
+  finalizePendingAccount,
   formatRoomSyncCode,
+  isSpecialNaAccount,
   normalizeGradeChoice,
   normalizeRoomChoice,
   resizeImageFileToDataUrl,
@@ -15,23 +17,25 @@ import { StudentIdCard3D } from './StudentIdCard3D';
 
 interface CreateProfileCardProps {
   account: BenchamaAccount;
+  isPendingRegistration?: boolean;
   onComplete: (updatedAccount: BenchamaAccount) => void;
   onBack: () => void;
 }
 
 export function CreateProfileCard({
   account,
+  isPendingRegistration = false,
   onComplete,
   onBack,
 }: CreateProfileCardProps) {
   const [displayName, setDisplayName] = useState(account.profile.displayName || '');
+  const isSpecialNa = isSpecialNaAccount(account.handle);
   const [gradeLevel, setGradeLevel] = useState(() =>
-    normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom)
+    normalizeGradeChoice(account.profile.gradeLevel || account.profile.classroom, account.handle)
   );
   const [room, setRoom] = useState(() =>
-    normalizeRoomChoice(account.profile.room || account.profile.classroom)
+    normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
   );
-  const [birthday, setBirthday] = useState(account.profile.birthday || '');
   const [bio, setBio] = useState(account.profile.bio || '');
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
     account.profile.avatarDataUrl
@@ -39,15 +43,17 @@ export function CreateProfileCard({
   const [error, setError] = useState<string | null>(null);
   const [syncTouched, setSyncTouched] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const gradeSelectRef = useRef<HTMLSelectElement | null>(null);
   const roomSelectRef = useRef<HTMLSelectElement | null>(null);
 
   const previewAccount = useMemo<BenchamaAccount>(() => {
-    const trimmedGrade = gradeLevel.trim();
-    const trimmedRoom = room.trim();
-    const classroom =
-      trimmedGrade && trimmedRoom
+    const trimmedGrade = isSpecialNa ? 'N' : gradeLevel.trim();
+    const trimmedRoom = isSpecialNa ? 'A' : room.trim();
+    const classroom = isSpecialNa
+      ? 'N/A'
+      : trimmedGrade && trimmedRoom
         ? `${trimmedGrade}/${trimmedRoom}`
         : trimmedGrade || (trimmedRoom ? `ห้อง ${trimmedRoom}` : '');
     return {
@@ -58,12 +64,14 @@ export function CreateProfileCard({
         gradeLevel: trimmedGrade,
         room: trimmedRoom,
         classroom,
-        birthday: birthday.trim(),
+        birthday: '',
+        studentId: '',
+        showStudentIdOnCard: false,
         bio: bio.trim(),
         avatarDataUrl,
       },
     };
-  }, [account, avatarDataUrl, bio, birthday, displayName, gradeLevel, room]);
+  }, [account, avatarDataUrl, bio, displayName, gradeLevel, isSpecialNa, room]);
 
   const syncCode = useMemo(
     () => formatRoomSyncCode({ gradeLevel, room }, account.handle),
@@ -86,13 +94,14 @@ export function CreateProfileCard({
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
 
-    const trimmedGrade = gradeLevel.trim();
-    const trimmedRoom = room.trim();
-    if (!trimmedGrade || !trimmedRoom) {
+    const trimmedGrade = isSpecialNa ? 'N' : gradeLevel.trim();
+    const trimmedRoom = isSpecialNa ? 'A' : room.trim();
+    if (!isSpecialNa && (!trimmedGrade || !trimmedRoom)) {
       setSyncTouched(true);
       if (!trimmedGrade && !trimmedRoom) {
         setError('กรุณาเลือกระดับชั้นและห้องในช่องซิงค์ข้อมูล');
@@ -107,14 +116,33 @@ export function CreateProfileCard({
       return;
     }
 
-    const res = saveBenchamaProfile(account.id, {
+    const profilePayload = {
       displayName: displayName.trim() || account.handle,
-      gradeLevel,
-      room,
-      birthday,
+      gradeLevel: trimmedGrade,
+      room: trimmedRoom,
+      birthday: '',
+      studentId: '',
+      showStudentIdOnCard: false,
       bio,
       avatarDataUrl,
-    });
+    };
+
+    if (isPendingRegistration) {
+      setSubmitting(true);
+      try {
+        const res = await finalizePendingAccount(account, profilePayload);
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        onComplete(res.account);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const res = saveBenchamaProfile(account.id, profilePayload);
     if (!res.ok) {
       setError(res.error);
       return;
@@ -261,20 +289,24 @@ export function CreateProfileCard({
                   ref={gradeSelectRef}
                   id="profile-grade"
                   required
+                  disabled={isSpecialNa}
                   aria-required="true"
                   aria-invalid={syncTouched && !gradeLevel.trim()}
-                  value={gradeLevel}
+                  value={isSpecialNa ? 'N' : gradeLevel}
                   onChange={(e) => {
                     setGradeLevel(e.target.value);
                     if (error) setError(null);
                   }}
-                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] appearance-none cursor-pointer bg-white ${
+                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] appearance-none ${
+                    isSpecialNa ? 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed' : 'cursor-pointer bg-white'
+                  } ${
                     syncTouched && !gradeLevel.trim()
                       ? 'ring-2 ring-[#e11d48]/45'
                       : ''
                   }`}
                 >
                   <option value="">เลือกระดับชั้น</option>
+                  {isSpecialNa && <option value="N">N</option>}
                   {GRADE_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -300,20 +332,24 @@ export function CreateProfileCard({
                   ref={roomSelectRef}
                   id="profile-room"
                   required
+                  disabled={isSpecialNa}
                   aria-required="true"
                   aria-invalid={syncTouched && !room.trim()}
-                  value={room}
+                  value={isSpecialNa ? 'A' : room}
                   onChange={(e) => {
                     setRoom(e.target.value);
                     if (error) setError(null);
                   }}
-                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] tabular-nums appearance-none cursor-pointer bg-white ${
+                  className={`benchama-input w-full h-[46px] pl-4 pr-9 text-[15px] tabular-nums appearance-none ${
+                    isSpecialNa ? 'bg-[#e7ecf2] text-[#607286] cursor-not-allowed' : 'cursor-pointer bg-white'
+                  } ${
                     syncTouched && !room.trim()
                       ? 'ring-2 ring-[#e11d48]/45'
                       : ''
                   }`}
                 >
                   <option value="">เลือกห้อง</option>
+                  {isSpecialNa && <option value="A">A</option>}
                   {ROOM_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       ห้อง {opt}
@@ -329,24 +365,10 @@ export function CreateProfileCard({
           </div>
 
           <p className="text-[12px] leading-snug text-[#6d7e91] pl-1">
-            เลือกให้ตรงกับเพื่อนร่วมห้องเพื่อแสดงโค้ดห้องเดียวกันบน BenchamaID · แก้ไขภายหลังในศูนย์บัญชีได้ (ต้องใช้รหัสผ่าน)
+            {isSpecialNa
+              ? 'บัญชีนี้กำหนดระดับชั้นเป็น N และห้องเรียนเป็น A (ไม่แสดงบนการ์ด BenchamaID)'
+              : 'เลือกให้ตรงกับเพื่อนร่วมห้องเพื่อแสดงโค้ดห้องเดียวกันบน BenchamaID · แก้ไขภายหลังในศูนย์บัญชีได้ (ต้องใช้รหัสผ่าน)'}
           </p>
-        </div>
-
-        <div className="min-w-0">
-          <label
-            htmlFor="profile-birthday"
-            className="block text-[14px] font-medium text-[#313538] mb-1.5 pl-2"
-          >
-            วันเกิด
-          </label>
-          <input
-            id="profile-birthday"
-            type="date"
-            value={birthday}
-            onChange={(e) => setBirthday(e.target.value)}
-            className="benchama-input block w-full min-w-0 max-w-full box-border h-[48px] px-4 text-[15px] tabular-nums appearance-none"
-          />
         </div>
 
         <div>
@@ -378,10 +400,10 @@ export function CreateProfileCard({
 
           <button
             type="submit"
-            disabled={uploading}
+            disabled={uploading || submitting}
             className="benchama-primary-btn h-[44px] min-w-[96px] px-7 text-[15.5px] font-medium whitespace-nowrap shrink-0 cursor-pointer"
           >
-            ถัดไป
+            {submitting ? 'กำลังสร้าง...' : 'ถัดไป'}
           </button>
         </div>
       </form>

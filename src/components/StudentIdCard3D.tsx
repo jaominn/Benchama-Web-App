@@ -7,11 +7,11 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react';
-import { Cake, IdCard, Star, User } from './AppIcons';
+import { Star, User } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
-  formatThaiBirthday,
+  isOfficialSystemAccount,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import {
@@ -31,6 +31,7 @@ import {
   type CardTextureId,
 } from '../lib/benchamaTheme';
 import { BenchamaEmblem } from './BenchamaHeader';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface StudentIdCard3DProps {
   account: BenchamaAccount;
@@ -458,11 +459,6 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
   const displayName = account.profile.displayName || account.handle;
   const classroom = formatClassLabel(account.profile, account.handle);
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
-  const birthdayLabel = formatThaiBirthday(account.profile.birthday);
-  const visibleStudentId =
-    account.profile.showStudentIdOnCard && account.profile.studentId?.trim()
-      ? account.profile.studentId.trim()
-      : '';
   const cardBgDataUrl = account.profile.cardBgDataUrl ?? null;
   const cardBackBgDataUrl = account.profile.cardBackBgDataUrl ?? null;
   const activeTexture = textureId ?? resolveCardTexture(account.profile.cardTexture);
@@ -592,8 +588,12 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
           </div>
 
           <div className="min-w-0">
-            <h2 className="text-[22px] sm:text-[24px] leading-snug font-bold text-[#2b3036] truncate">
-              {displayName}
+            <h2 className="text-[22px] sm:text-[24px] leading-snug font-bold text-[#2b3036] flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{displayName}</span>
+              <VerifiedBadge
+                handle={account.handle}
+                className="w-5 h-5 sm:w-[22px] sm:h-[22px]"
+              />
             </h2>
             <p className="text-[14.5px] font-medium text-[#5f7690] truncate">
               @{account.handle}
@@ -609,31 +609,21 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
           }`}
         >
           <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
-            <span
-              aria-label={`${displayStarCount} ดาว`}
-              className="inline-flex items-center gap-1.5 align-middle mr-2.5 px-2.5 py-[3px] -translate-y-[1px] rounded-full bg-[#b9d4f7]/60 text-[#173056] font-bold text-[13.5px] leading-tight tabular-nums select-none"
-            >
-              <Star
-                className="w-[15px] h-[15px] shrink-0"
-                fill="#facc15"
-                stroke="none"
-              />
-              <span>{formatStarCount(displayStarCount)}</span>
-            </span>
+            {!isOfficialSystemAccount(account.handle) && (
+              <span
+                aria-label={`${displayStarCount} ดาว`}
+                className="inline-flex items-center gap-1.5 align-middle mr-2.5 px-2.5 py-[3px] -translate-y-[1px] rounded-full bg-[#b9d4f7]/60 text-[#173056] font-bold text-[13.5px] leading-tight tabular-nums select-none"
+              >
+                <Star
+                  className="w-[15px] h-[15px] shrink-0"
+                  fill="#facc15"
+                  stroke="none"
+                />
+                <span>{formatStarCount(displayStarCount)}</span>
+              </span>
+            )}
             <span>{account.profile.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์'}</span>
           </p>
-          {visibleStudentId && (
-            <p className="mt-2 inline-flex items-center gap-1.5 mr-3 text-[12.5px] font-semibold text-[#334155] tabular-nums">
-              <IdCard className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
-              <span>เลขบัตร {visibleStudentId}</span>
-            </p>
-          )}
-          {birthdayLabel && (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] text-[#4e6073] tabular-nums">
-              <Cake className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
-              <span>วันเกิด {birthdayLabel}</span>
-            </p>
-          )}
           {todayRecord && (
             <p className="mt-2 text-[13px] text-[#5f7690]">
               สถานะวันนี้ ·{' '}

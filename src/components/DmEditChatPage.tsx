@@ -13,6 +13,7 @@ import {
 import {
   formatClassLabel,
   isAccountActiveNow,
+  isOfficialSystemAccount,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import {
@@ -30,6 +31,7 @@ import {
   useProfileStarCount,
 } from '../lib/benchamaStars';
 import { DmThemeBackdrop } from './DmThemeBackdrop';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface DmEditChatPageProps {
   account: BenchamaAccount;
@@ -227,8 +229,9 @@ export function DmEditChatPage({
                   )}
                 </div>
 
-                <h3 className="text-[22px] font-bold text-[#1e293b] leading-tight break-words">
-                  {displayName}
+                <h3 className="text-[22px] font-bold text-[#1e293b] leading-tight break-words inline-flex items-center justify-center gap-1.5 flex-wrap">
+                  <span>{displayName}</span>
+                  <VerifiedBadge handle={peer.handle} className="w-5 h-5" />
                 </h3>
                 {savedNickname && (
                   <p className="text-[12.5px] text-[#64748b] mt-0.5">
@@ -254,39 +257,52 @@ export function DmEditChatPage({
                   )
                 )}
 
-                {/* Quick primary pills: ดูโปรไฟล์ + ให้ดาว */}
-                <div className="mt-5 grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenProfile(peer)}
-                    className="h-[46px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dcebff] text-[#1477ff] text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition cursor-pointer"
-                  >
-                    <User className="w-4.5 h-4.5 shrink-0" />
-                    <span>ดูโปรไฟล์</span>
-                  </button>
+                {/* Quick primary pills: ดูโปรไฟล์ + ให้ดาว (if not official system account) */}
+                {isOfficialSystemAccount(peer.handle) ? (
+                  <div className="mt-5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile(peer)}
+                      className="w-full h-[48px] px-5 rounded-full bg-[#eef5ff] hover:bg-[#dcebff] text-[#1477ff] text-[14.5px] font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition cursor-pointer"
+                    >
+                      <User className="w-4.5 h-4.5 shrink-0" />
+                      <span>ดูโปรไฟล์</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-5 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile(peer)}
+                      className="h-[48px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dcebff] text-[#1477ff] text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition cursor-pointer"
+                    >
+                      <User className="w-4.5 h-4.5 shrink-0" />
+                      <span>ดูโปรไฟล์</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleGiveStar()}
-                    disabled={starBusy || cooldownMs > 0}
-                    className={`h-[46px] px-4 rounded-full text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition cursor-pointer disabled:cursor-not-allowed ${
-                      cooldownMs > 0
-                        ? 'bg-[#fef9c3]/75 text-[#92400e]'
-                        : 'bg-[#fef08a] hover:bg-[#fde047] text-[#854d0e]'
-                    }`}
-                  >
-                    <Star
-                      className="w-4.5 h-4.5 shrink-0"
-                      weight="fill"
-                      color={cooldownMs > 0 ? '#ca8a04' : '#eab308'}
-                    />
-                    <span className="tabular-nums truncate">
-                      {cooldownMs > 0
-                        ? formatStarCooldown(cooldownMs)
-                        : `ให้ดาว (${formatStarCount(starCount)})`}
-                    </span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleGiveStar()}
+                      disabled={starBusy || cooldownMs > 0}
+                      className={`h-[48px] px-4 rounded-full text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition cursor-pointer disabled:cursor-not-allowed ${
+                        cooldownMs > 0
+                          ? 'bg-[#fef9c3]/75 text-[#92400e]'
+                          : 'bg-[#fef08a] hover:bg-[#fde047] text-[#854d0e]'
+                      }`}
+                    >
+                      <Star
+                        className="w-4.5 h-4.5 shrink-0"
+                        weight="fill"
+                        color={cooldownMs > 0 ? '#ca8a04' : '#eab308'}
+                      />
+                      <span className="tabular-nums truncate">
+                        {cooldownMs > 0
+                          ? formatStarCooldown(cooldownMs)
+                          : `ให้ดาว (${formatStarCount(starCount)})`}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Action Controls Card (28px outer - 10px pad = 18px inner) */}

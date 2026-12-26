@@ -9,6 +9,7 @@ import {
   type AccountSchedules,
 } from '../lib/benchamaSchedule';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { getNotificationPrefs } from '../lib/benchamaNotificationPrefs';
 import {
   getDmPreviewText,
   isDmMessageUnreadFor,
@@ -32,6 +33,15 @@ import { ProfilePreviewProvider } from './ProfilePreviewContext';
 import { SearchUsersTab } from './SearchUsersTab';
 import { TaskFeedTab } from './TaskFeedTab';
 import { ViewportPortal } from './ViewportPortal';
+import { SCROLL_MASK_EVENT, type ScrollMaskDetail } from './FixedHeaderFadeScrim';
+
+const TAB_DEFAULT_SCROLL_MASKS: Record<AppTab, { start: string; end: string }> = {
+  home: { start: '8.75rem', end: '10.5rem' },
+  feed: { start: '8.0rem', end: '9.75rem' },
+  search: { start: '7.6rem', end: '9.25rem' },
+  dm: { start: '4.35rem', end: '6.0rem' },
+  id: { start: '4.25rem', end: '5.75rem' },
+};
 
 interface IncomingDmToast {
   id: string;
@@ -91,6 +101,13 @@ export function HomeView({
 }: HomeViewProps) {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [dmPeerAccountId, setDmPeerAccountId] = useState<string | null>(null);
+  const [accountSubViewIntent, setAccountSubViewIntent] = useState<{
+    subView: 'notifications';
+    nonce: number;
+    fromNotifications?: boolean;
+  } | null>(null);
+  const [reopenNotificationsNonce, setReopenNotificationsNonce] = useState(0);
+  const returnTabAfterNotifRef = useRef<AppTab>('home');
   const unreadDmCount = useDmUnreadCount(account.id);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(() =>
     getTodayAttendance(account.id)
@@ -111,9 +128,37 @@ export function HomeView({
   const dmPeerRef = useRef<string | null>(dmPeerAccountId);
   const seenDmIdsRef = useRef<Set<string> | null>(null);
   const hydratedAtRef = useRef<number>(Date.now());
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const [scrollMaskOverride, setScrollMaskOverride] =
+    useState<ScrollMaskDetail | null>(null);
   const [incomingDmToast, setIncomingDmToast] = useState<IncomingDmToast | null>(
     null
   );
+
+  useEffect(() => {
+    const onMask = (event: Event) => {
+      const detail = (event as CustomEvent<ScrollMaskDetail>).detail;
+      if (!detail) return;
+      if (detail.disabled) {
+        setScrollMaskOverride(detail);
+        return;
+      }
+      if (detail.start === null && detail.end === null) {
+        setScrollMaskOverride(null);
+        return;
+      }
+      setScrollMaskOverride(detail);
+    };
+    window.addEventListener(SCROLL_MASK_EVENT, onMask);
+    return () => window.removeEventListener(SCROLL_MASK_EVENT, onMask);
+  }, []);
+
+  useEffect(() => {
+    setScrollMaskOverride(null);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     accountIdRef.current = account.id;
@@ -232,6 +277,10 @@ export function HomeView({
         .sort((a, b) => b.createdAtMs - a.createdAtMs)[0];
 
       if (!latest) return;
+
+      const prefs = getNotificationPrefs(account.id);
+      if (!prefs.enabled) return;
+      if (latest.sharedCard?.kind === 'mention' ? !prefs.mentions : !prefs.dms) return;
 
       const sender = listAllAccounts().find(
         (u) => u.id === latest.senderAccountId
@@ -360,15 +409,57 @@ export function HomeView({
       onTodayRecordChange={setTodayRecord}
       onOpenDm={handleOpenDm}
     >
-    <NotificationsProvider account={account} onOpenDm={handleOpenDm}>
-    <div className="relative min-h-dvh w-full benchama-backdrop flex flex-col">
+    <NotificationsProvider
+      account={account}
+      onOpenDm={handleOpenDm}
+      onOpenOwnProfile={() => {
+        setDmPeerAccountId(null);
+        setActiveTab('id');
+      }}
+      reopenNonce={reopenNotificationsNonce}
+      onOpenNotificationSettings={() => {
+        returnTabAfterNotifRef.current = activeTabRef.current;
+        setDmPeerAccountId(null);
+        setActiveTab('id');
+        setAccountSubViewIntent({
+          subView: 'notifications',
+          nonce: Date.now(),
+          fromNotifications: true,
+        });
+      }}
+    >
+    {(() => {
+      const baseMask = TAB_DEFAULT_SCROLL_MASKS[activeTab];
+      const isDmThreadOpen = activeTab === 'dm' && dmPeerAccountId !== null;
+      const maskDisabled = isDmThreadOpen || Boolean(scrollMaskOverride?.disabled);
+      const maskStart = scrollMaskOverride?.start ?? baseMask.start;
+      const maskEnd = scrollMaskOverride?.end ?? baseMask.end;
+      const maskGradient = maskDisabled
+        ? undefined
+        : `linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + ${maskStart}), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.42)), #000 calc(env(safe-area-inset-top, 0px) + ${maskEnd}), #000 100%)`;
+
+      return (
+    <div className="relative h-dvh w-full benchama-backdrop flex flex-col overflow-hidden">
       {activeAppBgTexture !== 'none' && (
         <div
           aria-hidden="true"
           className={`benchama-bg-texture benchama-bg-texture--${activeAppBgTexture}`}
         />
       )}
-      <main key={activeTab} className="relative z-10 flex-1 w-full animate-benchama-page">
+      <main
+        ref={mainScrollRef}
+        key={activeTab}
+        data-app-scroll="true"
+        className="fixed inset-0 z-10 overflow-y-auto overflow-x-clip overscroll-y-contain animate-benchama-page"
+        style={
+          maskGradient
+            ? {
+                WebkitMaskImage: maskGradient,
+                maskImage: maskGradient,
+              }
+            : undefined
+        }
+      >
         {activeTab === 'home' && (
           <HomeTab
             account={account}
@@ -421,6 +512,12 @@ export function HomeView({
             onTodayRecordChange={setTodayRecord}
             onOpenDm={handleOpenDm}
             onSignOut={onSignOut}
+            openAccountSubViewIntent={accountSubViewIntent}
+            onConsumeAccountSubViewIntent={() => setAccountSubViewIntent(null)}
+            onReturnToNotifications={() => {
+              setActiveTab(returnTabAfterNotifRef.current);
+              setReopenNotificationsNonce(Date.now());
+            }}
           />
         )}
       </main>
@@ -485,6 +582,8 @@ export function HomeView({
         </ViewportPortal>
       )}
     </div>
+      );
+    })()}
     </NotificationsProvider>
     </ProfilePreviewProvider>
   );

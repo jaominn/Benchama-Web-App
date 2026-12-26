@@ -76,6 +76,17 @@ service cloud.firestore {
     }
 
     // ---------- Entity Validation Blueprints ----------
+    function isValidDataVisibility(dv) {
+      return dv is map
+        && dv.keys().hasOnly([
+          'showAttendance', 'showCompletedTasks', 'showCreatedTasks', 'showPosts'
+        ])
+        && (!('showAttendance' in dv) || dv.showAttendance is bool)
+        && (!('showCompletedTasks' in dv) || dv.showCompletedTasks is bool)
+        && (!('showCreatedTasks' in dv) || dv.showCreatedTasks is bool)
+        && (!('showPosts' in dv) || dv.showPosts is bool);
+    }
+
     function isValidProfile(profile) {
       return profile is map
         && profile.keys().hasAll(['displayName', 'bio', 'avatarDataUrl'])
@@ -83,7 +94,7 @@ service cloud.firestore {
           'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
           'appTheme', 'appBgTexture', 'appLanguage', 'cardFoil', 'cardTexture', 'cardStyle',
-          'studentId', 'showStudentIdOnCard'
+          'studentId', 'showStudentIdOnCard', 'dataVisibility'
         ])
         && profile.displayName is string && profile.displayName.size() <= 60
         && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
@@ -101,7 +112,8 @@ service cloud.firestore {
         && (!('cardTexture' in profile) || isValidCardTexture(profile.cardTexture))
         && (!('cardStyle' in profile) || isValidCardStyle(profile.cardStyle))
         && (!('studentId' in profile) || (profile.studentId is string && profile.studentId.size() <= 32))
-        && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool);
+        && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool)
+        && (!('dataVisibility' in profile) || isValidDataVisibility(profile.dataVisibility));
     }
 
     function isValidAccount(data, docId) {
@@ -412,10 +424,9 @@ service cloud.firestore {
       allow update: if isValidId(accountId)
         && isValidAccount(incoming(), accountId)
         && incoming().id == existing().id
-        && incoming().username == existing().username
-        && incoming().handle == existing().handle
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'handle',
           'profileCompleted', 'profile', 'salt', 'passwordHash', 'resetKeyHash',
           'updatedAt', 'deletedAt', 'lastActiveAt'
         ]);

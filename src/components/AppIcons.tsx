@@ -42,6 +42,7 @@ import {
   LockKey,
   MapPin,
   Microphone,
+  Minus,
   NotePencil,
   Palette,
   Paperclip,
@@ -145,6 +146,8 @@ export { EyeIcon as Eye };
 export const EyeOff = createAppIcon(EyeSlash, 'bold');
 export const Loader2 = createAppIcon(SpinnerGap, 'bold');
 export const LogOut = createAppIcon(SignOut, 'bold');
+export const MinusIcon = createAppIcon(Minus, 'bold');
+export { MinusIcon as Minus };
 export const MoreHorizontal = createAppIcon(DotsThree, 'bold');
 export const PlusIcon = createAppIcon(Plus, 'bold');
 export { PlusIcon as Plus };

@@ -1210,9 +1210,9 @@ export function ClassEntryEditModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer"
+              className="w-[44px] h-[44px] rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer active:scale-95"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" strokeWidth={2.2} />
             </button>
           </div>
 
@@ -1368,7 +1368,7 @@ export function ClassEntryEditModal({
             <div className="pt-2 flex flex-col gap-2">
               <button
                 type="submit"
-                className="w-full h-[44px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[14.5px] font-medium shadow-[0_4px_14px_var(--app-accent-shadow)] transition-colors active:scale-[0.98] cursor-pointer"
+                className="w-full h-[48px] px-5 rounded-full border border-[var(--app-accent-soft)] bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[15px] font-semibold shadow-[0_4px_14px_var(--app-accent-shadow)] transition-colors active:scale-[0.98] cursor-pointer"
               >
                 บันทึก
               </button>
@@ -1377,9 +1377,9 @@ export function ClassEntryEditModal({
                 <button
                   type="button"
                   onClick={onDelete}
-                  className="w-full h-[42px] px-5 rounded-full border border-[#f2c4c8] bg-white hover:bg-[#fff1f2] text-[#b42318] text-[14px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer"
+                  className="w-full h-[48px] px-5 rounded-full border border-[#f2c4c8] bg-white hover:bg-[#fff1f2] text-[#b42318] text-[14.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98] cursor-pointer"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-4.5 h-4.5" />
                   <span>ลบคาบนี้</span>
                 </button>
               )}

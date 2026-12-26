@@ -32,6 +32,8 @@ export interface PostComment {
   id: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
   createdAt: string;
   editedAt?: string;
   hidden?: boolean;
@@ -319,10 +321,14 @@ export function addPostComment(params: {
   postId: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
-  if (!text) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
+  const imageDataUrl = params.imageDataUrl ?? null;
+  const fileAttachment = params.fileAttachment ?? null;
+  if (!text && !imageDataUrl && !fileAttachment) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
   }
 
   const posts = readPosts();
@@ -335,7 +341,9 @@ export function addPostComment(params: {
   const comment: PostComment = {
     id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     accountId: params.accountId,
-    text: text.slice(0, 500),
+    text: text.slice(0, 4000),
+    imageDataUrl,
+    fileAttachment,
     createdAt: new Date().toISOString(),
     reactions: [],
   };
@@ -385,11 +393,10 @@ export function updatePostComment(params: {
   commentId: string;
   accountId: string;
   text: string;
+  imageDataUrl?: string | null;
+  fileAttachment?: PostFileAttachment | null;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
-  if (!text) {
-    return { ok: false, error: 'กรุณากรอกความคิดเห็น' };
-  }
   const posts = readPosts();
   const idx = posts.findIndex((p) => p.id === params.postId);
   if (idx === -1) {
@@ -397,17 +404,33 @@ export function updatePostComment(params: {
   }
   const post = normalizePost(posts[idx]);
   let found = false;
+  let emptyError = false;
   const nextComments = post.comments.map((c) => {
     if (c.id === params.commentId && c.accountId === params.accountId) {
       found = true;
+      const nextImg =
+        params.imageDataUrl !== undefined ? params.imageDataUrl : c.imageDataUrl ?? null;
+      const nextFile =
+        params.fileAttachment !== undefined
+          ? params.fileAttachment
+          : c.fileAttachment ?? null;
+      if (!text && !nextImg && !nextFile) {
+        emptyError = true;
+        return c;
+      }
       return {
         ...c,
-        text: text.slice(0, 500),
+        text: text.slice(0, 4000),
+        imageDataUrl: nextImg,
+        fileAttachment: nextFile,
         editedAt: new Date().toISOString(),
       };
     }
     return c;
   });
+  if (emptyError) {
+    return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบไฟล์' };
+  }
   if (!found) {
     return { ok: false, error: 'แก้ไขได้เฉพาะความคิดเห็นของตัวเองเท่านั้น' };
   }

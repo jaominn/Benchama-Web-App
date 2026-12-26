@@ -7,18 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { CheckCircle2, Send, Share2, Star, X } from './AppIcons';
+import { Send, Share2, Star, X } from './AppIcons';
 import {
+  isOfficialSystemAccount,
   listAllAccounts,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
-import {
-  buildProfileDmCard,
-  buildStarsDmCard,
-  type DmSharedCard,
-} from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   formatStarCooldown,
@@ -31,7 +27,7 @@ import {
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
-import { ShareToDmPickerModal } from './ShareToDmPickerModal';
+import { ShareCardView } from './ShareCardView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { UserPostsSection } from './UserPostsSection';
 import { ViewportPortal } from './ViewportPortal';
@@ -68,20 +64,15 @@ export function ProfilePreviewProvider({
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [fallbackAccount, setFallbackAccount] = useState<BenchamaAccount | null>(null);
   const [accountsVersion, setAccountsVersion] = useState(0);
-  const [sharePickerCard, setSharePickerCard] = useState<DmSharedCard | null>(null);
-  const [shareToast, setShareToast] = useState<{ text: string; peerId: string } | null>(null);
+  const [shareCardTarget, setShareCardTarget] = useState<BenchamaAccount | null>(null);
+  const [isBarStuck, setIsBarStuck] = useState(false);
+  const modalScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => {
       setAccountsVersion((v) => v + 1);
     });
   }, []);
-
-  useEffect(() => {
-    if (!shareToast) return;
-    const t = window.setTimeout(() => setShareToast(null), 3500);
-    return () => window.clearTimeout(t);
-  }, [shareToast]);
 
   const openProfile = useCallback(
     (accountOrId: BenchamaAccount | string | null | undefined) => {
@@ -121,28 +112,46 @@ export function ProfilePreviewProvider({
 
       {selectedUser && (
         <ViewportPortal lockScroll>
-          <div
-            className="fixed inset-0 z-[85] bg-slate-900/35 backdrop-blur-[3px] overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y"
-            role="dialog"
-            aria-modal="true"
-            aria-label="การ์ด BenchamaID ของผู้ใช้"
-            onClick={closeProfile}
-          >
-            <div className="min-h-full w-full flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6">
-              <div
-                className="my-auto w-full max-w-[440px] min-w-0 py-1 pb-8 animate-benchama-modal"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="sticky top-2 z-30 flex justify-end mb-3 pointer-events-none">
-                  <button
-                    type="button"
-                    onClick={closeProfile}
-                    aria-label="ปิดหน้าต่าง"
-                    className="pointer-events-auto w-10 h-10 rounded-full bg-white/95 hover:bg-white shadow-md flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.95] transition-transform"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
+          <div className="fixed inset-0 z-[85] bg-slate-900/35 backdrop-blur-[3px]">
+            {/* Fixed top-right close button above scroll fade mask */}
+            <div
+              className="fixed inset-x-0 top-0 z-[88] pointer-events-none px-4 sm:px-6"
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+            >
+              <div className="w-full max-w-[440px] mx-auto flex justify-end">
+                <button
+                  type="button"
+                  onClick={closeProfile}
+                  aria-label="ปิดหน้าต่าง"
+                  className="pointer-events-auto w-[44px] h-[44px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.14)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.94] transition-all"
+                >
+                  <X className="w-5 h-5" strokeWidth={2.3} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={modalScrollRef}
+              className="fixed inset-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y"
+              style={{
+                WebkitMaskImage: isBarStuck
+                  ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 6.5rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 7.2rem), #000 calc(env(safe-area-inset-top, 0px) + 8.0rem), #000 100%)'
+                  : 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 2.8rem), rgba(0, 0, 0, 0.4) calc(env(safe-area-inset-top, 0px) + 3.6rem), #000 calc(env(safe-area-inset-top, 0px) + 4.8rem), #000 100%)',
+                maskImage: isBarStuck
+                  ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 6.5rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 7.2rem), #000 calc(env(safe-area-inset-top, 0px) + 8.0rem), #000 100%)'
+                  : 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 2.8rem), rgba(0, 0, 0, 0.4) calc(env(safe-area-inset-top, 0px) + 3.6rem), #000 calc(env(safe-area-inset-top, 0px) + 4.8rem), #000 100%)',
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="การ์ด BenchamaID ของผู้ใช้"
+              onClick={closeProfile}
+            >
+              <div className="min-h-full w-full flex flex-col items-center justify-start p-4 sm:p-6">
+                <div
+                  className="w-full max-w-[440px] min-w-0 pb-12 animate-benchama-modal"
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 3.6rem)' }}
+                  onClick={(e) => e.stopPropagation()}
+                >
 
                 <StudentIdCard3D
                   account={selectedUser}
@@ -152,133 +161,120 @@ export function ProfilePreviewProvider({
                 />
 
                 {selectedUser.id !== currentAccount.id ? (
-                  <div className="mt-3 space-y-2.5">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <ProfileGiveStarBar
-                        fromAccountId={currentAccount.id}
-                        targetAccountId={selectedUser.id}
-                      />
+                  isOfficialSystemAccount(selectedUser.handle) ? (
+                    <div className="mt-3">
                       <button
                         type="button"
-                        onClick={() => {
-                          const targetId = selectedUser.id;
-                          closeProfile();
-                          onOpenDm?.(targetId);
-                        }}
-                        className="w-full h-[50px] px-4 rounded-[22px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[15px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                        onClick={() => setShareCardTarget(selectedUser)}
+                        className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
                       >
-                        <Send
-                          className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                        <Share2
+                          className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0"
                           strokeWidth={2.2}
                         />
-                        <span>ส่งข้อความ</span>
+                        <span>แชร์โปรไฟล์</span>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
-                      className="w-full h-[46px] px-4 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <Share2
-                        className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                        strokeWidth={2.2}
-                      />
-                      <span>แชร์การ์ดเข้า DM</span>
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <ProfileGiveStarBar
+                          fromAccountId={currentAccount.id}
+                          targetAccountId={selectedUser.id}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = selectedUser.id;
+                            closeProfile();
+                            onOpenDm?.(targetId);
+                          }}
+                          className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                        >
+                          <Send
+                            className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                            strokeWidth={2.2}
+                          />
+                          <span>ส่งข้อความ</span>
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShareCardTarget(selectedUser)}
+                        className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                      >
+                        <Share2
+                          className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                          strokeWidth={2.2}
+                        />
+                        <span>แชร์โปรไฟล์</span>
+                      </button>
+                    </div>
+                  )
                 ) : (
-                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <div className="mt-3">
                     <button
                       type="button"
-                      onClick={() => setSharePickerCard(buildProfileDmCard(selectedUser))}
-                      className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                      onClick={() => setShareCardTarget(selectedUser)}
+                      className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
                     >
                       <Share2
                         className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
                         strokeWidth={2.2}
                       />
-                      <span>แชร์การ์ดเข้า DM</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSharePickerCard(buildStarsDmCard(selectedUser))}
-                      className="w-full h-[48px] px-3.5 rounded-[20px] bg-white hover:bg-[#fffdf0] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <Star
-                        className="w-[17px] h-[17px] shrink-0"
-                        fill="#facc15"
-                        stroke="none"
-                      />
-                      <span>แชร์ค่าดาวเข้า DM</span>
+                      <span>แชร์โปรไฟล์</span>
                     </button>
                   </div>
                 )}
 
-                <ActivityOverviewCard
-                  account={selectedUser}
-                  isOwner={selectedUser.id === currentAccount.id}
-                  onDataChanged={
-                    selectedUser.id === currentAccount.id ? onTodayRecordChange : undefined
-                  }
-                  refreshSignal={
-                    selectedUser.id === currentAccount.id ? todayRecord?.updatedAt : undefined
-                  }
-                />
+                {!isOfficialSystemAccount(selectedUser.handle) && (
+                  <ActivityOverviewCard
+                    account={selectedUser}
+                    isOwner={selectedUser.id === currentAccount.id}
+                    viewerAccount={currentAccount}
+                    compactMobile
+                    onDataChanged={
+                      selectedUser.id === currentAccount.id ? onTodayRecordChange : undefined
+                    }
+                    refreshSignal={
+                      selectedUser.id === currentAccount.id ? todayRecord?.updatedAt : undefined
+                    }
+                  />
+                )}
                 <UserPostsSection
                   targetAccount={selectedUser}
                   viewerAccount={currentAccount}
+                  enableStickyBar
+                  scrollContainerRef={modalScrollRef}
+                  stickyOffsetPx={64}
+                  portalZClass="z-[86]"
+                  onStickyChange={setIsBarStuck}
                 />
+                </div>
               </div>
             </div>
           </div>
         </ViewportPortal>
       )}
 
-      {sharePickerCard && (
-        <ShareToDmPickerModal
-          currentAccount={currentAccount}
-          sharedCard={sharePickerCard}
-          onClose={() => setSharePickerCard(null)}
-          onSent={(peer) => {
-            const peerName = peer.profile.displayName || peer.handle;
-            setSharePickerCard(null);
-            setShareToast({
-              text: `แชร์ให้ ${peerName} แล้ว`,
-              peerId: peer.id,
-            });
-          }}
+      {shareCardTarget && (
+        <ShareCardView
+          account={shareCardTarget}
+          viewerAccount={currentAccount}
+          todayRecord={shareCardTarget.id === currentAccount.id ? todayRecord : undefined}
+          onClose={() => setShareCardTarget(null)}
+          onOpenDm={
+            onOpenDm
+              ? (peerId) => {
+                  setShareCardTarget(null);
+                  closeProfile();
+                  onOpenDm(peerId);
+                }
+              : undefined
+          }
         />
       )}
 
-      {shareToast && (
-        <ViewportPortal>
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed left-1/2 -translate-x-1/2 z-[100] px-4 max-w-[calc(100vw-2rem)]"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)' }}
-          >
-            <div className="animate-benchama-modal rounded-full bg-[#166534] text-white pl-4 pr-2.5 py-2 shadow-[0_14px_34px_rgba(22,101,52,0.34)] flex items-center gap-2.5 text-[14px] font-semibold whitespace-nowrap">
-              <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={2.5} />
-              <span>{shareToast.text}</span>
-              {onOpenDm && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetId = shareToast.peerId;
-                    setShareToast(null);
-                    closeProfile();
-                    onOpenDm(targetId);
-                  }}
-                  className="h-7 px-3 rounded-full bg-white/20 hover:bg-white/30 text-[12.5px] font-bold transition-colors cursor-pointer"
-                >
-                  เปิดแชต
-                </button>
-              )}
-            </div>
-          </div>
-        </ViewportPortal>
-      )}
     </ProfilePreviewContext.Provider>
   );
 }
@@ -312,7 +308,7 @@ function ProfileGiveStarBar({
     const timer = window.setInterval(() => {
       const next = getStarCooldownRemainingMs(fromAccountId, targetAccountId);
       setRemainingMs(next);
-    }, 1000);
+    }, 30_000);
     return () => window.clearInterval(timer);
   }, [remainingMs > 0, fromAccountId, targetAccountId]);
 
@@ -338,7 +334,7 @@ function ProfileGiveStarBar({
       type="button"
       onClick={() => void handleGiveStar()}
       disabled={isCoolingDown}
-      className={`w-full h-[50px] px-4 rounded-[22px] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[15px] font-bold transition-all ${
+      className={`w-full h-[48px] px-4 rounded-full shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-1.5 text-[14.5px] font-bold transition-all ${
         isCoolingDown
           ? 'bg-white/75 text-[#7c8c9e] cursor-not-allowed'
           : 'bg-white hover:bg-[#fffdf0] text-[#1f2937] active:scale-[0.97] cursor-pointer'

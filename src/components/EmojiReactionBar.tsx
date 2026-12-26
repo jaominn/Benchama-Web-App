@@ -12,6 +12,7 @@ import {
   type EmojiReaction,
   type UserReactionPrefs,
 } from '../lib/benchamaReactions';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
 interface EmojiReactionControlProps {
@@ -518,8 +519,12 @@ export function EmojiReactionControl({
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-[14.5px] font-semibold text-[#2b3036] truncate">
-                            {name}
+                          <p className="text-[14.5px] font-semibold text-[#2b3036] flex items-center gap-1 min-w-0">
+                            <span className="truncate">{name}</span>
+                            <VerifiedBadge
+                              handle={u?.handle}
+                              className="w-[14px] h-[14px]"
+                            />
                           </p>
                           {u?.handle && (
                             <p className="text-[12px] text-[#6d7e91] truncate">

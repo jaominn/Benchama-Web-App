@@ -1,9 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { AlertCircle, ArrowLeft, Cake, IdCard, Loader2 } from './AppIcons';
+import { AlertCircle, ArrowLeft, Loader2 } from './AppIcons';
 import {
   formatClassLabel,
   formatRoomSyncCode,
-  formatThaiBirthday,
 } from '../lib/benchamaAuth';
 import {
   ATTENDANCE_META,
@@ -23,6 +22,7 @@ import {
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { StudentIdCard3D } from './StudentIdCard3D';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface PublicCardViewProps {
   code: string | null;
@@ -143,7 +143,6 @@ export function PublicCardView({
   const { account, todayRecord } = snapshotToAccount(snapshot);
   const classroom = formatClassLabel(account.profile, account.handle);
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
-  const birthdayLabel = formatThaiBirthday(account.profile.birthday);
 
   return (
     <main
@@ -216,8 +215,12 @@ export function PublicCardView({
         <section className="rounded-[28px] bg-white/92 backdrop-blur-md shadow-[0_14px_36px_rgba(15,23,42,0.12)] px-6 py-5 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-[20px] font-bold text-[#222831] truncate">
-                {snapshot.displayName}
+              <h1 className="text-[20px] font-bold text-[#222831] flex items-center gap-1.5 min-w-0">
+                <span className="truncate">{snapshot.displayName}</span>
+                <VerifiedBadge
+                  handle={snapshot.handle}
+                  className="w-[18px] h-[18px]"
+                />
               </h1>
               <p className="text-[14px] text-[#5f7690] truncate">
                 @{snapshot.handle}
@@ -234,20 +237,6 @@ export function PublicCardView({
           {snapshot.bio && (
             <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
               {snapshot.bio}
-            </p>
-          )}
-
-          {snapshot.showStudentIdOnCard && snapshot.studentId?.trim() && (
-            <p className="inline-flex items-center gap-1.5 mr-3 text-[13px] font-semibold text-[#334155] tabular-nums">
-              <IdCard className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
-              <span>เลขบัตร {snapshot.studentId.trim()}</span>
-            </p>
-          )}
-
-          {birthdayLabel && (
-            <p className="inline-flex items-center gap-1.5 text-[13px] text-[#4e6073] tabular-nums">
-              <Cake className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
-              <span>วันเกิด {birthdayLabel}</span>
             </p>
           )}
 

@@ -20,7 +20,9 @@ const DAMPING = 0.56;
 const MIN_REFRESH_MS = 550;
 
 function getScrollTop(): number {
+  const scroller = document.querySelector<HTMLElement>('[data-app-scroll="true"]');
   return Math.max(
+    scroller?.scrollTop || 0,
     window.scrollY || 0,
     document.documentElement.scrollTop || 0,
     document.body.scrollTop || 0

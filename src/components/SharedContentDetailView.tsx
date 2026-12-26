@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
-  Check,
   CheckCircle2,
   ChevronLeft,
   ClipboardList,
   Download,
   FileText,
   Globe,
-  Link2,
   MessageCircle,
   MessageSquareText,
   Share2,
@@ -65,11 +63,11 @@ import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   buildPostShareUrl,
   buildTaskShareUrl,
-  copyTextToClipboard,
 } from '../lib/benchamaShare';
-import { CommentsModal } from './CommentsModal';
+import { VerifiedBadge } from './VerifiedBadge';
 import { DmSharedCardBubble } from './DmSharedCardView';
 import { EmojiReactionControl } from './EmojiReactionBar';
+import { RichCommentsSection } from './RichCommentsSection';
 import { RichTextContent } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
@@ -79,6 +77,7 @@ interface SharedContentDetailViewProps {
   kind: 'post' | 'task';
   contentId: string;
   viewerAccount: BenchamaAccount | null;
+  countShareOnLoad?: boolean;
   onClose: () => void;
   onOpenProfile?: (accountOrId: BenchamaAccount | string) => void;
   onOpenRelated?: (kind: 'post' | 'task', id: string) => void;
@@ -88,6 +87,7 @@ export function SharedContentDetailView({
   kind,
   contentId,
   viewerAccount,
+  countShareOnLoad = false,
   onClose,
   onOpenProfile,
   onOpenRelated,
@@ -105,12 +105,12 @@ export function SharedContentDetailView({
   const [posts, setPosts] = useState<DiscussionPost[]>(() => listPosts());
   const [tasks, setTasks] = useState<TaskItem[]>(() => listTasks());
   const [accountsVersion, setAccountsVersion] = useState(0);
-  const [commentsOpen, setCommentsOpen] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCompletions, setShowCompletions] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const commentsSectionRef = useRef<HTMLDivElement | null>(null);
+  const shareCountedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const syncPosts = () => setPosts(listPosts());
@@ -143,20 +143,14 @@ export function SharedContentDetailView({
   }, [notice]);
 
   useEffect(() => {
-    if (!copiedLink) return;
-    const t = window.setTimeout(() => setCopiedLink(false), 2200);
-    return () => window.clearTimeout(t);
-  }, [copiedLink]);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !commentsOpen && !showShareModal && !lightboxImage) {
+      if (e.key === 'Escape' && !showShareModal && !lightboxImage) {
         onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, commentsOpen, showShareModal, lightboxImage]);
+  }, [onClose, showShareModal, lightboxImage]);
 
   const { accountsList, accountsMap } = useMemo(() => {
     void accountsVersion;
@@ -215,20 +209,31 @@ export function SharedContentDetailView({
     return null;
   }, [kind, post, task, accountsMap]);
 
-  const handleCopyLink = async () => {
-    const ok = await copyTextToClipboard(shareUrl);
-    if (!ok) {
-      setNotice('ไม่สามารถคัดลอกลิงก์ได้');
-      return;
+  // Count share once per session when someone opens this post/task via a shared link URL
+  const loadedEntityExists = kind === 'post' ? Boolean(post) : Boolean(task);
+  useEffect(() => {
+    if (!countShareOnLoad || !loadedEntityExists) return;
+    const key = `${kind}:${contentId}`;
+    if (shareCountedRef.current === key) return;
+    shareCountedRef.current = key;
+    const storageKey = `benchamaid_shared_visit_${key}`;
+    try {
+      if (sessionStorage.getItem(storageKey)) return;
+      sessionStorage.setItem(storageKey, '1');
+    } catch {
+      // Ignore storage restrictions
     }
-    if (kind === 'post' && post) {
-      setPosts(incrementPostShareCount(post.id));
-    } else if (kind === 'task' && task) {
-      setTasks(incrementTaskShareCount(task.id));
+    if (kind === 'post') {
+      setPosts(incrementPostShareCount(contentId));
+    } else {
+      setTasks(incrementTaskShareCount(contentId));
     }
-    setCopiedLink(true);
-    setNotice('คัดลอกลิงก์แล้ว');
+  }, [countShareOnLoad, loadedEntityExists, kind, contentId]);
+
+  const scrollToComments = () => {
+    commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  void shareUrl;
 
   const isMissing = (kind === 'post' && !post) || (kind === 'task' && !task);
   const headerTitle = kind === 'post' ? 'โพสต์พูดคุย' : 'รายละเอียดงาน';
@@ -272,39 +277,7 @@ export function SharedContentDetailView({
             </h1>
           </div>
 
-          {!isMissing ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (viewerAccount) {
-                  setShowShareModal(true);
-                } else {
-                  void handleCopyLink();
-                }
-              }}
-              aria-label={viewerAccount ? 'แชร์' : 'คัดลอกลิงก์'}
-              className="pointer-events-auto h-10 px-3 rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] text-[var(--app-accent)] text-[13.5px] font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
-            >
-              {copiedLink ? (
-                <>
-                  <Check className="w-4 h-4 text-[#16a34a]" strokeWidth={2.4} />
-                  <span className="text-[#16a34a]">คัดลอกแล้ว</span>
-                </>
-              ) : viewerAccount ? (
-                <>
-                  <Share2 className="w-4 h-4" strokeWidth={2.2} />
-                  <span>แชร์</span>
-                </>
-              ) : (
-                <>
-                  <Link2 className="w-4 h-4" strokeWidth={2.2} />
-                  <span>คัดลอก</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <span className="w-[48px] shrink-0" aria-hidden="true" />
-          )}
+          <span className="w-[48px] shrink-0" aria-hidden="true" />
         </div>
       </header>
 
@@ -338,7 +311,6 @@ export function SharedContentDetailView({
             const authorName = author?.profile.displayName || author?.handle || 'ผู้ใช้';
             const authorClass = author ? formatClassLabel(author.profile, author.handle) : '';
             const readOnlyReactions = groupReactionsReadOnly(post.reactions);
-            const visibleReadOnlyComments = post.comments.filter((c) => !c.hidden);
 
             return (
               <div className="space-y-4">
@@ -370,13 +342,17 @@ export function SharedContentDetailView({
                         type="button"
                         disabled={!viewerAccount}
                         onClick={() => handleOpenProfile(author ?? post.createdByAccountId)}
-                        className={`text-[16px] font-bold text-[#1e293b] leading-snug truncate block text-left ${
+                        className={`text-[16px] font-bold text-[#1e293b] leading-snug inline-flex items-center gap-1.5 max-w-full min-w-0 text-left ${
                           viewerAccount
                             ? 'hover:text-[var(--app-accent)] hover:underline underline-offset-2 cursor-pointer'
                             : 'cursor-default'
                         }`}
                       >
-                        {authorName}
+                        <span className="truncate">{authorName}</span>
+                        <VerifiedBadge
+                          handle={author?.handle}
+                          className="w-4 h-4"
+                        />
                       </button>
                       <p className="text-[12.5px] text-[#64748b] truncate tabular-nums">
                         {author?.handle ? `@${author.handle}` : ''}
@@ -451,7 +427,7 @@ export function SharedContentDetailView({
                             </span>
                             <div className="min-w-0 flex-1">
                               <p className="text-[11.5px] font-semibold text-[#b45309]">
-                                งานที่แนบ · {attachedTask.subject}
+                                งานที่แนบ{attachedTask.subject.trim() ? ` · ${attachedTask.subject}` : ''}
                               </p>
                               <p className="text-[15px] font-bold text-[#1e293b] break-words">
                                 {attachedTask.title}
@@ -502,7 +478,6 @@ export function SharedContentDetailView({
                         onReact={(emoji) =>
                           setPosts(togglePostReaction(post.id, viewerAccount.id, emoji))
                         }
-                        label="แสดงความรู้สึก"
                       />
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -519,88 +494,95 @@ export function SharedContentDetailView({
                     )}
 
                     <div className="flex items-center gap-1.5">
-                      {viewerAccount && (
-                        <button
-                          type="button"
-                          onClick={() => setCommentsOpen(true)}
-                          className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          <span>{post.comments.length}</span>
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => void handleCopyLink()}
-                        className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        onClick={scrollToComments}
+                        aria-label={
+                          post.comments.length > 0
+                            ? `ความคิดเห็น ${post.comments.length}`
+                            : 'ความคิดเห็น'
+                        }
+                        className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                       >
-                        {copiedLink ? (
-                          <Check className="w-4 h-4 text-[#16a34a]" />
-                        ) : (
-                          <Link2 className="w-4 h-4" />
-                        )}
-                        <span className={copiedLink ? 'text-[#16a34a]' : ''}>
-                          {copiedLink ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
-                        </span>
+                        <MessageCircle className="w-[18px] h-[18px]" />
+                        {post.comments.length > 0 && <span>{post.comments.length}</span>}
                       </button>
                       {viewerAccount && (
                         <button
                           type="button"
                           onClick={() => setShowShareModal(true)}
-                          className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                          aria-label={
+                            (post.shareCount ?? 0) > 0
+                              ? `แชร์โพสต์ (${post.shareCount})`
+                              : 'แชร์โพสต์'
+                          }
+                          className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                         >
-                          <Share2 className="w-4 h-4" />
-                          <span>{post.shareCount ?? 0}</span>
+                          <Share2 className="w-[18px] h-[18px]" />
+                          {(post.shareCount ?? 0) > 0 && <span>{post.shareCount}</span>}
                         </button>
                       )}
                     </div>
                   </div>
                 </article>
 
-                {/* Read-only comment preview when signed out OR quick prompt button when signed in */}
-                {viewerAccount ? (
-                  <button
-                    type="button"
-                    onClick={() => setCommentsOpen(true)}
-                    className="w-full benchama-card px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#f8fbff] transition-colors text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 text-[14.5px] font-semibold text-[#334155]">
-                      <MessageCircle className="w-5 h-5 text-[var(--app-accent)]" />
-                      <span>ความคิดเห็น ({post.comments.length})</span>
-                    </div>
-                    <span className="text-[13px] font-semibold text-[var(--app-accent)]">
-                      ดู / เขียนเพิ่ม
-                    </span>
-                  </button>
-                ) : (
-                  visibleReadOnlyComments.length > 0 && (
-                    <section className="benchama-card p-5 space-y-3">
-                      <h2 className="text-[15px] font-bold text-[#1e293b]">
-                        ความคิดเห็น ({visibleReadOnlyComments.length})
-                      </h2>
-                      <ul className="space-y-2.5">
-                        {visibleReadOnlyComments.map((c) => {
-                          const cAuthor = accountsMap.get(c.accountId);
-                          const cName =
-                            cAuthor?.profile.displayName || cAuthor?.handle || 'ผู้ใช้';
-                          return (
-                            <li
-                              key={c.id}
-                              className="rounded-2xl bg-[#f4f7fb] px-3.5 py-2.5"
-                            >
-                              <p className="text-[13px] font-bold text-[#1e293b]">
-                                {cName}
-                              </p>
-                              <p className="text-[13.5px] text-[#334155] whitespace-pre-wrap break-words">
-                                {c.text}
-                              </p>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  )
-                )}
+                {/* Inline Rich Comments Section */}
+                <div ref={commentsSectionRef}>
+                  <RichCommentsSection
+                    sourceType="post"
+                    sourceId={post.id}
+                    ownerAccountId={post.createdByAccountId}
+                    viewerAccount={viewerAccount}
+                    comments={post.comments}
+                    accountsList={accountsList}
+                    accountsMap={accountsMap}
+                    onAddComment={(payload) => {
+                      if (!viewerAccount) return;
+                      const res = addPostComment({
+                        postId: post.id,
+                        accountId: viewerAccount.id,
+                        text: payload.text,
+                        imageDataUrl: payload.imageDataUrl,
+                        fileAttachment: payload.fileAttachment,
+                      });
+                      if (res.ok) setPosts(res.posts);
+                    }}
+                    onUpdateComment={(commentId, payload) => {
+                      if (!viewerAccount) return;
+                      const res = updatePostComment({
+                        postId: post.id,
+                        commentId,
+                        accountId: viewerAccount.id,
+                        text: payload.text,
+                        imageDataUrl: payload.imageDataUrl,
+                        fileAttachment: payload.fileAttachment,
+                      });
+                      if (res.ok) setPosts(res.posts);
+                    }}
+                    onDeleteComment={(commentId) => {
+                      if (!viewerAccount) return;
+                      setPosts(deletePostComment(post.id, commentId, viewerAccount.id));
+                    }}
+                    onToggleHideComment={(commentId) => {
+                      if (!viewerAccount) return;
+                      setPosts(
+                        toggleHidePostComment({
+                          postId: post.id,
+                          commentId,
+                          accountId: viewerAccount.id,
+                        })
+                      );
+                    }}
+                    onReactComment={(commentId, emoji) => {
+                      if (!viewerAccount) return;
+                      setPosts(
+                        toggleCommentReaction(post.id, commentId, viewerAccount.id, emoji)
+                      );
+                    }}
+                    onOpenImage={(url) => setLightboxImage(url)}
+                    onOpenProfile={handleOpenProfile}
+                  />
+                </div>
               </div>
             );
           })()
@@ -616,24 +598,30 @@ export function SharedContentDetailView({
               : false;
             const taskComments = task.comments ?? [];
             const readOnlyReactions = groupReactionsReadOnly(task.reactions ?? []);
-            const visibleReadOnlyComments = taskComments.filter((c) => !c.hidden);
 
             return (
               <div className="space-y-4">
                 <article className="benchama-card animate-benchama-card p-5 sm:p-6">
                   {/* Meta pills */}
-                  <div className="flex flex-wrap items-center gap-2 mb-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] text-[#92400e] px-3 py-1 text-[12.5px] font-semibold">
-                      <ClipboardList className="w-3.5 h-3.5" />
-                      <span>{task.subject}</span>
-                    </span>
-                    {task.isPublic && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#eff6ff] text-[#1d4ed8] px-2.5 py-1 text-[12px] font-semibold">
-                        <Globe className="w-3.5 h-3.5" />
-                        <span>สาธารณะ</span>
-                      </span>
-                    )}
-                  </div>
+                  {(task.subject.trim() || task.isPublic) && (
+                    <div className="flex flex-wrap items-center gap-2 mb-3">
+                      {task.subject.trim() && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fef3c7] text-[#92400e] px-3 py-1 text-[12.5px] font-semibold">
+                          <ClipboardList className="w-3.5 h-3.5" />
+                          <span>{task.subject}</span>
+                        </span>
+                      )}
+                      {task.isPublic && (
+                        <span
+                          title="สาธารณะ"
+                          aria-label="สาธารณะ"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#ecfdf5] text-[#047857]"
+                        >
+                          <Globe className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Title */}
                   <h2 className="text-[22px] sm:text-[24px] font-bold text-[#1e293b] leading-snug break-words">
@@ -678,11 +666,15 @@ export function SharedContentDetailView({
                         type="button"
                         disabled={!viewerAccount}
                         onClick={() => handleOpenProfile(creator ?? task.createdByAccountId)}
-                        className={`text-[14px] font-bold text-[#1e293b] truncate block text-left ${
+                        className={`text-[14px] font-bold text-[#1e293b] inline-flex items-center gap-1 max-w-full min-w-0 text-left ${
                           viewerAccount ? 'hover:text-[var(--app-accent)] hover:underline cursor-pointer' : 'cursor-default'
                         }`}
                       >
-                        {creatorName}
+                        <span className="truncate">{creatorName}</span>
+                        <VerifiedBadge
+                          handle={creator?.handle}
+                          className="w-[14px] h-[14px]"
+                        />
                       </button>
                       <p className="text-[12px] text-[#64748b] truncate tabular-nums">
                         {creator?.handle ? `@${creator.handle}` : ''}
@@ -777,8 +769,12 @@ export function SharedContentDetailView({
                                     )}
                                   </div>
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-[13.5px] font-semibold text-[#1e293b] truncate">
-                                      {name}
+                                    <p className="text-[13.5px] font-semibold text-[#1e293b] flex items-center gap-1 min-w-0">
+                                      <span className="truncate">{name}</span>
+                                      <VerifiedBadge
+                                        handle={acc?.handle}
+                                        className="w-[14px] h-[14px]"
+                                      />
                                     </p>
                                     <p className="text-[11.5px] text-[#64748b] tabular-nums">
                                       {formatThaiDateTimeShort(c.completedAt)}
@@ -803,7 +799,6 @@ export function SharedContentDetailView({
                         onReact={(emoji) =>
                           setTasks(toggleTaskReaction(task.id, viewerAccount.id, emoji))
                         }
-                        label="แสดงความรู้สึก"
                       />
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -820,193 +815,100 @@ export function SharedContentDetailView({
                     )}
 
                     <div className="flex items-center gap-1.5">
-                      {viewerAccount && (
-                        <button
-                          type="button"
-                          onClick={() => setCommentsOpen(true)}
-                          className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                        >
-                          <MessageCircle className="w-4 h-4" />
-                          <span>{taskComments.length}</span>
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => void handleCopyLink()}
-                        className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        onClick={scrollToComments}
+                        aria-label={
+                          taskComments.length > 0
+                            ? `ความคิดเห็น ${taskComments.length}`
+                            : 'ความคิดเห็น'
+                        }
+                        className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                       >
-                        {copiedLink ? (
-                          <Check className="w-4 h-4 text-[#16a34a]" />
-                        ) : (
-                          <Link2 className="w-4 h-4" />
-                        )}
-                        <span className={copiedLink ? 'text-[#16a34a]' : ''}>
-                          {copiedLink ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์'}
-                        </span>
+                        <MessageCircle className="w-[18px] h-[18px]" />
+                        {taskComments.length > 0 && <span>{taskComments.length}</span>}
                       </button>
                       {viewerAccount && (
                         <button
                           type="button"
                           onClick={() => setShowShareModal(true)}
-                          className="h-[36px] px-3 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                          aria-label={
+                            (task.shareCount ?? 0) > 0
+                              ? `แชร์งาน (${task.shareCount})`
+                              : 'แชร์งาน'
+                          }
+                          className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                         >
-                          <Share2 className="w-4 h-4" />
-                          <span>{task.shareCount ?? 0}</span>
+                          <Share2 className="w-[18px] h-[18px]" />
+                          {(task.shareCount ?? 0) > 0 && <span>{task.shareCount}</span>}
                         </button>
                       )}
                     </div>
                   </div>
                 </article>
 
-                {viewerAccount ? (
-                  <button
-                    type="button"
-                    onClick={() => setCommentsOpen(true)}
-                    className="w-full benchama-card px-5 py-4 flex items-center justify-between gap-3 hover:bg-[#f8fbff] transition-colors text-left cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 text-[14.5px] font-semibold text-[#334155]">
-                      <MessageCircle className="w-5 h-5 text-[var(--app-accent)]" />
-                      <span>ความคิดเห็น ({taskComments.length})</span>
-                    </div>
-                    <span className="text-[13px] font-semibold text-[var(--app-accent)]">
-                      ดู / เขียนเพิ่ม
-                    </span>
-                  </button>
-                ) : (
-                  visibleReadOnlyComments.length > 0 && (
-                    <section className="benchama-card p-5 space-y-3">
-                      <h2 className="text-[15px] font-bold text-[#1e293b]">
-                        ความคิดเห็น ({visibleReadOnlyComments.length})
-                      </h2>
-                      <ul className="space-y-2.5">
-                        {visibleReadOnlyComments.map((c) => {
-                          const cAuthor = accountsMap.get(c.accountId);
-                          const cName =
-                            cAuthor?.profile.displayName || cAuthor?.handle || 'ผู้ใช้';
-                          return (
-                            <li
-                              key={c.id}
-                              className="rounded-2xl bg-[#f4f7fb] px-3.5 py-2.5"
-                            >
-                              <p className="text-[13px] font-bold text-[#1e293b]">
-                                {cName}
-                              </p>
-                              <p className="text-[13.5px] text-[#334155] whitespace-pre-wrap break-words">
-                                {c.text}
-                              </p>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  )
-                )}
+                {/* Inline Rich Comments Section for Task */}
+                <div ref={commentsSectionRef}>
+                  <RichCommentsSection
+                    sourceType="task"
+                    sourceId={task.id}
+                    ownerAccountId={task.createdByAccountId}
+                    viewerAccount={viewerAccount}
+                    comments={taskComments}
+                    accountsList={accountsList}
+                    accountsMap={accountsMap}
+                    onAddComment={(payload) => {
+                      if (!viewerAccount) return;
+                      const res = addTaskComment({
+                        taskId: task.id,
+                        accountId: viewerAccount.id,
+                        text: payload.text,
+                        imageDataUrl: payload.imageDataUrl,
+                        fileAttachment: payload.fileAttachment,
+                      });
+                      if (res.ok) setTasks(res.tasks);
+                    }}
+                    onUpdateComment={(commentId, payload) => {
+                      if (!viewerAccount) return;
+                      const res = updateTaskComment({
+                        taskId: task.id,
+                        commentId,
+                        accountId: viewerAccount.id,
+                        text: payload.text,
+                        imageDataUrl: payload.imageDataUrl,
+                        fileAttachment: payload.fileAttachment,
+                      });
+                      if (res.ok) setTasks(res.tasks);
+                    }}
+                    onDeleteComment={(commentId) => {
+                      if (!viewerAccount) return;
+                      setTasks(deleteTaskComment(task.id, commentId, viewerAccount.id));
+                    }}
+                    onToggleHideComment={(commentId) => {
+                      if (!viewerAccount) return;
+                      setTasks(
+                        toggleHideTaskComment({
+                          taskId: task.id,
+                          commentId,
+                          accountId: viewerAccount.id,
+                        })
+                      );
+                    }}
+                    onReactComment={(commentId, emoji) => {
+                      if (!viewerAccount) return;
+                      setTasks(
+                        toggleTaskCommentReaction(task.id, commentId, viewerAccount.id, emoji)
+                      );
+                    }}
+                    onOpenImage={(url) => setLightboxImage(url)}
+                    onOpenProfile={handleOpenProfile}
+                  />
+                </div>
               </div>
             );
           })()
         ) : null}
       </div>
-
-      {/* Comments Popup Modal (signed in) */}
-      {viewerAccount && kind === 'post' && post && (
-        <CommentsModal
-          open={commentsOpen}
-          onClose={() => setCommentsOpen(false)}
-          title="โพสต์พูดคุย"
-          subtitle={post.text.slice(0, 80) || undefined}
-          sourceType="post"
-          sourceId={post.id}
-          ownerAccountId={post.createdByAccountId}
-          currentAccount={viewerAccount}
-          comments={post.comments}
-          accountsList={accountsList}
-          accountsMap={accountsMap}
-          onAddComment={(text) => {
-            const res = addPostComment({
-              postId: post.id,
-              accountId: viewerAccount.id,
-              text,
-            });
-            if (res.ok) setPosts(res.posts);
-          }}
-          onUpdateComment={(commentId, text) => {
-            const res = updatePostComment({
-              postId: post.id,
-              commentId,
-              accountId: viewerAccount.id,
-              text,
-            });
-            if (res.ok) setPosts(res.posts);
-          }}
-          onDeleteComment={(commentId) => {
-            setPosts(deletePostComment(post.id, commentId, viewerAccount.id));
-          }}
-          onToggleHideComment={(commentId) => {
-            setPosts(
-              toggleHidePostComment({
-                postId: post.id,
-                commentId,
-                accountId: viewerAccount.id,
-              })
-            );
-          }}
-          onReactComment={(commentId, emoji) => {
-            setPosts(
-              toggleCommentReaction(post.id, commentId, viewerAccount.id, emoji)
-            );
-          }}
-        />
-      )}
-
-      {viewerAccount && kind === 'task' && task && (
-        <CommentsModal
-          open={commentsOpen}
-          onClose={() => setCommentsOpen(false)}
-          title={task.title}
-          subtitle={task.subject}
-          sourceType="task"
-          sourceId={task.id}
-          ownerAccountId={task.createdByAccountId}
-          currentAccount={viewerAccount}
-          comments={task.comments ?? []}
-          accountsList={accountsList}
-          accountsMap={accountsMap}
-          onAddComment={(text) => {
-            const res = addTaskComment({
-              taskId: task.id,
-              accountId: viewerAccount.id,
-              text,
-            });
-            if (res.ok) setTasks(res.tasks);
-          }}
-          onUpdateComment={(commentId, text) => {
-            const res = updateTaskComment({
-              taskId: task.id,
-              commentId,
-              accountId: viewerAccount.id,
-              text,
-            });
-            if (res.ok) setTasks(res.tasks);
-          }}
-          onDeleteComment={(commentId) => {
-            setTasks(deleteTaskComment(task.id, commentId, viewerAccount.id));
-          }}
-          onToggleHideComment={(commentId) => {
-            setTasks(
-              toggleHideTaskComment({
-                taskId: task.id,
-                commentId,
-                accountId: viewerAccount.id,
-              })
-            );
-          }}
-          onReactComment={(commentId, emoji) => {
-            setTasks(
-              toggleTaskCommentReaction(task.id, commentId, viewerAccount.id, emoji)
-            );
-          }}
-        />
-      )}
 
       {/* Share modal */}
       {viewerAccount && showShareModal && shareCard && (
@@ -1015,12 +917,7 @@ export function SharedContentDetailView({
           sharedCard={shareCard}
           onClose={() => setShowShareModal(false)}
           onCopyLink={() => {
-            if (kind === 'post' && post) {
-              setPosts(incrementPostShareCount(post.id));
-            } else if (kind === 'task' && task) {
-              setTasks(incrementTaskShareCount(task.id));
-            }
-            setCopiedLink(true);
+            // Copying a link does NOT increment shareCount; counted only when sent via DM or visited via link
             setNotice('คัดลอกลิงก์แล้ว');
           }}
           onSent={(peer) => {

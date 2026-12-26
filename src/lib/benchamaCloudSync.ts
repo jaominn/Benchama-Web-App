@@ -111,6 +111,25 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
       p.cardStyle && VALID_CARD_STYLES.has(p.cardStyle) ? p.cardStyle : 'classic',
     studentId: safeStr(p.studentId, 32),
     showStudentIdOnCard: Boolean(p.showStudentIdOnCard),
+    ...(p.dataVisibility
+      ? {
+          dataVisibility: {
+            showAttendance: Boolean(p.dataVisibility.showAttendance),
+            showCompletedTasks:
+              typeof p.dataVisibility.showCompletedTasks === 'boolean'
+                ? p.dataVisibility.showCompletedTasks
+                : true,
+            showCreatedTasks:
+              typeof p.dataVisibility.showCreatedTasks === 'boolean'
+                ? p.dataVisibility.showCreatedTasks
+                : true,
+            showPosts:
+              typeof p.dataVisibility.showPosts === 'boolean'
+                ? p.dataVisibility.showPosts
+                : true,
+          },
+        }
+      : {}),
   };
 
   const payload: Record<string, unknown> = {
