@@ -1078,7 +1078,7 @@ export function BenchamaIdTab({
                 <button
                   type="button"
                   onClick={() => setShowSignOutConfirm(true)}
-                  className="w-full h-[50px] px-5 rounded-full bg-white hover:bg-[#f6f9ff] text-[15px] font-semibold text-[#313538] shadow-[0_10px_28px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                  className="benchama-card animate-benchama-card !rounded-full w-full h-[50px] px-5 bg-[#ffffff] hover:bg-[#f6f9ff] border border-slate-200/75 text-[15px] font-semibold text-[#313538] inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                   <span>{t('ออกจากระบบ', 'Sign Out')}</span>

@@ -16,12 +16,6 @@ export const VERIFIED_BADGE_SCALLOP_PATH =
   'A10.8,10.8 0 0,1 21.15,21.15 ' +
   'A10.8,10.8 0 0,1 39.44,10.59 Z';
 
-export const TEST_CLOUD_TERMINAL_PATH =
-  'M27,82 C13,82 5,72 5,59 C5,47 13,38 23,36 ' +
-  'C22,22 33,10 47,10 C59,10 69,17 73,27 ' +
-  'C77,25 82,25 86,28 C93,32 96,41 93,49 ' +
-  'C97,55 97,65 92,72 C87,79 80,82 72,82 Z';
-
 export const VERIFIED_BADGE_DATA_URL =
   `data:image/svg+xml;utf8,` +
   encodeURIComponent(
@@ -68,10 +62,12 @@ export function VerifiedBadge({
     e.stopPropagation();
     if (spanRef.current) {
       const rect = spanRef.current.getBoundingClientRect();
-      const placeBelow = rect.top < 64;
+      const placeBelow = rect.top < 72;
+      const centerX = rect.left + rect.width / 2;
+      const halfSafe = Math.min(110, Math.max(60, window.innerWidth / 2 - 12));
       setCoords({
         top: placeBelow ? rect.bottom + 8 : rect.top - 8,
-        left: Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2)),
+        left: Math.max(halfSafe, Math.min(window.innerWidth - halfSafe, centerX)),
         placeBelow,
       });
       setShowNotice(true);
@@ -80,10 +76,10 @@ export function VerifiedBadge({
 
   const renderSvg = (sizeClass: string) =>
     isTest ? (
-      <svg viewBox="0 0 100 92" aria-hidden="true" className={sizeClass}>
-        <path d={TEST_CLOUD_TERMINAL_PATH} fill="#2589f5" />
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={sizeClass}>
+        <circle cx="50" cy="50" r="46" fill="#2589f5" />
         <path
-          d="M27 36 L39 50 L27 64"
+          d="M27 36 L41 50 L27 64"
           fill="none"
           stroke="#ffffff"
           strokeWidth="9.5"
@@ -136,24 +132,28 @@ export function VerifiedBadge({
       {showNotice && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-[120] pointer-events-auto"
+            className="fixed inset-0 z-[200] pointer-events-auto"
             onClick={(e) => {
               e.stopPropagation();
               setShowNotice(false);
             }}
           >
             <div
-              className="fixed z-[121] pointer-events-none animate-benchama-modal transition-all"
+              className="fixed z-[201] pointer-events-none"
               style={{
                 top: `${coords.top}px`,
                 left: `${coords.left}px`,
                 transform: coords.placeBelow
-                  ? 'translate(-50%, 0)'
-                  : 'translate(-50%, -100%)',
+                  ? 'translate3d(-50%, 0, 0)'
+                  : 'translate3d(-50%, -100%, 0)',
               }}
             >
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 backdrop-blur-md text-white text-[12px] font-semibold shadow-[0_12px_28px_rgba(15,23,42,0.35)] ring-1 ring-white/15 whitespace-nowrap">
-                {renderSvg('w-3.5 h-3.5 shrink-0')}
+              <div
+                className={`animate-benchama-modal ${
+                  coords.placeBelow ? 'origin-top' : 'origin-bottom'
+                } flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900/95 backdrop-blur-md text-white text-[12.5px] font-semibold shadow-[0_12px_28px_rgba(15,23,42,0.32)] ring-1 ring-white/15 whitespace-nowrap max-w-[calc(100vw-24px)]`}
+              >
+                {renderSvg('w-4 h-4 shrink-0')}
                 <span>{badgeLabel}</span>
               </div>
             </div>

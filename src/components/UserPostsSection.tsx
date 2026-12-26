@@ -1417,7 +1417,7 @@ export function UserPostsSection({
 
       {detailTarget && (
         <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[95] overflow-y-auto benchama-backdrop">
+          <div className="fixed inset-0 z-[95] overflow-hidden benchama-backdrop">
             <SharedContentDetailView
               kind={detailTarget.kind}
               contentId={detailTarget.id}

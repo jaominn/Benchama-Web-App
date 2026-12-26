@@ -108,8 +108,8 @@ interface SharedContentDetailViewProps {
   onOpenRelated?: (kind: 'post' | 'task', id: string) => void;
 }
 
-const DETAIL_TOP_MASK_GRADIENT =
-  'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 4.15rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.85rem), #000 calc(env(safe-area-inset-top, 0px) + 5.75rem), #000 100%)';
+const DETAIL_CONTENT_MASK_GRADIENT =
+  'linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.55) 5px, #000 12px, #000 calc(100% - 12px), rgba(0, 0, 0, 0.55) calc(100% - 5px), transparent 100%)';
 
 export function SharedContentDetailView({
   kind,
@@ -564,24 +564,56 @@ export function SharedContentDetailView({
   const headerTitle = kind === 'post' ? 'โพสต์พูดคุย' : 'รายละเอียดงาน';
 
   return (
-    <main className="benchama-backdrop relative h-dvh w-full overflow-hidden">
-      {/* Scrollable Content wrapped in static top fade mask (unmasked fixed header/footer sit above) */}
-      <div
-        className="absolute inset-0 z-0"
+    <main className="benchama-backdrop relative h-dvh w-full flex flex-col overflow-hidden">
+      {/* Unmasked Non-Scrolling Top Header Bar */}
+      <header
+        className="relative z-30 shrink-0 px-5 sm:px-6"
         style={{
-          WebkitMaskImage: DETAIL_TOP_MASK_GRADIENT,
-          maskImage: DETAIL_TOP_MASK_GRADIENT,
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+          paddingBottom: '0.5rem',
         }}
       >
-        <div className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y">
+        <div className="relative z-10 w-full max-w-[680px] mx-auto min-h-[48px] flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="ย้อนกลับ"
+            className="w-[46px] h-[46px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center active:scale-[0.94] transition-all shrink-0 cursor-pointer"
+          >
+            <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
+          </button>
+
+          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-120px)] flex items-center justify-center gap-1.5 min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
+            {kind === 'post' ? (
+              <MessageSquareText className="w-4 h-4 text-[#2563eb] shrink-0" />
+            ) : (
+              <ClipboardList className="w-4 h-4 text-[#2563eb] shrink-0" />
+            )}
+            <h1 className="text-[17px] sm:text-[18px] font-bold text-[#1e293b] truncate">
+              {headerTitle}
+            </h1>
+          </div>
+
+          <span className="w-[46px] shrink-0" aria-hidden="true" />
+        </div>
+      </header>
+
+      {/* Scrollable Content Region ONLY (bounded strictly between header & bottom comment bar) */}
+      <div
+        className="relative z-10 flex-1 min-h-0 flex flex-col"
+        style={{
+          WebkitMaskImage: DETAIL_CONTENT_MASK_GRADIENT,
+          maskImage: DETAIL_CONTENT_MASK_GRADIENT,
+        }}
+      >
+        <div className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y">
           <div
-            className="w-full max-w-[680px] mx-auto px-4 sm:px-6"
+            className="w-full max-w-[680px] mx-auto px-4 sm:px-6 pt-4"
             style={{
-              paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.9rem)',
               paddingBottom:
                 viewerAccount && !isMissing
-                  ? 'calc(env(safe-area-inset-bottom, 0px) + 6.75rem)'
-                  : 'calc(env(safe-area-inset-bottom, 0px) + 2.5rem)',
+                  ? '1.25rem'
+                  : 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',
             }}
           >
             {isMissing ? (
@@ -1361,46 +1393,13 @@ export function SharedContentDetailView({
         </div>
       </div>
 
-      {/* Unmasked Top Header Bar (sits above scroll fade mask) */}
-      <header
-        className="absolute top-0 inset-x-0 z-30 pointer-events-none px-5 sm:px-6"
-        style={{
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
-          paddingBottom: '0.65rem',
-        }}
-      >
-        <div className="relative z-10 w-full max-w-[680px] mx-auto min-h-[48px] flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ย้อนกลับ"
-            className="pointer-events-auto w-[46px] h-[46px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center active:scale-[0.94] transition-all shrink-0 cursor-pointer"
-          >
-            <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
-          </button>
-
-          <div className="pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-120px)] flex items-center justify-center gap-1.5 min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
-            {kind === 'post' ? (
-              <MessageSquareText className="w-4 h-4 text-[#2563eb] shrink-0" />
-            ) : (
-              <ClipboardList className="w-4 h-4 text-[#2563eb] shrink-0" />
-            )}
-            <h1 className="text-[17px] sm:text-[18px] font-bold text-[#1e293b] truncate">
-              {headerTitle}
-            </h1>
-          </div>
-
-          <span className="w-[46px] shrink-0" aria-hidden="true" />
-        </div>
-      </header>
-
-      {/* Floating Frosted-Glass Bottom Nav Comment Bar (Profile left + (+) menu next to Send) */}
+      {/* Non-Scrolling Floating Frosted-Glass Bottom Nav Comment Bar */}
       {viewerAccount && !isMissing && (
         <div
-          className="absolute bottom-0 inset-x-0 z-30 pointer-events-none px-3.5 sm:px-5"
+          className="relative z-30 shrink-0 px-3.5 sm:px-5 pt-1.5"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
         >
-          <div className="w-full max-w-[680px] mx-auto relative pointer-events-auto">
+          <div className="w-full max-w-[680px] mx-auto relative">
             <input
               ref={imgInputRef}
               type="file"
@@ -2216,7 +2215,7 @@ export function SharedContentDetailView({
       {/* Fallback nested detail view when opened without parent onOpenRelated */}
       {fallbackDetailTarget && (
         <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[105] benchama-backdrop">
+          <div className="fixed inset-0 z-[105] overflow-hidden benchama-backdrop">
             <SharedContentDetailView
               kind={fallbackDetailTarget.kind}
               contentId={fallbackDetailTarget.id}

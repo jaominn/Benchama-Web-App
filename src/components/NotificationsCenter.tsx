@@ -1019,7 +1019,7 @@ export function NotificationsProvider({
 
       {detailTarget && (
         <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[90] overflow-y-auto benchama-backdrop">
+          <div className="fixed inset-0 z-[90] overflow-hidden benchama-backdrop">
             <SharedContentDetailView
               kind={detailTarget.kind}
               contentId={detailTarget.id}

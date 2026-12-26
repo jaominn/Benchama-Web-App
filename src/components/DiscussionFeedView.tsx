@@ -894,7 +894,7 @@ export function DiscussionFeedView({
       {/* Full Post / Task Detail View (with inline rich comments) */}
       {detailTarget && (
         <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[85] overflow-y-auto benchama-backdrop">
+          <div className="fixed inset-0 z-[85] overflow-hidden benchama-backdrop">
             <SharedContentDetailView
               kind={detailTarget.kind}
               contentId={detailTarget.id}

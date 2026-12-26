@@ -17,13 +17,11 @@ import {
   CheckCheck,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Download,
   FileText,
   IdCard,
   Image as ImageIcon,
   ImageOff,
-  MessageSquareText,
   Mic,
   MoreHorizontal,
   Paperclip,
@@ -43,7 +41,6 @@ import {
 } from './AppIcons';
 import {
   formatClassLabel,
-  formatRoomSyncCode,
   isAccountActiveNow,
   isOfficialSystemAccount,
   listAllAccounts,
@@ -54,18 +51,10 @@ import {
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   ATTENDANCE_META,
-  formatThaiDateFromKey,
   getTodayAttendance,
-  incrementTaskShareCount,
-  isTaskVisibleToRoom,
   listTasks,
-  type TaskItem,
 } from '../lib/benchamaData';
-import {
-  incrementPostShareCount,
-  listPosts,
-  type DiscussionPost,
-} from '../lib/benchamaDiscussion';
+import { listPosts } from '../lib/benchamaDiscussion';
 import {
   DM_MAX_PINNED_PEERS,
   DM_MAX_VOICE_BASE64_LEN,
@@ -73,10 +62,8 @@ import {
   DM_THEME_PRESETS,
   buildAttendanceDmCard,
   buildNextClassDmCard,
-  buildPostDmCard,
   buildProfileDmCard,
   buildStarsDmCard,
-  buildTaskDmCard,
   canDeleteDirectMessage,
   cancelDirectMessage,
   deleteDirectMessage,
@@ -641,7 +628,6 @@ function DmChatOverlay({
   const [showEmojiInsertModal, setShowEmojiInsertModal] = useState(false);
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [attachMenuStyle, setAttachMenuStyle] = useState<CSSProperties | null>(null);
-  const [contentPickerKind, setContentPickerKind] = useState<'post' | 'task' | null>(null);
   const [openedSharedContent, setOpenedSharedContent] = useState<{
     kind: 'post' | 'task';
     id: string;
@@ -1400,33 +1386,7 @@ function DmChatOverlay({
                 </button>
               </div>
 
-              {/* Row 2: Send Discussion Post or Task */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAttachSheet(false);
-                    setContentPickerKind('post');
-                  }}
-                  className="h-11 px-3 rounded-full bg-[#eff6ff] hover:bg-[#dbeafe] text-[#1d4ed8] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <MessageSquareText className="w-4 h-4 shrink-0" />
-                  <span>ส่งโพสต์พูดคุย</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAttachSheet(false);
-                    setContentPickerKind('task');
-                  }}
-                  className="h-11 px-3 rounded-full bg-[#fffbeb] hover:bg-[#fef3c7] text-[#b45309] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <ClipboardList className="w-4 h-4 shrink-0" />
-                  <span>ส่งงาน</span>
-                </button>
-              </div>
-
-              {/* Row 3: BenchamaID status & star cards */}
+              {/* Row 2: BenchamaID status & star cards */}
               <div className="pt-2.5 border-t border-slate-100">
                 <p className="text-[12px] font-semibold text-[#64748b] mb-2 pl-1">
                   แชร์สถานะและข้อมูล BenchamaID
@@ -1523,49 +1483,6 @@ function DmChatOverlay({
               </div>
             </div>
           </ViewportPortal>
-        )}
-
-        {/* Picker Modal for sending a Discussion Post or Task into DM */}
-        {contentPickerKind && (
-          <DmContentSharePicker
-            kind={contentPickerKind}
-            account={account}
-            accountsById={accountsById}
-            onClose={() => setContentPickerKind(null)}
-            onSelectPost={(post) => {
-              const author = accountsById.get(post.createdByAccountId);
-              const card = buildPostDmCard({
-                postId: post.id,
-                authorAccountId: post.createdByAccountId,
-                authorName: author?.profile.displayName || author?.handle || 'ผู้ใช้',
-                authorHandle: author?.handle || 'user',
-                text: post.text,
-                hasImage: Boolean(post.imageDataUrl),
-                hasFile: Boolean(post.fileAttachment),
-                createdAt: post.createdAt,
-              });
-              setContentPickerKind(null);
-              incrementPostShareCount(post.id);
-              void handleSendSharedCard(card);
-            }}
-            onSelectTask={(task) => {
-              const author = accountsById.get(task.createdByAccountId);
-              const card = buildTaskDmCard({
-                taskId: task.id,
-                authorAccountId: task.createdByAccountId,
-                authorName: author?.profile.displayName || author?.handle || 'ผู้ใช้',
-                authorHandle: author?.handle || 'user',
-                title: task.title,
-                subject: task.subject,
-                description: task.description,
-                assignedDate: task.assignedDate,
-                dueDate: task.dueDate,
-              });
-              setContentPickerKind(null);
-              incrementTaskShareCount(task.id);
-              void handleSendSharedCard(card);
-            }}
-          />
         )}
 
         {/* Floating Frosted-Glass Capsule Composer (NO bottom strip bar) */}
@@ -2004,7 +1921,7 @@ function DmChatOverlay({
         {/* Full-screen shared post / task detail view */}
         {openedSharedContent && (
           <ViewportPortal lockScroll>
-            <div className="fixed inset-0 z-[92] overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y">
+            <div className="fixed inset-0 z-[92] overflow-hidden benchama-backdrop">
               <SharedContentDetailView
                 kind={openedSharedContent.kind}
                 contentId={openedSharedContent.id}
@@ -2464,135 +2381,3 @@ function DmMessageBubble({
   );
 }
 
-function DmContentSharePicker({
-  kind,
-  account,
-  accountsById,
-  onClose,
-  onSelectPost,
-  onSelectTask,
-}: {
-  kind: 'post' | 'task';
-  account: BenchamaAccount;
-  accountsById: Map<string, BenchamaAccount>;
-  onClose: () => void;
-  onSelectPost: (post: DiscussionPost) => void;
-  onSelectTask: (task: TaskItem) => void;
-}) {
-  const viewerSyncCode = formatRoomSyncCode(account.profile, account.handle);
-  const posts = useMemo(() => (kind === 'post' ? listPosts().slice(0, 40) : []), [kind]);
-  const tasks = useMemo(
-    () =>
-      kind === 'task'
-        ? listTasks()
-            .filter((t) => isTaskVisibleToRoom(t, account.id, viewerSyncCode))
-            .slice(0, 40)
-        : [],
-    [kind, account.id, viewerSyncCode]
-  );
-
-  return (
-    <ViewportPortal lockScroll>
-      <div
-        className="fixed inset-0 z-[92] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
-        role="dialog"
-        aria-modal="true"
-        aria-label={kind === 'post' ? 'เลือกโพสต์พูดคุย' : 'เลือกงานที่ต้องการส่ง'}
-        onClick={onClose}
-      >
-        <div
-          className="animate-benchama-sheet sm:animate-benchama-modal w-full sm:max-w-[440px] max-h-[75dvh] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.24)] flex flex-col overflow-hidden"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
-            <span className="w-10 h-1 rounded-full bg-slate-300" />
-          </div>
-          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-            <h3 className="text-[17px] font-bold text-[#1e293b]">
-              {kind === 'post' ? 'ส่งโพสต์พูดคุยเข้าแชต' : 'ส่งงานเข้าแชต'}
-            </h3>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="ปิด"
-              className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-          <div
-            className="benchama-stagger flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2"
-            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1rem)' }}
-          >
-            {kind === 'post' ? (
-              posts.length === 0 ? (
-                <p className="py-10 text-center text-[14px] text-[#64748b]">
-                  ยังไม่มีโพสต์พูดคุย
-                </p>
-              ) : (
-                posts.map((post) => {
-                  const author = accountsById.get(post.createdByAccountId);
-                  const authorName =
-                    author?.profile.displayName || author?.handle || 'ผู้ใช้';
-                  return (
-                    <button
-                      key={post.id}
-                      type="button"
-                      onClick={() => onSelectPost(post)}
-                      className="animate-benchama-card w-full p-3.5 rounded-[16px] bg-[#f4f7fb] hover:bg-[#eff6ff] border border-transparent hover:border-[#bfdbfe] text-left transition-colors cursor-pointer"
-                    >
-                      <p className="text-[12.5px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0">
-                        <span className="truncate">{authorName}</span>
-                        <VerifiedBadge
-                          handle={author?.handle}
-                          className="w-[13px] h-[13px]"
-                        />
-                      </p>
-                      <p className="mt-0.5 text-[13px] text-[#475569] line-clamp-2">
-                        {post.text || (post.imageDataUrl ? 'รูปภาพ' : 'ไฟล์แนบ')}
-                      </p>
-                    </button>
-                  );
-                })
-              )
-            ) : tasks.length === 0 ? (
-              <p className="py-10 text-center text-[14px] text-[#64748b]">
-                ยังไม่มีงานที่สามารถแชร์ได้
-              </p>
-            ) : (
-              tasks.map((task) => {
-                const due = task.dueDate
-                  ? formatThaiDateFromKey(task.dueDate, 'short')
-                  : '';
-                return (
-                  <button
-                    key={task.id}
-                    type="button"
-                    onClick={() => onSelectTask(task)}
-                    className="animate-benchama-card w-full p-3.5 rounded-[16px] bg-[#fffdf5] hover:bg-[#fef3c7]/60 border border-[#fde68a]/80 text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[14px] font-bold text-[#1e293b] truncate">
-                        {task.title}
-                      </p>
-                      {task.subject && (
-                        <span className="shrink-0 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-semibold text-[#b45309]">
-                          {task.subject}
-                        </span>
-                      )}
-                    </div>
-                    {due && (
-                      <p className="mt-0.5 text-[12px] text-[#92400e] tabular-nums">
-                        กำหนดส่ง: {due}
-                      </p>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      </div>
-    </ViewportPortal>
-  );
-}

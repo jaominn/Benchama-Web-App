@@ -520,6 +520,8 @@ export function DmSharedCardBubble({
         </div>
       );
     }
+    const authorName = liveAccount?.profile.displayName || card.displayName || card.handle;
+    const avatarUrl = liveAccount?.profile.avatarDataUrl ?? null;
     const dueLabel = card.dueDate ? formatThaiDateFromKey(card.dueDate, 'short') : '';
     const assignedLabel = card.assignedDate
       ? formatThaiDateFromKey(card.assignedDate, 'short')
@@ -536,42 +538,64 @@ export function DmSharedCardBubble({
           }
         }}
         disabled={!canOpen}
-        className="group w-[264px] sm:w-[290px] max-w-[82vw] text-left rounded-[22px] border border-[#fde68a] bg-gradient-to-br from-[#fffbeb] via-white to-[#fef3c7]/60 p-4 shadow-[0_8px_22px_rgba(217,119,6,0.1)] hover:scale-[1.01] active:scale-[0.985] transition-transform cursor-pointer disabled:cursor-default"
+        className="group w-[264px] sm:w-[290px] max-w-[82vw] text-left rounded-[22px] border border-[#bfdbfe] bg-white p-4 hover:scale-[1.01] active:scale-[0.985] transition-transform cursor-pointer disabled:cursor-default"
       >
-        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#b45309] mb-2">
+        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#1d4ed8] mb-2.5">
           <span className="inline-flex items-center gap-1.5">
             <ClipboardList className="w-3.5 h-3.5 shrink-0" />
             <span>งานที่แชร์</span>
           </span>
-          {card.subject ? (
-            <span className="truncate max-w-[120px] rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px]">
-              {card.subject}
-            </span>
-          ) : onOpenTask ? (
-            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#b45309]">
+          {onOpenTask && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2563eb]">
               <span>ดูงาน</span>
               <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </span>
-          ) : null}
+          )}
         </div>
-        <p className="text-[15.5px] font-bold text-[#1e293b] leading-snug break-words">
+        <div className="flex items-center gap-2.5 mb-2">
+          <div className="w-8 h-8 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={authorName} className="w-full h-full object-cover" />
+            ) : (
+              <User className="w-4 h-4 text-[#5a9fff]" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0 leading-tight">
+              <span className="truncate">{authorName}</span>
+              <VerifiedBadge
+                handle={liveAccount?.handle || card.handle}
+                className="w-[13px] h-[13px]"
+              />
+            </p>
+            <p className="text-[11px] text-[#64748b] truncate leading-tight">
+              @{liveAccount?.handle || card.handle}
+            </p>
+          </div>
+        </div>
+        <p className="text-[14px] font-bold text-[#1e293b] leading-snug break-words">
           {card.title}
         </p>
         {card.description && (
-          <p className="mt-1.5 text-[13px] text-[#475569] leading-snug line-clamp-3 break-words">
+          <p className="mt-1 text-[13px] text-[#334155] leading-snug line-clamp-3 whitespace-pre-wrap break-words">
             {card.description}
           </p>
         )}
-        {(dueLabel || assignedLabel || onOpenTask) && (
-          <div className="mt-2.5 pt-2 border-t border-[#fde68a]/80 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11.5px] text-[#92400e] tabular-nums">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {assignedLabel && <span>สั่ง: {assignedLabel}</span>}
-              {dueLabel && <span className="font-semibold">ส่ง: {dueLabel}</span>}
-            </div>
-            {onOpenTask && (
-              <span className="inline-flex items-center gap-0.5 font-semibold text-[#b45309]">
-                <span>ดูงาน</span>
-                <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+        {(card.subject || assignedLabel || dueLabel) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px] font-medium">
+            {card.subject && (
+              <span className="inline-flex items-center rounded-full bg-[#e0f2fe] text-[#0369a1] px-2 py-0.5 truncate max-w-[140px]">
+                {card.subject}
+              </span>
+            )}
+            {assignedLabel && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 text-[#475569] px-2 py-0.5 tabular-nums">
+                สั่ง {assignedLabel}
+              </span>
+            )}
+            {dueLabel && (
+              <span className="inline-flex items-center rounded-full bg-[#eff6ff] text-[#1d4ed8] px-2 py-0.5 tabular-nums">
+                ส่ง {dueLabel}
               </span>
             )}
           </div>
@@ -769,9 +793,9 @@ export function DmInboxCardPreview({
 
   if (card.kind === 'task') {
     return (
-      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#fffbeb] border border-[#fde68a] px-2 py-1 text-[12px]">
-        <ClipboardList className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
-        <span className={`truncate ${unread ? 'font-semibold text-[#78350f]' : 'text-[#92400e]'}`}>
+      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#eff6ff] border border-[#bfdbfe] px-2 py-1 text-[12px]">
+        <ClipboardList className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+        <span className={`truncate ${unread ? 'font-semibold text-[#1e3a8a]' : 'text-[#1e40af]'}`}>
           {prefix}งาน: {card.title}
         </span>
       </div>
