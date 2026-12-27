@@ -107,14 +107,14 @@ const FEED_BATCH_SIZE = 12;
 
 function useMasonryColumnCount() {
   const [cols, setCols] = useState<number>(() => {
-    if (typeof window === 'undefined') return 2;
-    return window.matchMedia('(min-width: 768px)').matches ? 3 : 2;
+    if (typeof window === 'undefined') return 1;
+    return window.matchMedia('(min-width: 768px)').matches ? 2 : 1;
   });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(min-width: 768px)');
-    const update = () => setCols(mq.matches ? 3 : 2);
+    const update = () => setCols(mq.matches ? 2 : 1);
     update();
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
@@ -960,7 +960,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                 <div className="space-y-2">
                   <MasonryGrid
                     items={visibleStream}
-                    columnCount={2}
+                    columnCount={masonryColumns}
                     getKey={(entry) => entry.key}
                     renderItem={(entry) => {
                       if (entry.kind === 'news') {
@@ -1525,6 +1525,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                         e.stopPropagation();
                         deleteKnowledgeItem(activeKnowledge.id);
                         setOpenedKnowledge(null);
+                        setVersion((v) => v + 1);
                       }}
                       aria-label="ลบรายการ"
                       className="w-8 h-8 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 cursor-pointer"

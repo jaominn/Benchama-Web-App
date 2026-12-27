@@ -131,6 +131,7 @@ export function LearningView({
     setAnnounceDate('');
     setTagInput('');
     setComposerOpen(false);
+    setVersion((v) => v + 1);
   };
 
   return (

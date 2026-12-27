@@ -194,7 +194,11 @@ function AppContent() {
         for (const post of listPosts()) {
           void pushPostToCloud(post);
         }
+      if (!localStorage.getItem(SOCIAL_MIGRATED_KEY)) {
+        localStorage.setItem(SOCIAL_MIGRATED_KEY, '1');
+        migrateLocalSocialToCloud();
       }
+      initKnowledgeCloudSync();
     } catch {
       // Ignore storage errors during one-time migration check
     }
@@ -226,6 +230,15 @@ function AppContent() {
       onSchoolHolidays: (cloudHolidays) => {
         replaceSchoolHolidaysFromCloud(cloudHolidays);
         markBootFlag('holidays');
+      },
+      onFollows: (cloudFollows) => {
+        replaceFollowsFromCloud(cloudFollows);
+      },
+      onBlocks: (cloudBlocks) => {
+        replaceBlocksFromCloud(cloudBlocks);
+      },
+      onKnowledge: (cloudKnowledge) => {
+        replaceKnowledgeFromCloud(cloudKnowledge);
       },
     });
   }, [markBootFlag]);
