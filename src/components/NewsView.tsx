@@ -39,23 +39,42 @@ export function useLiveNews() {
   const [snapshot, setSnapshot] = useState<FacebookNewsSnapshot | null>(() =>
     getCachedFacebookNews()
   );
-  const [loading, setLoading] = useState<boolean>(() => !getCachedFacebookNews());
+  const [loading, setLoading] = useState<boolean>(() => {
+    const cached = getCachedFacebookNews();
+    return !cached || cached.items.length === 0;
+  });
 
   useEffect(() => {
     let active = true;
+    let retryTimer: number | null = null;
+
     const onUpdate = () => {
       if (!active) return;
       setSnapshot(getCachedFacebookNews());
       setLoading(false);
     };
     window.addEventListener(DATA_EVENTS.news, onUpdate);
-    void fetchFacebookNews().finally(() => {
+
+    void fetchFacebookNews().then((snap) => {
       if (!active) return;
-      setSnapshot(getCachedFacebookNews());
-      setLoading(false);
+      setSnapshot(snap ?? getCachedFacebookNews());
+      if (!snap || snap.items.length === 0) {
+        retryTimer = window.setTimeout(() => {
+          if (!active) return;
+          void fetchFacebookNews(true).finally(() => {
+            if (!active) return;
+            setSnapshot(getCachedFacebookNews());
+            setLoading(false);
+          });
+        }, 1600);
+      } else {
+        setLoading(false);
+      }
     });
+
     return () => {
       active = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       window.removeEventListener(DATA_EVENTS.news, onUpdate);
     };
   }, []);
@@ -104,7 +123,7 @@ export function FeaturedNewsPreviewCard({
   onOpenSource?: (source: NewsSource) => void;
   title?: string;
 }) {
-  const { loading } = useLiveNews();
+  const { loading, refresh } = useLiveNews();
   const items = getPreviewCarouselNews();
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
@@ -196,6 +215,13 @@ export function FeaturedNewsPreviewCard({
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[18px] font-bold text-[#1e293b]">{title}</h2>
+          <button
+            type="button"
+            onClick={refresh}
+            className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer"
+          >
+            รีเฟรช
+          </button>
         </div>
         <div className="benchama-card p-5 space-y-3">
           <div className="flex items-center gap-2 text-[var(--app-accent)]">
@@ -203,17 +229,26 @@ export function FeaturedNewsPreviewCard({
             <p className="text-[13px] font-bold">แนะนำข่าวสาร</p>
           </div>
           <p className="text-[15.5px] font-bold text-[#1e293b]">
-            ติดตามข่าวสารล่าสุดจากเพจเบญจมราชูทิศและสภานักเรียนฯ
+            ติดตามข่าวสารล่าสุดจากเพจเบญจมราชูทิศ ประชาสัมพันธ์ และสภานักเรียนฯ
           </p>
           <p className="text-[13px] text-[#64748b] leading-relaxed">
-            แตะเพื่อเปิดดูโพสต์และประกาศล่าสุดโดยตรงบนเพจ Facebook ทางการ
+            แตะเพื่อเปิดดูโพสต์และประกาศล่าสุดโดยตรงบนเพจ Facebook ทางการ หรือลองดึงข่าวอีกครั้ง
           </p>
           <div className="grid grid-cols-2 gap-2 pt-1">
+            <a
+              href={SOCIAL_LINKS.pr.facebook}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-10 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
+            >
+              <span>ประชาสัมพันธ์</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
             <a
               href={SOCIAL_LINKS.school.facebook}
               target="_blank"
               rel="noopener noreferrer"
-              className="h-10 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
+              className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
             >
               <span>เพจเบญจมฯ</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -227,6 +262,13 @@ export function FeaturedNewsPreviewCard({
               <span>สภานักเรียนฯ</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
+            <button
+              type="button"
+              onClick={refresh}
+              className="h-10 rounded-full bg-[#f1f5f9] text-[#334155] text-[13px] font-bold flex items-center justify-center cursor-pointer benchama-press"
+            >
+              ลองดึงข่าวอีกครั้ง
+            </button>
           </div>
         </div>
       </div>
@@ -656,15 +698,24 @@ export function NewsModal({
               <div className="min-h-[42vh] flex flex-col items-center justify-center text-center text-[#64748b] gap-3">
                 <Newspaper className="w-10 h-10 text-[#94a3b8]" strokeWidth={1.6} />
                 <p className="text-[15px] font-semibold">ไม่สามารถดึงโพสต์อัตโนมัติได้ในขณะนี้</p>
-                <a
-                  href={officialFbUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="benchama-primary-btn h-10 px-5 text-[13.5px] font-bold inline-flex items-center gap-1.5"
-                >
-                  <span>เปิดเพจ Facebook</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={refresh}
+                    className="h-10 px-5 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13.5px] font-bold cursor-pointer benchama-press"
+                  >
+                    ลองดึงใหม่อีกครั้ง
+                  </button>
+                  <a
+                    href={officialFbUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="benchama-primary-btn h-10 px-5 text-[13.5px] font-bold inline-flex items-center gap-1.5"
+                  >
+                    <span>เปิดเพจ Facebook</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
               </div>
             ) : (
               <>

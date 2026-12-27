@@ -59,7 +59,9 @@ export const NEWS_SOURCE_TITLES: Record<NewsSource, string> = {
 };
 
 let cachedSnapshot: FacebookNewsSnapshot | null = null;
+let cachedAtMs = 0;
 let inflightPromise: Promise<FacebookNewsSnapshot | null> | null = null;
+const CLIENT_NEWS_TTL_MS = 3 * 60 * 1000;
 
 export function getCachedFacebookNews(): FacebookNewsSnapshot | null {
   return cachedSnapshot;
@@ -68,7 +70,9 @@ export function getCachedFacebookNews(): FacebookNewsSnapshot | null {
 export async function fetchFacebookNews(
   forceRefresh = false
 ): Promise<FacebookNewsSnapshot | null> {
-  if (!forceRefresh && cachedSnapshot) {
+  const hasItems = Boolean(cachedSnapshot && cachedSnapshot.items.length > 0);
+  const isFresh = hasItems && Date.now() - cachedAtMs < CLIENT_NEWS_TTL_MS;
+  if (!forceRefresh && isFresh && cachedSnapshot) {
     return cachedSnapshot;
   }
   if (!forceRefresh && inflightPromise) {
@@ -79,12 +83,18 @@ export async function fetchFacebookNews(
     try {
       const resp = await fetch(
         forceRefresh ? '/api/facebook-news?refresh=1' : '/api/facebook-news',
-        { headers: { Accept: 'application/json' } }
+        { headers: { Accept: 'application/json' }, cache: forceRefresh ? 'no-store' : 'default' }
       );
       if (!resp.ok) return cachedSnapshot;
+      const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.includes('application/json')) return cachedSnapshot;
+
       const data = (await resp.json()) as FacebookNewsSnapshot;
       if (data && Array.isArray(data.items) && data.sources) {
-        cachedSnapshot = data;
+        if (data.items.length > 0 || !cachedSnapshot || cachedSnapshot.items.length === 0) {
+          cachedSnapshot = data;
+          cachedAtMs = Date.now();
+        }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent(DATA_EVENTS.news));
         }

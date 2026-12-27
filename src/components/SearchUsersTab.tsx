@@ -490,95 +490,105 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
         {!isSearching ? (
           <div className="space-y-5">
             {/* Official Accounts Bento Pair */}
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                {
-                  acct: data.officialSchool,
-                  fallbackHandle: 'benchamarachuthit',
-                  title: 'โรงเรียนเบญจมฯ',
-                  sub: '@benchamarachuthit',
-                  bg: 'from-[#eff6ff] to-[#dbeafe]',
-                },
-                {
-                  acct: data.officialCouncil,
-                  fallbackHandle: 'studentcouncil',
-                  title: 'สภานักเรียนฯ',
-                  sub: '@studentcouncil',
-                  bg: 'from-[#fefce8] to-[#fef08a]',
-                },
-              ].map((item) => (
-                <button
-                  key={item.fallbackHandle}
-                  type="button"
-                  onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
-                  className={`rounded-[26px] bg-gradient-to-br ${item.bg} p-4 text-left shadow-[0_6px_18px_rgba(15,23,42,0.06)] active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[112px]`}
-                >
-                  <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-xs">
-                    {item.acct?.profile.avatarDataUrl ? (
-                      <img
-                        src={item.acct.profile.avatarDataUrl}
-                        alt={item.title}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-5 h-5 text-[var(--app-accent)]" />
-                    )}
-                  </div>
-                  <div className="mt-2.5 min-w-0">
-                    <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                      <span className="truncate">{item.title}</span>
-                      <VerifiedBadge handle={item.fallbackHandle} className="w-3.5 h-3.5" />
-                    </p>
-                    <p className="text-[11.5px] text-[#475569] truncate">{item.sub}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[18px] font-bold text-[#1e293b]">บัญชีทางการ</h2>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  {
+                    acct: data.officialSchool,
+                    fallbackHandle: 'benchamarachuthit',
+                    title: 'โรงเรียนเบญจมฯ',
+                    sub: '@benchamarachuthit',
+                    bg: 'from-[#eff6ff] to-[#dbeafe]',
+                  },
+                  {
+                    acct: data.officialCouncil,
+                    fallbackHandle: 'studentcouncil',
+                    title: 'สภานักเรียนฯ',
+                    sub: '@studentcouncil',
+                    bg: 'from-[#fefce8] to-[#fef08a]',
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.fallbackHandle}
+                    type="button"
+                    onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
+                    className={`rounded-[26px] bg-gradient-to-br ${item.bg} p-4 text-left shadow-[0_6px_18px_rgba(15,23,42,0.06)] active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[112px]`}
+                  >
+                    <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-xs">
+                      {item.acct?.profile.avatarDataUrl ? (
+                        <img
+                          src={item.acct.profile.avatarDataUrl}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-5 h-5 text-[var(--app-accent)]" />
+                      )}
+                    </div>
+                    <div className="mt-2.5 min-w-0">
+                      <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                        <span className="truncate">{item.title}</span>
+                        <VerifiedBadge handle={item.fallbackHandle} className="w-3.5 h-3.5" />
+                      </p>
+                      <p className="text-[11.5px] text-[#475569] truncate">{item.sub}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
 
             {/* Large Featured News Preview Carousel */}
             <FeaturedNewsPreviewCard onOpenSource={(s) => setOpenNewsSource(s)} />
 
             {/* Learning Shortcuts: คลังค่าย & คลังข้อสอบ */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setOpenLearningTab('camp')}
-                className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
-              >
-                <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>คลังค่าย</span>
-                </p>
-                <p className="text-[15.5px] font-bold text-[#1e293b]">
-                  {data.camps.length} รายการ
-                </p>
-                <p className="text-[11.5px] text-[#64748b] truncate">
-                  ค่ายวิชาการ &amp; เก็บพอร์ต
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpenLearningTab('exam')}
-                className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
-              >
-                <p className="text-[11.5px] font-bold text-[#7c3aed] flex items-center gap-1">
-                  <Bookmark className="w-3.5 h-3.5" />
-                  <span>คลังข้อสอบ</span>
-                </p>
-                <p className="text-[15.5px] font-bold text-[#1e293b]">
-                  {data.exams.length} รายการ
-                </p>
-                <p className="text-[11.5px] text-[#64748b] truncate">
-                  แนวข้อสอบ &amp; สนามสอบ
-                </p>
-              </button>
-            </div>
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[18px] font-bold text-[#1e293b]">แหล่งเรียนรู้</h2>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setOpenLearningTab('camp')}
+                  className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
+                >
+                  <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>คลังค่าย</span>
+                  </p>
+                  <p className="text-[15.5px] font-bold text-[#1e293b]">
+                    {data.camps.length} รายการ
+                  </p>
+                  <p className="text-[11.5px] text-[#64748b] truncate">
+                    ค่ายวิชาการ &amp; เก็บพอร์ต
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenLearningTab('exam')}
+                  className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
+                >
+                  <p className="text-[11.5px] font-bold text-[#7c3aed] flex items-center gap-1">
+                    <Bookmark className="w-3.5 h-3.5" />
+                    <span>คลังข้อสอบ</span>
+                  </p>
+                  <p className="text-[15.5px] font-bold text-[#1e293b]">
+                    {data.exams.length} รายการ
+                  </p>
+                  <p className="text-[11.5px] text-[#64748b] truncate">
+                    แนวข้อสอบ &amp; สนามสอบ
+                  </p>
+                </button>
+              </div>
+            </section>
 
             {/* Suggested Accounts Horizontal Strip */}
             {data.suggestedUsers.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[15.5px] font-bold text-[#1e293b]">
+                  <h2 className="text-[18px] font-bold text-[#1e293b]">
                     แนะนำให้ติดตาม
                   </h2>
                   <button
@@ -662,7 +672,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             {/* Infinite Discovery Feed */}
             <section className="space-y-3">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-[16px] font-bold text-[#1e293b]">
+                <h2 className="text-[18px] font-bold text-[#1e293b]">
                   ฟีดค้นพบสำหรับคุณ
                 </h2>
                 <span className="text-[11.5px] font-semibold text-[#64748b]">
