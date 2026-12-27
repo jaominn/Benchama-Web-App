@@ -45,13 +45,16 @@ import {
   cleanHandle,
   formatBaseRoomSyncCode,
   formatClassLabel,
+  getAccountGrantedBadges,
   hasAnyBadge,
   isBadgeManagerAccount,
   isOfficialSystemAccount,
   isSpecialNaAccount,
+  isWarningVisibleOnCard,
   normalizeGradeChoice,
   normalizeRoomChoice,
   resizeImageFileToDataUrl,
+  resolveAccountBadge,
   saveBenchamaProfile,
   softDeleteAccount,
   submitWarningAppeal,
@@ -206,6 +209,26 @@ export function BenchamaIdTab({
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
   const [customSyncCode, setCustomSyncCode] = useState(account.profile.customSyncCode ?? '');
+  const [teacherRoleTitle, setTeacherRoleTitle] = useState<'ครูประจำชั้น' | 'ครูที่ปรึกษา'>(
+    account.profile.teacherRoleTitle || 'ครูประจำชั้น'
+  );
+  const [directSubViewReturnToCard, setDirectSubViewReturnToCard] = useState(false);
+  const [hasSeenCustomize, setHasSeenCustomize] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(`benchamaid_seen_customize_${account.id}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      setHasSeenCustomize(
+        localStorage.getItem(`benchamaid_seen_customize_${account.id}`) === '1'
+      );
+    } catch {
+      setHasSeenCustomize(false);
+    }
+  }, [account.id]);
   const { openProfile } = useProfilePreview();
   const [followListMode, setFollowListMode] = useState<FollowListMode | null>(null);
   const [followVersion, setFollowVersion] = useState(0);
@@ -309,6 +332,7 @@ export function BenchamaIdTab({
       normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
     );
     setCustomSyncCode(account.profile.customSyncCode ?? '');
+    setTeacherRoleTitle(account.profile.teacherRoleTitle || 'ครูประจำชั้น');
     setBio(account.profile.bio);
     setAvatarDataUrl(account.profile.avatarDataUrl);
     setCardBgDataUrl(account.profile.cardBgDataUrl ?? null);
@@ -356,6 +380,7 @@ export function BenchamaIdTab({
     setEditingCoverSide(null);
     setNotifReturnToCenter(false);
     setDataControlsReturnToSummary(false);
+    setDirectSubViewReturnToCard(false);
     setAccountSubView('menu');
     onPreviewAppTheme(null);
     onPreviewAppBgTexture(null);
@@ -501,6 +526,7 @@ export function BenchamaIdTab({
       cardFoil,
       cardTexture,
       cardStyle,
+      teacherRoleTitle,
       customSyncCode: hasAnyBadge(activeAccount) ? customSyncCode.trim() : activeAccount.profile.customSyncCode,
     });
     if (!res.ok) {
@@ -514,7 +540,12 @@ export function BenchamaIdTab({
     onAccountUpdate(res.account);
     setSavedNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
     setToastNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
-    setAccountSubView('menu');
+    if (directSubViewReturnToCard) {
+      setDirectSubViewReturnToCard(false);
+      setView('card');
+    } else {
+      setAccountSubView('menu');
+    }
   };
 
   const handleVerifyPasswordStepSubmit = async (e: FormEvent) => {
@@ -662,6 +693,7 @@ export function BenchamaIdTab({
         cardFoil,
         cardTexture,
         cardStyle,
+        teacherRoleTitle,
         customSyncCode: hasAnyBadge(account) ? customSyncCode.trim() : account.profile.customSyncCode,
       },
     };
@@ -678,6 +710,8 @@ export function BenchamaIdTab({
     displayName,
     gradeLevel,
     room,
+    teacherRoleTitle,
+    customSyncCode,
     usernameDraft,
   ]);
 
@@ -727,6 +761,19 @@ export function BenchamaIdTab({
         setError(null);
         setView('card');
         setReopenActivitySummaryNonce(Date.now());
+        return;
+      }
+      if (directSubViewReturnToCard) {
+        setDirectSubViewReturnToCard(false);
+        syncDraftFromAccount();
+        resetSecurityDrafts();
+        setSyncUnlocked(false);
+        setSavedNotice(null);
+        setError(null);
+        onPreviewAppTheme(null);
+        onPreviewAppBgTexture(null);
+        onPreviewAppLanguage(null);
+        setView('card');
         return;
       }
       syncDraftFromAccount();
@@ -1492,6 +1539,37 @@ export function BenchamaIdTab({
                                 ? 'เลือกเสร็จแล้วกด “บันทึก” ด้านบนเพื่ออัปเดตโค้ดห้องบน BenchamaID'
                                 : 'ต้องยืนยันรหัสผ่านบัญชีก่อนจึงจะเปลี่ยนระดับชั้นและห้องได้'}
                           </p>
+
+                          {(resolveAccountBadge(account) === 'teacher' ||
+                            getAccountGrantedBadges(account).includes('teacher')) && (
+                            <div className="pt-2 border-t border-slate-200/70 space-y-2">
+                              <p className="text-[12.5px] font-semibold text-[#1e293b]">
+                                ตำแหน่งที่แสดงบนการ์ด (สำหรับตราครู)
+                              </p>
+                              <div className="grid grid-cols-2 gap-2">
+                                {(['ครูประจำชั้น', 'ครูที่ปรึกษา'] as const).map((roleOption) => {
+                                  const isSelected = teacherRoleTitle === roleOption;
+                                  return (
+                                    <button
+                                      key={roleOption}
+                                      type="button"
+                                      onClick={() => {
+                                        setTeacherRoleTitle(roleOption);
+                                        setSavedNotice(null);
+                                      }}
+                                      className={`h-10 rounded-full px-3 text-[13.5px] font-bold transition-all cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-[var(--app-accent)] text-white shadow-xs'
+                                          : 'bg-white text-[#475569] border border-slate-200 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      {roleOption}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
 
                           {hasAnyBadge(account) && (
                             <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
@@ -3001,7 +3079,59 @@ export function BenchamaIdTab({
             <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               BenchamaID
             </h1>
-            <NotificationBellButton className="pointer-events-auto" />
+            <div className="flex items-center gap-2 pointer-events-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(`benchamaid_seen_customize_${account.id}`, '1');
+                  } catch {
+                    // Ignore storage error
+                  }
+                  setHasSeenCustomize(true);
+                  syncDraftFromAccount();
+                  resetSecurityDrafts();
+                  setSavedNotice(null);
+                  setError(null);
+                  setDirectSubViewReturnToCard(true);
+                  setAccountSubView('customize');
+                  setView('account');
+                }}
+                aria-label={t('ปรับแต่งการ์ด', 'Customize Card')}
+                title={t('ปรับแต่งการ์ด', 'Customize Card')}
+                className="relative w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.9] transition-all duration-200 flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Palette className="w-[21px] h-[21px]" strokeWidth={2.2} />
+                {!hasSeenCustomize && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-2 right-2.5 w-[10px] h-[10px] rounded-full bg-[#ef4444] ring-2 ring-white shadow-sm animate-pulse"
+                  />
+                )}
+              </button>
+
+              {getAccountGrantedBadges(account).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    syncDraftFromAccount();
+                    resetSecurityDrafts();
+                    setSavedNotice(null);
+                    setError(null);
+                    setDirectSubViewReturnToCard(true);
+                    setAccountSubView('verification');
+                    setView('account');
+                  }}
+                  aria-label={t('เหรียญตรา', 'Badges')}
+                  title={t('เหรียญตรา', 'Badges')}
+                  className="relative w-[48px] h-[48px] rounded-full bg-white text-[#ca8a04] shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] ring-1 ring-white/80 hover:bg-[#fefce8] active:scale-[0.9] transition-all duration-200 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Award className="w-[21px] h-[21px]" strokeWidth={2.2} />
+                </button>
+              )}
+
+              <NotificationBellButton />
+            </div>
           </div>
         </header>
       </ViewportPortal>
@@ -3009,9 +3139,13 @@ export function BenchamaIdTab({
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-3.5 md:gap-8 lg:gap-10 items-start">
         {/* Left column: 3D BenchamaID card + actions + summary + schedules */}
         <div className="min-w-0 md:sticky md:top-24">
-          {/* Owner-only Warning Banner (never shown when others view profile) */}
-          {!isAdminManaging && (account.profile.warnings?.length ?? 0) > 0 && (() => {
-            const latestWarning = [...(account.profile.warnings ?? [])].sort(
+          {/* Owner-only Warning Banner (hidden once appealed, or shown max 1 day if unappealed) */}
+          {!isAdminManaging && (() => {
+            const visibleWarnings = (account.profile.warnings ?? []).filter((w) =>
+              isWarningVisibleOnCard(w)
+            );
+            if (visibleWarnings.length === 0) return null;
+            const latestWarning = [...visibleWarnings].sort(
               (a, b) => b.givenAt.localeCompare(a.givenAt)
             )[0];
             return (
@@ -3027,14 +3161,14 @@ export function BenchamaIdTab({
                 <AlertCircle className="w-5 h-5 text-[#e11d48] shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[13.5px] font-bold text-[#9f1239]">
-                    บัญชีของคุณได้รับคำเตือน ({account.profile.warnings!.length})
+                    บัญชีของคุณได้รับคำเตือน ({visibleWarnings.length})
                   </p>
                   <p className="text-[12.5px] text-[#be123c] truncate">
                     {latestWarning.message || 'แตะเพื่ออ่านรายละเอียดหรือยื่นอุทธรณ์'}
                   </p>
                 </div>
                 <span className="text-[11.5px] font-bold text-[#9f1239] bg-white/80 px-2.5 py-1 rounded-full shrink-0">
-                  {latestWarning.appealStatus === 'pending' ? 'ยื่นอุทธรณ์แล้ว' : 'ดู/อุทธรณ์'}
+                  ดู/อุทธรณ์
                 </span>
               </button>
             );

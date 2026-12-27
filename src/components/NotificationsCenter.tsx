@@ -29,7 +29,9 @@ import {
   X,
 } from './AppIcons';
 import {
+  isModeratorAccount,
   listAllAccounts,
+  normalizeHandleKey,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -485,6 +487,32 @@ export function NotificationsProvider({
           unread: !readSet.has(id),
           navigateToOwnProfile: true,
         });
+      }
+    }
+
+    // 5b. Warning appeal notifications sent back to the admin who issued the warning
+    if (isModeratorAccount(account.handle)) {
+      const myHandleKey = normalizeHandleKey(account.handle);
+      for (const u of accounts) {
+        if (!Array.isArray(u.profile.warnings)) continue;
+        for (const w of u.profile.warnings) {
+          if (!w.appealReason || !w.appealSubmittedAt) continue;
+          if (normalizeHandleKey(w.givenByHandle) !== myHandleKey) continue;
+          const id = `warning-appeal-${u.id}-${w.id}-${w.appealSubmittedAt}`;
+          if (deletedSet.has(id)) continue;
+          const aMs = Date.parse(w.appealSubmittedAt) || Date.now();
+          list.push({
+            id,
+            kind: 'warning',
+            title: `@${u.handle} ส่งคำอุทธรณ์คำเตือน`,
+            body: w.appealReason,
+            createdAtMs: aMs,
+            createdAtIso: w.appealSubmittedAt,
+            actorAvatar: u.profile.avatarDataUrl ?? null,
+            unread: !readSet.has(id),
+            profileAccountId: u.id,
+          });
+        }
       }
     }
 

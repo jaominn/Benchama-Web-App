@@ -58,8 +58,41 @@ export const NEWS_SOURCE_TITLES: Record<NewsSource, string> = {
   pr: 'ข่าวประชาสัมพันธ์',
 };
 
-let cachedSnapshot: FacebookNewsSnapshot | null = null;
-let cachedAtMs = 0;
+const FB_NEWS_LOCAL_STORAGE_KEY = 'benchamaid_fb_news_cache_v1';
+
+function readStoredFacebookNews(): { snapshot: FacebookNewsSnapshot | null; savedAtMs: number } {
+  if (typeof window === 'undefined') return { snapshot: null, savedAtMs: 0 };
+  try {
+    const raw = window.localStorage.getItem(FB_NEWS_LOCAL_STORAGE_KEY);
+    if (!raw) return { snapshot: null, savedAtMs: 0 };
+    const parsed = JSON.parse(raw) as { snapshot?: FacebookNewsSnapshot; savedAtMs?: number };
+    if (parsed?.snapshot && Array.isArray(parsed.snapshot.items) && parsed.snapshot.sources) {
+      return {
+        snapshot: parsed.snapshot,
+        savedAtMs: typeof parsed.savedAtMs === 'number' ? parsed.savedAtMs : 0,
+      };
+    }
+  } catch {
+    // Ignore corrupt local cache
+  }
+  return { snapshot: null, savedAtMs: 0 };
+}
+
+function writeStoredFacebookNews(snapshot: FacebookNewsSnapshot, savedAtMs: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      FB_NEWS_LOCAL_STORAGE_KEY,
+      JSON.stringify({ snapshot, savedAtMs })
+    );
+  } catch {
+    // Ignore quota limits
+  }
+}
+
+const initialStoredNews = readStoredFacebookNews();
+let cachedSnapshot: FacebookNewsSnapshot | null = initialStoredNews.snapshot;
+let cachedAtMs = initialStoredNews.savedAtMs;
 let inflightPromise: Promise<FacebookNewsSnapshot | null> | null = null;
 const CLIENT_NEWS_TTL_MS = 3 * 60 * 1000;
 
@@ -94,6 +127,9 @@ export async function fetchFacebookNews(
         if (data.items.length > 0 || !cachedSnapshot || cachedSnapshot.items.length === 0) {
           cachedSnapshot = data;
           cachedAtMs = Date.now();
+          if (data.items.length > 0) {
+            writeStoredFacebookNews(data, cachedAtMs);
+          }
         }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent(DATA_EVENTS.news));

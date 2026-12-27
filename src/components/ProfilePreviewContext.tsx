@@ -31,9 +31,11 @@ import {
   getAccountGrantedBadges,
   isBadgeManagerAccount,
   isGoldBadgeType,
+  isModeratorAccount,
   isOfficialSystemAccount,
   listAllAccounts,
   resolveDataVisibility,
+  revokeAccountWarning,
   sendAccountWarning,
   softDeleteAccount,
   subscribeAccountsUpdated,
@@ -127,6 +129,7 @@ export function ProfilePreviewProvider({
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [warningModalTarget, setWarningModalTarget] = useState<BenchamaAccount | null>(null);
   const [warningMessageText, setWarningMessageText] = useState('');
+  const [manageWarningsTarget, setManageWarningsTarget] = useState<BenchamaAccount | null>(null);
   const [suspendModalTarget, setSuspendModalTarget] = useState<BenchamaAccount | null>(null);
   const [adminKeyPromptTarget, setAdminKeyPromptTarget] = useState<BenchamaAccount | null>(null);
   const [adminKeyInput, setAdminKeyInput] = useState('');
@@ -136,7 +139,6 @@ export function ProfilePreviewProvider({
   const [adminEditingAccount, setAdminEditingAccount] = useState<BenchamaAccount | null>(null);
   const [socialVersion, setSocialVersion] = useState(0);
   const [profileMoreOpen, setProfileMoreOpen] = useState(false);
-  const [showBadgesModal, setShowBadgesModal] = useState(false);
   const [showFaqsModal, setShowFaqsModal] = useState(false);
   const [officialNewsSource, setOfficialNewsSource] = useState<NewsSource | null>(null);
   const [followListMode, setFollowListMode] = useState<FollowListMode | null>(null);
@@ -304,7 +306,6 @@ export function ProfilePreviewProvider({
               },
             }
           : selectedUser;
-        const grantedBadges = getAccountGrantedBadges(selectedUser);
 
         return (
         <ViewportPortal lockScroll>
@@ -517,18 +518,7 @@ export function ProfilePreviewProvider({
                                 </button>
                               </div>
 
-                              {visibility.showBadgeListOnProfile && grantedBadges.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setShowBadgesModal(true)}
-                                  className="w-full h-[44px] px-4 rounded-full bg-white text-[#92400e] shadow-xs flex items-center justify-center gap-2 text-[13.5px] font-bold active:scale-[0.98] cursor-pointer"
-                                >
-                                  <Award className="w-4 h-4 text-[#ca8a04]" />
-                                  <span>ดูเหรียญตราที่ได้รับ ({grantedBadges.length})</span>
-                                </button>
-                              )}
-
-                              {isBadgeManagerAccount(currentAccount.handle) && (
+                              {isModeratorAccount(currentAccount.handle) && (
                                 <div className="relative">
                                   <button
                                     type="button"
@@ -550,33 +540,37 @@ export function ProfilePreviewProvider({
                                         className="animate-benchama-modal absolute right-0 left-0 top-12 z-50 rounded-[20px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.18)] p-1.5 space-y-1"
                                         onClick={(e) => e.stopPropagation()}
                                       >
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setAdminMenuOpen(false);
-                                            setBadgePickerTarget(selectedUser);
-                                          }}
-                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#1e293b] hover:bg-[#f8fafc] active:scale-[0.98] cursor-pointer transition-all"
-                                        >
-                                          <Award className="w-4.5 h-4.5 text-[#f59e0b] shrink-0" />
-                                          <span>มอบหมาย / ถอดถอนเหรียญตรายืนยัน</span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setAdminMenuOpen(false);
-                                            setAdminKeyPromptTarget(selectedUser);
-                                            setAdminKeyInput('');
-                                            setShowAdminKeyInput(false);
-                                            setAdminKeyError(null);
-                                          }}
-                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#2563eb] hover:bg-[#eff6ff] active:scale-[0.98] cursor-pointer transition-all"
-                                        >
-                                          <UserCog className="w-4.5 h-4.5 shrink-0" />
-                                          <span>จัดการบัญชีนี้ (แก้ไขข้อมูล / เปลี่ยนรหัส)</span>
-                                        </button>
+                                        {isBadgeManagerAccount(currentAccount.handle) && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setAdminMenuOpen(false);
+                                                setBadgePickerTarget(selectedUser);
+                                              }}
+                                              className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#1e293b] hover:bg-[#f8fafc] active:scale-[0.98] cursor-pointer transition-all"
+                                            >
+                                              <Award className="w-4.5 h-4.5 text-[#f59e0b] shrink-0" />
+                                              <span>มอบหมาย / ถอดถอนเหรียญตรายืนยัน</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setAdminMenuOpen(false);
+                                                setAdminKeyPromptTarget(selectedUser);
+                                                setAdminKeyInput('');
+                                                setShowAdminKeyInput(false);
+                                                setAdminKeyError(null);
+                                              }}
+                                              className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#2563eb] hover:bg-[#eff6ff] active:scale-[0.98] cursor-pointer transition-all"
+                                            >
+                                              <UserCog className="w-4.5 h-4.5 shrink-0" />
+                                              <span>จัดการบัญชีนี้ (แก้ไขข้อมูล / เปลี่ยนรหัส)</span>
+                                            </button>
+                                          </>
+                                        )}
                                         <button
                                           type="button"
                                           role="menuitem"
@@ -590,18 +584,41 @@ export function ProfilePreviewProvider({
                                           <AlertCircle className="w-4.5 h-4.5 shrink-0" />
                                           <span>ส่งคำเตือนไปยังบัญชีนี้</span>
                                         </button>
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setAdminMenuOpen(false);
-                                            setSuspendModalTarget(selectedUser);
-                                          }}
-                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.98] cursor-pointer transition-all"
-                                        >
-                                          <Trash2 className="w-4.5 h-4.5 shrink-0" />
-                                          <span>ลบบัญชีทิ้ง (ระงับ 15 วัน)</span>
-                                        </button>
+                                        {(selectedUser.profile.warnings?.length ?? 0) > 0 && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              setAdminMenuOpen(false);
+                                              setManageWarningsTarget(selectedUser);
+                                            }}
+                                            className="w-full h-11 px-4 rounded-full flex items-center justify-between gap-2 text-[13.5px] font-semibold text-[#059669] hover:bg-[#ecfdf5] active:scale-[0.98] cursor-pointer transition-all"
+                                          >
+                                            <span className="flex items-center gap-2.5 min-w-0">
+                                              <CheckCircle2 className="w-4.5 h-4.5 shrink-0" />
+                                              <span className="truncate">
+                                                ดูคำอุทธรณ์ / เพิกถอนคำเตือน ({selectedUser.profile.warnings!.length})
+                                              </span>
+                                            </span>
+                                            {selectedUser.profile.warnings!.some((w) => w.appealStatus === 'pending') && (
+                                              <span className="w-2 h-2 rounded-full bg-[#ef4444] shrink-0" />
+                                            )}
+                                          </button>
+                                        )}
+                                        {isBadgeManagerAccount(currentAccount.handle) && (
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              setAdminMenuOpen(false);
+                                              setSuspendModalTarget(selectedUser);
+                                            }}
+                                            className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.98] cursor-pointer transition-all"
+                                          >
+                                            <Trash2 className="w-4.5 h-4.5 shrink-0" />
+                                            <span>ลบบัญชีทิ้ง (ระงับ 15 วัน)</span>
+                                          </button>
+                                        )}
                                       </div>
                                     </>
                                   )}
@@ -749,51 +766,6 @@ export function ProfilePreviewProvider({
               </div>
             </div>
           </div>
-
-          {showBadgesModal && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              onClick={() => setShowBadgesModal(false)}
-              className="fixed inset-0 z-[105] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="benchama-card w-full max-w-[380px] p-5 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[17px] font-bold text-[#1e293b]">
-                    เหรียญตราที่ได้รับ
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowBadgesModal(false)}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="space-y-2">
-                  {grantedBadges.map((b) => (
-                    <div
-                      key={b}
-                      className="flex items-center gap-3 rounded-2xl bg-[#f8fafc] p-3"
-                    >
-                      <BadgeIconSvg badge={b} className="w-7 h-7 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-bold text-[#1e293b]">
-                          {BADGE_META[b].label}
-                        </p>
-                        <p className="text-[12px] text-[#64748b]">
-                          {BADGE_META[b].description}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
 
           {showFaqsModal && <FaqsModal onClose={() => setShowFaqsModal(false)} />}
           {officialNewsSource && (
@@ -1112,6 +1084,128 @@ export function ProfilePreviewProvider({
               </div>
             </div>
           </div>
+        </ViewportPortal>
+      )}
+
+      {manageWarningsTarget && isModeratorAccount(currentAccount.handle) && (
+        <ViewportPortal lockScroll>
+          {(() => {
+            const liveTarget =
+              listAllAccounts().find((a) => a.id === manageWarningsTarget.id) ??
+              manageWarningsTarget;
+            const warnings = liveTarget.profile.warnings ?? [];
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                onClick={() => setManageWarningsTarget(null)}
+                className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-[3px] flex items-center justify-center p-5 overflow-y-auto"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="benchama-card animate-benchama-modal my-auto w-full max-w-[420px] p-5 sm:p-6 space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-[17.5px] font-bold text-[#1e293b]">
+                        คำเตือนและคำอุทธรณ์
+                      </h3>
+                      <p className="text-[13px] text-[#64748b] truncate">
+                        @{liveTarget.handle} · {liveTarget.profile.displayName || liveTarget.handle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setManageWarningsTarget(null)}
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {warnings.length === 0 ? (
+                    <div className="rounded-2xl bg-[#f8fafc] p-5 text-center text-[13.5px] text-[#64748b]">
+                      ไม่มีคำเตือนคงค้างในบัญชีนี้แล้ว
+                    </div>
+                  ) : (
+                    <div className="space-y-3 max-h-[55dvh] overflow-y-auto pr-0.5">
+                      {warnings.map((w) => (
+                        <div
+                          key={w.id}
+                          className="rounded-[20px] bg-[#f8fafc] border border-slate-100 p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[12px] text-[#64748b]">
+                            <span>ส่งโดย @{w.givenByHandle}</span>
+                            {w.appealStatus === 'pending' && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#b45309] font-bold text-[11px]">
+                                รอพิจารณาอุทธรณ์
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[13.5px] font-semibold text-[#9f1239] whitespace-pre-wrap">
+                            {w.message}
+                          </p>
+                          {w.appealReason && (
+                            <div className="rounded-xl bg-white border border-slate-200/80 p-2.5 space-y-1">
+                              <p className="text-[11.5px] font-bold text-[#1d4ed8]">
+                                คำอุทธรณ์จาก @{liveTarget.handle}:
+                              </p>
+                              <p className="text-[13px] text-[#334155] whitespace-pre-wrap">
+                                {w.appealReason}
+                              </p>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = revokeAccountWarning(
+                                currentAccount.handle,
+                                liveTarget.id,
+                                w.id
+                              );
+                              if (res.ok) {
+                                setBadgeToast('เพิกถอนคำเตือนเรียบร้อยแล้ว');
+                                if ((res.account.profile.warnings?.length ?? 0) === 0) {
+                                  setManageWarningsTarget(null);
+                                }
+                              } else {
+                                setBadgeToast(res.error);
+                              }
+                            }}
+                            className="w-full h-9 rounded-full bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#059669] text-[13px] font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
+                          >
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>เพิกถอนคำเตือนนี้</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {warnings.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = revokeAccountWarning(
+                          currentAccount.handle,
+                          liveTarget.id
+                        );
+                        if (res.ok) {
+                          setBadgeToast('เพิกถอนคำเตือนทั้งหมดแล้ว');
+                          setManageWarningsTarget(null);
+                        } else {
+                          setBadgeToast(res.error);
+                        }
+                      }}
+                      className="w-full h-10 rounded-full bg-[#059669] text-white text-[13.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
+                    >
+                      เพิกถอนคำเตือนทั้งหมด ({warnings.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </ViewportPortal>
       )}
 

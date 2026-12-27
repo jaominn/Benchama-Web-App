@@ -98,7 +98,8 @@ service cloud.firestore {
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
           'appTheme', 'appBgTexture', 'appLanguage', 'cardFoil', 'cardTexture', 'cardStyle',
           'studentId', 'showStudentIdOnCard', 'dataVisibility',
-          'badgeType', 'grantedBadges', 'showBadge', 'badgeNotifications', 'warnings', 'appeal', 'customSyncCode'
+          'badgeType', 'grantedBadges', 'showBadge', 'badgeNotifications', 'warnings', 'appeal', 'customSyncCode',
+          'teacherRoleTitle'
         ])
         && profile.displayName is string && profile.displayName.size() <= 60
         && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
@@ -118,6 +119,7 @@ service cloud.firestore {
         && (!('studentId' in profile) || (profile.studentId is string && profile.studentId.size() <= 32))
         && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool)
         && (!('customSyncCode' in profile) || (profile.customSyncCode is string && profile.customSyncCode.size() <= 32))
+        && (!('teacherRoleTitle' in profile) || profile.teacherRoleTitle in ['ครูประจำชั้น', 'ครูที่ปรึกษา'])
         && (!('showBadge' in profile) || profile.showBadge is bool)
         && (!('badgeType' in profile) || profile.badgeType == null || profile.badgeType is string)
         && (!('grantedBadges' in profile) || profile.grantedBadges is list)

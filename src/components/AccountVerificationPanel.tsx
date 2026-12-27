@@ -216,6 +216,53 @@ export function AccountVerificationPanel({
               })}
             </div>
 
+            {/* Teacher card label choice for teacher badge holders */}
+            {(selectedBadge === 'teacher' || grantedBadges.includes('teacher')) && (
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="px-1">
+                  <p className="text-[14px] font-bold text-[#1e293b]">
+                    {t('ตำแหน่งที่แสดงบนบัตร (ตราครู)', 'Teacher Title on Card')}
+                  </p>
+                  <p className="text-[12.5px] text-[#64748b] mt-0.5">
+                    {t(
+                      'เลือกคำนำหน้าระดับชั้น/ห้องที่แสดงบนบัตร BenchamaID',
+                      'Choose the title prefix shown before your grade/room on BenchamaID'
+                    )}
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['ครูประจำชั้น', 'ครูที่ปรึกษา'] as const).map((roleOption) => {
+                    const active = (account.profile.teacherRoleTitle || 'ครูประจำชั้น') === roleOption;
+                    return (
+                      <button
+                        key={roleOption}
+                        type="button"
+                        onClick={() => {
+                          const res = saveBenchamaProfile(account.id, {
+                            ...account.profile,
+                            displayName: account.profile.displayName || account.handle,
+                            bio: account.profile.bio || '',
+                            teacherRoleTitle: roleOption,
+                          });
+                          if (res.ok) {
+                            onAccountUpdate(res.account);
+                            onShowToast?.(`เปลี่ยนคำนำหน้าเป็น "${roleOption}" แล้ว`);
+                          }
+                        }}
+                        className={`h-10 rounded-full px-3 text-[13.5px] font-bold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[var(--app-accent)] text-white shadow-xs'
+                            : 'bg-[#f1f5f9] text-[#475569] hover:bg-[#e2e8f0]'
+                        }`}
+                      >
+                        {roleOption}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Custom BJM0R00C display code editor for badge holders */}
             <div className="pt-2 border-t border-slate-100 space-y-2.5">
               <div className="px-1">

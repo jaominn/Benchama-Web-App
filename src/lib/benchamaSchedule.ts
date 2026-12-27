@@ -916,6 +916,38 @@ export async function fileToBase64Payload(
   }
 }
 
+export async function fetchAccountSchedulesFromApi(
+  accountId: string
+): Promise<AccountSchedules | null> {
+  const cleanId = accountId.trim();
+  if (!cleanId) return null;
+  try {
+    const resp = await fetch(`/api/schedules/${encodeURIComponent(cleanId)}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!resp.ok) return null;
+    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) return null;
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      classSchedule?: StoredSchedule<ClassScheduleEntry> | null;
+      examSchedule?: StoredSchedule<ExamScheduleEntry> | null;
+    };
+    if (!data || data.ok === false) return null;
+    const next: AccountSchedules = {
+      classSchedule: data.classSchedule ?? null,
+      examSchedule: data.examSchedule ?? null,
+    };
+    if (next.classSchedule || next.examSchedule) {
+      replaceSchedulesFromCloud(cleanId, next);
+    }
+    return next;
+  } catch {
+    return null;
+  }
+}
+
 export async function scanScheduleFile<T extends 'class' | 'exam'>(
   kind: T,
   file: File
@@ -928,7 +960,7 @@ export async function scanScheduleFile<T extends 'class' | 'exam'>(
   );
 
   const controller = new AbortController();
-  const timeoutMs = kind === 'exam' ? 75_000 : 50_000;
+  const timeoutMs = 120_000;
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;

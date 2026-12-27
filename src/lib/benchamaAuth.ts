@@ -112,6 +112,7 @@ export interface BenchamaProfile {
   studentId?: string;
   showStudentIdOnCard?: boolean;
   customSyncCode?: string;
+  teacherRoleTitle?: 'ครูประจำชั้น' | 'ครูที่ปรึกษา';
   badgeType?: AccountBadgeType | 'none' | null;
   grantedBadges?: AccountBadgeType[];
   showBadge?: boolean;
@@ -565,8 +566,33 @@ export function formatClassLabel(
   if (getSpecialSyncCode(handle) || isSpecialNaAccount(handle)) {
     return '';
   }
+  const badge = resolveAccountBadge({ handle: handle ?? '', profile });
+  if (badge === 'official') {
+    return '';
+  }
+
   const grade = (profile.gradeLevel ?? '').trim();
   const room = (profile.room ?? '').trim();
+
+  if (badge === 'teacher') {
+    const roleTitle = profile.teacherRoleTitle || 'ครูประจำชั้น';
+    if (grade && room) {
+      return `${roleTitle} ${grade}/${room}`;
+    }
+    if (grade) {
+      return `${roleTitle} ${grade}`;
+    }
+    if (room) {
+      return `${roleTitle} ห้อง ${room}`;
+    }
+    const rawClass = (profile.classroom ?? '').trim();
+    if (rawClass && rawClass.toUpperCase() !== 'N/A') {
+      if (rawClass.startsWith('ครู')) return rawClass;
+      return `${roleTitle} ${rawClass}`;
+    }
+    return roleTitle;
+  }
+
   if (
     (grade.toUpperCase() === 'N' && room.toUpperCase() === 'A') ||
     (profile.classroom ?? '').trim().toUpperCase() === 'N/A'
@@ -737,6 +763,64 @@ export function submitWarningAppeal(
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'ไม่สามารถส่งคำอุทธรณ์ได้',
+    };
+  }
+  void pushAccountToCloud(updated);
+  if (getStoredSessionId() === updated.id) {
+    setSessionAccountId(updated.id, updated);
+  }
+  return { ok: true, account: updated };
+}
+
+export function isWarningVisibleOnCard(w: WarningEntry, nowMs = Date.now()): boolean {
+  if (!w) return false;
+  if (w.appealSubmittedAt || w.appealStatus === 'pending' || w.appealStatus === 'reviewed') {
+    return false;
+  }
+  const givenMs = Date.parse(w.givenAt);
+  if (!Number.isFinite(givenMs)) return true;
+  return nowMs - givenMs < 24 * 60 * 60 * 1000;
+}
+
+export function revokeAccountWarning(
+  managerHandle: string,
+  targetAccountId: string,
+  warningId?: string
+): { ok: true; account: BenchamaAccount } | { ok: false; error: string } {
+  if (!isBadgeManagerAccount(managerHandle) && normalizeHandleKey(managerHandle) !== 'report') {
+    return { ok: false, error: 'ไม่มีสิทธิ์เพิกถอนคำเตือน' };
+  }
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((a) => a.id === targetAccountId);
+  if (idx === -1) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้' };
+  }
+  const target = accounts[idx];
+  const existingWarnings = Array.isArray(target.profile.warnings)
+    ? target.profile.warnings
+    : [];
+  const nextWarnings = warningId
+    ? existingWarnings.filter((w) => w.id !== warningId)
+    : [];
+  const nowIso = new Date().toISOString();
+  const hasPendingAppeal = nextWarnings.some((w) => w.appealStatus === 'pending');
+  const updated: BenchamaAccount = {
+    ...target,
+    updatedAt: nowIso,
+    profile: {
+      ...target.profile,
+      warnings: nextWarnings,
+      appeal: hasPendingAppeal ? target.profile.appeal ?? null : null,
+    },
+  };
+  accounts[idx] = updated;
+  try {
+    writeAccounts(accounts);
+    notifyAccountsUpdated();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'ไม่สามารถเพิกถอนคำเตือนได้',
     };
   }
   void pushAccountToCloud(updated);
@@ -2275,6 +2359,10 @@ export function saveBenchamaProfile(
         profile.customSyncCode !== undefined
           ? cleanCustomSyncCode(profile.customSyncCode)
           : cleanCustomSyncCode(existing.customSyncCode),
+      teacherRoleTitle:
+        profile.teacherRoleTitle !== undefined
+          ? profile.teacherRoleTitle
+          : existing.teacherRoleTitle,
       badgeType:
         profile.badgeType !== undefined ? profile.badgeType : (existing.badgeType ?? null),
       grantedBadges:

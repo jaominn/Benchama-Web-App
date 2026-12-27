@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Newspaper,
   Sparkles,
+  Trash2,
   User,
   Users,
   X,
@@ -31,6 +32,7 @@ import { listPosts, type DiscussionPost } from '../lib/benchamaDiscussion';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
+  deleteKnowledgeItem,
   isInCollection,
   listKnowledgeItems,
   toggleCollection,
@@ -1512,13 +1514,32 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     {activeKnowledge.title}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setOpenedKnowledge(null)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  {(account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
+                    account.username.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
+                    activeKnowledge.authorAccountId === account.id) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        deleteKnowledgeItem(activeKnowledge.id);
+                        setOpenedKnowledge(null);
+                      }}
+                      aria-label="ลบรายการ"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOpenedKnowledge(null)}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
                 {activeKnowledge.description}

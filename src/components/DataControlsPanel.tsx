@@ -173,18 +173,6 @@ export function DataControlsPanel({
           checked={visibility.showFollowCounts ?? true}
           onChange={(val) => toggleField('showFollowCounts', val)}
         />
-
-        <SwitchRow
-          icon={<CheckCircle2 className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#fef3c7] text-[#b45309]"
-          title={t('เมนูดูเหรียญตราบนโปรไฟล์', 'Profile Badge Showcase')}
-          subtitle={t(
-            'อนุญาตให้ผู้อื่นกดดูเหรียญตราทั้งหมดที่คุณได้รับ',
-            'Allow others to view all badges granted to your account'
-          )}
-          checked={visibility.showBadgeListOnProfile ?? true}
-          onChange={(val) => toggleField('showBadgeListOnProfile', val)}
-        />
       </section>
 
       {allSummaryOff && (

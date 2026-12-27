@@ -42,6 +42,7 @@ import {
 import {
   getAccountSchedules,
   replaceSchedulesFromCloud,
+  fetchAccountSchedulesFromApi,
 } from './lib/benchamaSchedule';
 import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
@@ -275,6 +276,10 @@ function AppContent() {
 
   useEffect(() => {
     if (!currentAccountId) return;
+    const localSched = getAccountSchedules(currentAccountId);
+    if (!localSched.classSchedule && !localSched.examSchedule) {
+      void fetchAccountSchedulesFromApi(currentAccountId);
+    }
     return subscribeAccountCloudSync(currentAccountId, {
       onAccount: (cloudAccount) => {
         upsertAccountFromCloud(cloudAccount);

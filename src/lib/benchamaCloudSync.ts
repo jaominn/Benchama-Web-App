@@ -133,6 +133,9 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
     studentId: safeStr(p.studentId, 32),
     showStudentIdOnCard: Boolean(p.showStudentIdOnCard),
     customSyncCode: safeStr(p.customSyncCode, 32),
+    ...(p.teacherRoleTitle === 'ครูประจำชั้น' || p.teacherRoleTitle === 'ครูที่ปรึกษา'
+      ? { teacherRoleTitle: p.teacherRoleTitle }
+      : {}),
     badgeType:
       p.badgeType === 'none' ||
       (typeof p.badgeType === 'string' && VALID_BADGE_TYPES.has(p.badgeType))

@@ -169,6 +169,64 @@ async function fetchFirestoreDocument(
   return decoded;
 }
 
+async function findAccountIdByHandleOrUsername(rawKey: string): Promise<string | null> {
+  const clean = rawKey.trim().replace(/^@+/, '');
+  if (!clean || clean.length > 64) return null;
+  const cfg = loadFirebaseClientConfig();
+  if (!cfg) return null;
+  const dbId = encodeURIComponent(cfg.firestoreDatabaseId || '(default)');
+  const candidates = Array.from(new Set([clean, clean.toLowerCase()]));
+
+  for (const fieldPath of ['handle', 'username']) {
+    for (const candidate of candidates) {
+      try {
+        const url = new URL(
+          `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}/databases/${dbId}/documents:runQuery`
+        );
+        if (cfg.apiKey) {
+          url.searchParams.set('key', cfg.apiKey);
+        }
+        const resp = await fetch(url.toString(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'accounts' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath },
+                  op: 'EQUAL',
+                  value: { stringValue: candidate },
+                },
+              },
+              limit: 2,
+            },
+          }),
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!resp.ok) continue;
+        const rows = (await resp.json()) as Array<{ document?: FirestoreRestDocument }>;
+        if (!Array.isArray(rows)) continue;
+        for (const row of rows) {
+          const doc = row?.document;
+          if (!doc) continue;
+          const decoded = decodeFirestoreFields(doc.fields);
+          const idFromField = typeof decoded.id === 'string' ? decoded.id : '';
+          const idFromName =
+            typeof doc.name === 'string' ? doc.name.split('/').pop() || '' : '';
+          const resolved = idFromField || idFromName;
+          if (resolved && VALID_DOC_ID_RE.test(resolved)) {
+            return resolved;
+          }
+        }
+      } catch {
+        // Try next field/candidate
+      }
+    }
+  }
+  return null;
+}
+
 const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -383,7 +441,7 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
 
   try {
     const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+      model: 'gemini-3.5-flash-lite',
       store: false,
       generation_config: {
         thinking_level: kind === 'class' ? 'minimal' : 'low',
@@ -398,7 +456,10 @@ async function handleScanSchedule(req: Request, res: Response): Promise<void> {
       },
     });
 
-    const rawText = interaction.output_text?.trim() ?? '';
+    const rawText = (interaction.output_text?.trim() ?? '')
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
     if (!rawText) {
       res.status(502).json({
         error: 'ไม่สามารถอ่านข้อมูลจากไฟล์ได้ กรุณาลองอัปโหลดภาพที่ชัดเจนขึ้น',
@@ -819,12 +880,69 @@ async function startServer() {
     }
   });
 
-  app.get('/api/schedules', (_req, res) => {
+  const handleGetScheduleByKey = async (rawKey: string, res: Response) => {
+    const key = rawKey.trim().replace(/^@+/, '');
+    if (!key || key.length > 128) {
+      res.status(400).json({ error: 'รหัสบัญชีไม่ถูกต้อง' });
+      return;
+    }
+    try {
+      let resolvedId = VALID_DOC_ID_RE.test(key) ? key : '';
+      let doc = resolvedId ? await fetchFirestoreDocument('schedules', resolvedId) : null;
+
+      if (!doc && (!resolvedId || !resolvedId.startsWith('acc_'))) {
+        const lookedUpId = await findAccountIdByHandleOrUsername(key);
+        if (lookedUpId) {
+          resolvedId = lookedUpId;
+          doc = await fetchFirestoreDocument('schedules', resolvedId);
+        }
+      }
+
+      if (!resolvedId) {
+        res.status(404).json({ error: 'ไม่พบบัญชีหรือข้อมูลตารางเรียน' });
+        return;
+      }
+
+      if (!doc) {
+        res.json({
+          ok: true,
+          accountId: resolvedId,
+          classSchedule: null,
+          examSchedule: null,
+          updatedAt: null,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        accountId: resolvedId,
+        classSchedule: doc.classSchedule ?? null,
+        examSchedule: doc.examSchedule ?? null,
+        updatedAt: typeof doc.updatedAt === 'string' ? doc.updatedAt : null,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ไม่สามารถดึงตารางเรียนได้';
+      console.error('[api/schedules] error:', message);
+      res.status(502).json({ error: 'ไม่สามารถดึงข้อมูลตารางเรียนได้ในขณะนี้' });
+    }
+  };
+
+  app.get('/api/schedules', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const queryKey =
+      (typeof req.query.accountId === 'string' && req.query.accountId.trim()) ||
+      (typeof req.query.handle === 'string' && req.query.handle.trim()) ||
+      (typeof req.query.username === 'string' && req.query.username.trim()) ||
+      '';
+    if (queryKey) {
+      await handleGetScheduleByKey(queryKey, res);
+      return;
+    }
     res.json({
       ok: true,
       endpoints: {
         getByAccount: '/api/schedules/:accountId',
+        getByQuery: '/api/schedules?accountId=...&handle=...',
         scanSchedule: '/api/scan-schedule',
       },
     });
@@ -834,34 +952,7 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store');
     const accountId =
       typeof req.params.accountId === 'string' ? req.params.accountId.trim() : '';
-    if (!VALID_DOC_ID_RE.test(accountId)) {
-      res.status(400).json({ error: 'รหัสบัญชีไม่ถูกต้อง' });
-      return;
-    }
-    try {
-      const doc = await fetchFirestoreDocument('schedules', accountId);
-      if (!doc) {
-        res.json({
-          ok: true,
-          accountId,
-          classSchedule: null,
-          examSchedule: null,
-          updatedAt: null,
-        });
-        return;
-      }
-      res.json({
-        ok: true,
-        accountId,
-        classSchedule: doc.classSchedule ?? null,
-        examSchedule: doc.examSchedule ?? null,
-        updatedAt: typeof doc.updatedAt === 'string' ? doc.updatedAt : null,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'ไม่สามารถดึงตารางเรียนได้';
-      console.error('[api/schedules/:accountId] error:', message);
-      res.status(502).json({ error: 'ไม่สามารถดึงข้อมูลตารางเรียนได้ในขณะนี้' });
-    }
+    await handleGetScheduleByKey(accountId, res);
   });
 
   app.post('/api/shared-cards', (req, res) => {
@@ -933,14 +1024,15 @@ async function startServer() {
   }
 
   const FB_NEWS_CACHE_FILE = path.resolve(__dirname, '.data', 'fb_news_cache.json');
+  const FB_NEWS_SEED_FILE = path.resolve(__dirname, 'fb_news_seed.json');
   const lastGoodFbSourceCache: Partial<
     Record<FbNewsSourceKey, { meta: FbSourceMeta; items: FbNewsItemPayload[] }>
   > = {};
 
-  const loadFbSourceCacheFromDisk = () => {
+  const mergeFbCacheFile = (filePath: string) => {
     try {
-      if (!fs.existsSync(FB_NEWS_CACHE_FILE)) return;
-      const parsed = JSON.parse(fs.readFileSync(FB_NEWS_CACHE_FILE, 'utf8')) as Partial<
+      if (!fs.existsSync(filePath)) return;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<
         Record<FbNewsSourceKey, { meta: FbSourceMeta; items: FbNewsItemPayload[] }>
       >;
       for (const key of ['school', 'council', 'pr'] as const) {
@@ -952,6 +1044,11 @@ async function startServer() {
     } catch {
       // Ignore corrupt disk cache
     }
+  };
+
+  const loadFbSourceCacheFromDisk = () => {
+    mergeFbCacheFile(FB_NEWS_SEED_FILE);
+    mergeFbCacheFile(FB_NEWS_CACHE_FILE);
   };
 
   const persistFbSourceCacheToDisk = () => {
@@ -1080,6 +1177,18 @@ async function startServer() {
       seenAssets.add(assetKey);
       galleryMatches.push(cleaned);
     }
+    if (galleryMatches.length === 0) {
+      for (const m of normalizedHtml.matchAll(
+        /https:\/\/scontent[^"'\s]+\.(?:jpg|jpeg|png|webp)(?:\?[^"'\s]*)?/gi
+      )) {
+        const cleaned = decodeHtmlEntities(m[0]);
+        if (cleaned.includes('s32x32') || cleaned.includes('s40x40')) continue;
+        const assetKey = cleaned.split('?')[0];
+        if (seenAssets.has(assetKey)) continue;
+        seenAssets.add(assetKey);
+        galleryMatches.push(cleaned);
+      }
+    }
 
     const coverUrl = toProxiedImageUrl(galleryMatches[0]) || avatarUrl;
     const postPhotos =
@@ -1123,12 +1232,16 @@ async function startServer() {
     };
   };
 
-  const fetchFbHtmlPage = async (targetUrl: string): Promise<string> => {
+  const fetchFbHtmlPage = async (
+    targetUrl: string,
+    userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+  ): Promise<string> => {
     const resp = await fetch(targetUrl, {
       redirect: 'follow',
       signal: AbortSignal.timeout(9500),
       headers: {
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+        'User-Agent': userAgent,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8',
       },
     });
@@ -1202,22 +1315,32 @@ async function startServer() {
       }
     }
 
-    // 2. Public share preview HTML with gentle backoff
+    // 2. Public share & canonical preview HTML with multi-endpoint fallback
     let bestParsed: { meta: FbSourceMeta; items: FbNewsItemPayload[]; canonicalUrl: string } | null = null;
+    const htmlStrategies: Array<{ url: string; ua?: string }> = [
+      { url: cfg.shareUrl },
+      { url: cfg.shareUrl },
+      { url: cfg.canonicalUrl },
+      {
+        url: cfg.canonicalUrl,
+        ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      },
+    ];
     try {
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < htmlStrategies.length; attempt++) {
         if (attempt > 0) {
-          await sleepMs(450 * attempt);
+          await sleepMs(350);
         }
         try {
-          const html = await fetchFbHtmlPage(cfg.shareUrl);
+          const strat = htmlStrategies[attempt];
+          const html = await fetchFbHtmlPage(strat.url, strat.ua);
           const parsed = parseFbHtmlToPreview(source, html, nowIso);
           if (!bestParsed || parsed.items.length > bestParsed.items.length) {
             bestParsed = parsed;
           }
           if (parsed.items.length > 0) break;
         } catch {
-          // Retry after backoff
+          // Try next endpoint/strategy
         }
       }
     } catch {
@@ -1431,7 +1554,9 @@ async function startServer() {
           redirect: 'manual',
           signal: AbortSignal.timeout(8000),
           headers: {
-            'User-Agent': 'Mozilla/5.0',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
             Referer: 'https://www.facebook.com/',
           },
         });

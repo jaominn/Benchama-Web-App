@@ -73,7 +73,9 @@ export function LearningView({
     };
   }, []);
 
-  const isCampAccount = account.handle.toLowerCase().replace(/^@+/, '') === 'camp';
+  const isCampAccount =
+    account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
+    account.username.trim().toLowerCase().replace(/^@+/, '') === 'camp';
   const canAddInCurrentTab = tab === 'community' || isCampAccount;
 
   const items = useMemo(() => {
@@ -294,7 +296,12 @@ export function LearningView({
                       {canDelete && (
                         <button
                           type="button"
-                          onClick={() => deleteKnowledgeItem(item.id)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            deleteKnowledgeItem(item.id);
+                            setVersion((v) => v + 1);
+                          }}
                           aria-label="ลบรายการ"
                           className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
                         >

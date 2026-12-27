@@ -99,9 +99,17 @@ function emit(ev: string): void {
 export function listKnowledgeItems(): KnowledgeItem[] {
   try {
     const raw = localStorage.getItem(KNOWLEDGE_KEY);
-    if (!raw) return [...SEED_ITEMS];
+    if (raw === null) {
+      const seeded = [...SEED_ITEMS];
+      try {
+        localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(seeded));
+      } catch {
+        // Ignore storage write errors
+      }
+      return seeded;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...SEED_ITEMS];
+    return Array.isArray(parsed) ? parsed : [...SEED_ITEMS];
   } catch {
     return [...SEED_ITEMS];
   }
