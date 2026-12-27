@@ -161,6 +161,21 @@
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 5.5rem), transparent 100%);
 }
 
+.benchama-edge-fade-y {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 1.75rem, #000 calc(100% - 4.5rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 1.75rem, #000 calc(100% - 4.5rem), transparent 100%);
+}
+
+.benchama-edge-fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent 0px, #000 18px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0px, #000 18px, #000 calc(100% - 22px), transparent 100%);
+}
+
+.benchama-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
 .benchama-no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -287,11 +302,11 @@
   box-shadow: 0 0 0 3px var(--app-accent-ring);
 }
 
-/* Smooth, refined iOS-style spring motion system */
+/* Smooth, silky GPU-accelerated spring motion system */
 @keyframes benchama-fade-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.985);
+    transform: translate3d(0, 10px, 0) scale(0.992);
   }
   to {
     opacity: 1;
@@ -302,7 +317,18 @@
 @keyframes benchama-page-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.978);
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes benchama-tab-panel-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.994);
   }
   to {
     opacity: 1;
@@ -313,29 +339,29 @@
 @keyframes benchama-slide-right-enter {
   from {
     opacity: 0;
-    transform: translate3d(38px, 0, 0) scale(0.985);
+    transform: translate3d(22px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes benchama-slide-left-enter {
   from {
     opacity: 0;
-    transform: translate3d(-32px, 0, 0) scale(0.985);
+    transform: translate3d(-22px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes benchama-sheet-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 100%, 0);
+    transform: translate3d(0, 36px, 0);
   }
   to {
     opacity: 1;
@@ -346,7 +372,7 @@
 @keyframes benchama-modal-enter {
   from {
     opacity: 0;
-    transform: scale(0.9) translate3d(0, 14px, 0);
+    transform: scale(0.96) translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
@@ -366,22 +392,44 @@
 @keyframes benchama-card-preview-enter {
   0% {
     opacity: 0;
-    transform: scale(0.84) translate3d(0, 26px, 0) rotateX(8deg);
+    transform: scale(0.94) translate3d(0, 14px, 0);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translate3d(0, 0, 0) rotateX(0deg);
+    transform: scale(1) translate3d(0, 0, 0);
   }
 }
 
 @keyframes benchama-welcome-in {
   0% {
     opacity: 0;
-    transform: scale(0.94) translateY(8px);
+    transform: scale(0.96) translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes benchama-news-next {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes benchama-news-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -394,59 +442,82 @@
   }
 }
 
+.benchama-spring-pill {
+  transition:
+    transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 480ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 180ms ease;
+}
+
 .animate-benchama-card {
-  animation: benchama-fade-up 420ms cubic-bezier(0.22, 1.16, 0.36, 1) backwards;
+  animation: benchama-fade-up 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .benchama-stagger > *:nth-child(1) { animation-delay: 0ms; }
-.benchama-stagger > *:nth-child(2) { animation-delay: 40ms; }
-.benchama-stagger > *:nth-child(3) { animation-delay: 80ms; }
-.benchama-stagger > *:nth-child(4) { animation-delay: 120ms; }
-.benchama-stagger > *:nth-child(5) { animation-delay: 160ms; }
-.benchama-stagger > *:nth-child(6) { animation-delay: 200ms; }
-.benchama-stagger > *:nth-child(7) { animation-delay: 240ms; }
-.benchama-stagger > *:nth-child(8) { animation-delay: 280ms; }
+.benchama-stagger > *:nth-child(2) { animation-delay: 35ms; }
+.benchama-stagger > *:nth-child(3) { animation-delay: 70ms; }
+.benchama-stagger > *:nth-child(4) { animation-delay: 105ms; }
+.benchama-stagger > *:nth-child(5) { animation-delay: 140ms; }
+.benchama-stagger > *:nth-child(6) { animation-delay: 175ms; }
+.benchama-stagger > *:nth-child(n+7) { animation-delay: 200ms; }
 
 .animate-benchama-page {
-  animation: benchama-page-enter 420ms cubic-bezier(0.22, 1.15, 0.36, 1) backwards;
+  animation: benchama-page-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.animate-benchama-tab-panel {
+  animation: benchama-tab-panel-enter 280ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-slide-right {
-  animation: benchama-slide-right-enter 380ms cubic-bezier(0.22, 1.14, 0.36, 1) backwards;
-  will-change: transform, opacity;
+  animation: benchama-slide-right-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-slide-left {
-  animation: benchama-slide-left-enter 360ms cubic-bezier(0.22, 1.14, 0.36, 1) backwards;
-  will-change: transform, opacity;
+  animation: benchama-slide-left-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-sheet {
-  animation: benchama-sheet-enter 400ms cubic-bezier(0.22, 1.12, 0.36, 1) backwards;
-  will-change: transform, opacity;
+  animation: benchama-sheet-enter 340ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-modal {
-  animation: benchama-modal-enter 340ms cubic-bezier(0.18, 1.18, 0.32, 1) backwards;
-  will-change: transform, opacity;
+  animation: benchama-modal-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-backdrop {
-  animation: benchama-backdrop-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: benchama-backdrop-enter 200ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-card-preview {
-  animation: benchama-card-preview-enter 480ms cubic-bezier(0.18, 1.16, 0.32, 1) backwards;
-  will-change: transform, opacity;
+  animation: benchama-card-preview-enter 380ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-welcome {
-  animation: benchama-welcome-in 520ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: benchama-welcome-in 460ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.animate-benchama-news-next {
+  animation: benchama-news-next 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.animate-benchama-news-prev {
+  animation: benchama-news-prev 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 .animate-benchama-progress {
   transform-origin: left center;
   animation: benchama-progress-3s 3000ms linear forwards;
+}
+
+.benchama-press {
+  transition: transform 260ms cubic-bezier(0.34, 1.62, 0.64, 1),
+    background-color 160ms ease,
+    opacity 160ms ease,
+    box-shadow 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.benchama-press:active {
+  transform: scale(0.945);
 }
 
 /* Custom upload icon tinted cleanly */
@@ -1204,6 +1275,7 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-benchama-card,
   .animate-benchama-page,
+  .animate-benchama-tab-panel,
   .animate-benchama-slide-right,
   .animate-benchama-slide-left,
   .animate-benchama-sheet,
@@ -1211,6 +1283,8 @@
   .animate-benchama-backdrop,
   .animate-benchama-card-preview,
   .animate-benchama-welcome,
+  .animate-benchama-news-next,
+  .animate-benchama-news-prev,
   .student-id-holo--idle,
   .student-id-beam,
   .benchama-share-screen,
@@ -1221,6 +1295,7 @@
   .benchama-bg-texture::after {
     animation: none !important;
   }
+  .benchama-spring-pill,
   .student-id-body {
     transition: none !important;
   }

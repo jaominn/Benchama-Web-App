@@ -25,7 +25,7 @@ import {
   X,
 } from './AppIcons';
 import {
-  formatRoomSyncCode,
+  formatBaseRoomSyncCode,
   isModeratorDeleteAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
@@ -94,8 +94,8 @@ export function UserPostsSection({
   const { openProfile } = useProfilePreview();
   const isOwner = targetAccount.id === viewerAccount.id;
   const visibility = resolveDataVisibility(targetAccount.profile.dataVisibility);
-  const targetRoom = formatRoomSyncCode(targetAccount.profile, targetAccount.handle);
-  const viewerRoom = formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle);
+  const targetRoom = formatBaseRoomSyncCode(targetAccount.profile, targetAccount.handle);
+  const viewerRoom = formatBaseRoomSyncCode(viewerAccount.profile, viewerAccount.handle);
   const isSameRoom = Boolean(targetRoom && viewerRoom && targetRoom === viewerRoom);
   const canViewTasks = isOwner || (visibility.showCreatedTasks && isSameRoom);
   const canViewPosts = isOwner || visibility.showPosts;
@@ -1117,7 +1117,7 @@ export function UserPostsSection({
                     <p className="text-[11.5px] text-[#64748b] leading-snug mt-0.5">
                       {editTaskIsPublic
                         ? 'ผู้ใช้ทุกคนทุกระดับชั้นจะเห็นงานและปฏิทินนี้'
-                        : `เห็นเฉพาะผู้ใช้ที่มีรหัส ${viewerRoom || formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle)} เดียวกัน`}
+                        : `เห็นเฉพาะผู้ใช้ที่มีรหัส ${viewerRoom || formatBaseRoomSyncCode(viewerAccount.profile, viewerAccount.handle)} เดียวกัน`}
                     </p>
                   </div>
                 </label>

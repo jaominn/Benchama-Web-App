@@ -69,6 +69,7 @@ import { UserPostsSection } from './UserPostsSection';
 import { BadgeIconSvg, VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import { FaqsModal } from './FaqsModal';
+import { FollowListModal, type FollowListMode } from './FollowListModal';
 import { NewsModal } from './NewsView';
 import type { NewsSource } from '../lib/benchamaNews';
 import {
@@ -138,6 +139,7 @@ export function ProfilePreviewProvider({
   const [showBadgesModal, setShowBadgesModal] = useState(false);
   const [showFaqsModal, setShowFaqsModal] = useState(false);
   const [officialNewsSource, setOfficialNewsSource] = useState<NewsSource | null>(null);
+  const [followListMode, setFollowListMode] = useState<FollowListMode | null>(null);
   const [isBarStuck, setIsBarStuck] = useState(false);
   const [isCardScrolledOut, setIsCardScrolledOut] = useState(false);
   // Callback ref state ensures listeners always attach immediately once portal DOM mounts
@@ -243,16 +245,23 @@ export function ProfilePreviewProvider({
     setAdminKeyError(null);
     setAdminKeyBusy(false);
     setAdminEditingAccount(null);
+    setFollowListMode(null);
     setIsCardScrolledOut(false);
     setIsBarStuck(false);
   }, []);
 
   const selectedUser: BenchamaAccount | null = (() => {
     if (!selectedUserId) return null;
-    if (selectedUserId === currentAccount.id) return currentAccount;
-    const live = listAllAccounts().find((a) => a.id === selectedUserId);
+    const key = selectedUserId.trim().toLowerCase().replace(/^@+/, '');
+    if (selectedUserId === currentAccount.id || key === currentAccount.handle.toLowerCase()) {
+      return currentAccount;
+    }
+    const live = listAllAccounts().find(
+      (a) => a.id === selectedUserId || a.handle.toLowerCase() === key
+    );
     if (live) return live;
-    return fallbackAccount && fallbackAccount.id === selectedUserId
+    return fallbackAccount &&
+      (fallbackAccount.id === selectedUserId || fallbackAccount.handle.toLowerCase() === key)
       ? fallbackAccount
       : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,18 +352,28 @@ export function ProfilePreviewProvider({
                       )}
                     </div>
 
-                    {/* Follow counts (respects Data Controls toggle) */}
+                    {/* Follow counts (clickable to view lists, respects Data Controls toggle) */}
                     {!blockedByThem && !blockedByMe && visibility.showFollowCounts && (
-                      <div className="mt-2.5 flex items-center justify-center gap-4 text-[13px] font-semibold text-[#334155]">
-                        <span>
-                          <strong className="text-[#0f172a] tabular-nums">{followCounts.followers}</strong>{' '}
-                          ผู้ติดตาม
-                        </span>
-                        <span className="text-slate-300">·</span>
-                        <span>
-                          <strong className="text-[#0f172a] tabular-nums">{followCounts.following}</strong>{' '}
-                          กำลังติดตาม
-                        </span>
+                      <div className="mt-2.5 flex items-center justify-center">
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] text-[13px] font-semibold text-[#334155]">
+                          <button
+                            type="button"
+                            onClick={() => setFollowListMode('followers')}
+                            className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
+                          >
+                            <strong className="text-[#0f172a] tabular-nums">{followCounts.followers}</strong>{' '}
+                            ผู้ติดตาม
+                          </button>
+                          <span className="text-slate-300">·</span>
+                          <button
+                            type="button"
+                            onClick={() => setFollowListMode('following')}
+                            className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
+                          >
+                            <strong className="text-[#0f172a] tabular-nums">{followCounts.following}</strong>{' '}
+                            กำลังติดตาม
+                          </button>
+                        </div>
                       </div>
                     )}
 
@@ -426,7 +445,7 @@ export function ProfilePreviewProvider({
                                 </div>
                               )}
 
-                              {targetHandle === 'studentconcil' && (
+                              {targetHandle === 'studentcouncil' && (
                                 <div className="grid grid-cols-2 gap-2.5">
                                   <button
                                     type="button"
@@ -781,6 +800,18 @@ export function ProfilePreviewProvider({
             <NewsModal
               source={officialNewsSource}
               onClose={() => setOfficialNewsSource(null)}
+            />
+          )}
+          {followListMode && (
+            <FollowListModal
+              targetAccount={selectedUser}
+              viewerAccount={currentAccount}
+              initialMode={followListMode}
+              onSelectUser={(u) => {
+                setFollowListMode(null);
+                openProfile(u);
+              }}
+              onClose={() => setFollowListMode(null)}
             />
           )}
         </ViewportPortal>

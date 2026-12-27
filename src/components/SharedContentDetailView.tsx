@@ -33,7 +33,7 @@ import {
   X,
 } from './AppIcons';
 import {
-  formatRoomSyncCode,
+  formatBaseRoomSyncCode,
   isModeratorDeleteAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
@@ -275,7 +275,7 @@ export function SharedContentDetailView({
     viewerAccount && isModeratorDeleteAccount(viewerAccount.handle)
   );
   const viewerSyncCode = viewerAccount
-    ? formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle)
+    ? formatBaseRoomSyncCode(viewerAccount.profile, viewerAccount.handle)
     : '';
 
   const shareCard: DmSharedCard | null = useMemo(() => {

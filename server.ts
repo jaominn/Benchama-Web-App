@@ -617,6 +617,476 @@ async function startServer() {
     res.json({ card });
   });
 
+  // Live Facebook news integration (optional Graph API token, fallback to public page preview + photos)
+  type FbNewsSourceKey = 'school' | 'council' | 'pr';
+  interface FbNewsItemPayload {
+    id: string;
+    source: FbNewsSourceKey;
+    title: string;
+    summary: string;
+    dateIso: string;
+    url: string;
+    imageUrl?: string;
+    isPhotoOnly?: boolean;
+  }
+  interface FbSourceMeta {
+    source: FbNewsSourceKey;
+    pageName: string;
+    description: string;
+    canonicalUrl: string;
+    shareUrl: string;
+    avatarUrl?: string;
+    coverUrl?: string;
+    mode: 'graph' | 'public_preview' | 'unavailable';
+    fetchedAt: string;
+  }
+  interface FbNewsCachePayload {
+    sources: Record<FbNewsSourceKey, FbSourceMeta>;
+    items: FbNewsItemPayload[];
+    fetchedAt: string;
+  }
+
+  const FB_SOURCES: Record<
+    FbNewsSourceKey,
+    { shareUrl: string; canonicalUrl: string; pageIdEnv: string; tokenEnv: string; fallbackName: string }
+  > = {
+    school: {
+      shareUrl: 'https://www.facebook.com/share/1G7ybMyaRX/?mibextid=wwXIfr',
+      canonicalUrl: 'https://www.facebook.com/benja.chan/',
+      pageIdEnv: 'FB_PAGE_ID_SCHOOL',
+      tokenEnv: 'FB_PAGE_ACCESS_TOKEN_SCHOOL',
+      fallbackName: 'Benchamarachuthit Chanthaburi School',
+    },
+    council: {
+      shareUrl: 'https://www.facebook.com/share/1AURYf5m83/?mibextid=wwXIfr',
+      canonicalUrl: 'https://www.facebook.com/61552303841673/',
+      pageIdEnv: 'FB_PAGE_ID_COUNCIL',
+      tokenEnv: 'FB_PAGE_ACCESS_TOKEN_COUNCIL',
+      fallbackName: 'สภานักเรียนเบญจมราชูทิศ จังหวัดจันทบุรี',
+    },
+    pr: {
+      shareUrl: 'https://www.facebook.com/share/1G1csxTvcX/?mibextid=wwXIfr',
+      canonicalUrl: 'https://www.facebook.com/share/1G1csxTvcX/',
+      pageIdEnv: 'FB_PAGE_ID_PR',
+      tokenEnv: 'FB_PAGE_ACCESS_TOKEN_PR',
+      fallbackName: 'ประชาสัมพันธ์โรงเรียนเบญจมราชูทิศ',
+    },
+  };
+
+  const decodeHtmlEntities = (input: string): string =>
+    input
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#039;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+        const cp = parseInt(hex, 16);
+        return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+      })
+      .replace(/&#(\d+);/g, (_, dec: string) => {
+        const cp = parseInt(dec, 10);
+        return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+      });
+
+  const isAllowedFbImageUrl = (rawUrl: string): URL | null => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return null;
+      if (parsed.username || parsed.password) return null;
+      if (parsed.port && parsed.port !== '443') return null;
+      const host = parsed.hostname.toLowerCase();
+      if (
+        !host.endsWith('.fbcdn.net') &&
+        !host.endsWith('.fbsbx.com')
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  const toProxiedImageUrl = (rawUrl?: string): string | undefined => {
+    if (!rawUrl) return undefined;
+    const cleaned = decodeHtmlEntities(rawUrl);
+    if (!isAllowedFbImageUrl(cleaned)) return undefined;
+    return `/api/news-image?url=${encodeURIComponent(cleaned)}`;
+  };
+
+  const extractMetaTag = (html: string, prop: string): string => {
+    const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re1 = new RegExp(
+      `<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']*)["'][^>]*>`,
+      'i'
+    );
+    const re2 = new RegExp(
+      `<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${escaped}["'][^>]*>`,
+      'i'
+    );
+    const match = html.match(re1) || html.match(re2);
+    return match?.[1] ? decodeHtmlEntities(match[1]).trim() : '';
+  };
+
+  const fetchFbSourceLive = async (
+    source: FbNewsSourceKey
+  ): Promise<{ meta: FbSourceMeta; items: FbNewsItemPayload[] }> => {
+    const cfg = FB_SOURCES[source];
+    const nowIso = new Date().toISOString();
+    const token = process.env[cfg.tokenEnv]?.trim();
+    const pageId = process.env[cfg.pageIdEnv]?.trim();
+
+    // 1. Official Graph API when configured via server env vars
+    if (token && pageId && /^[A-Za-z0-9._-]+$/.test(pageId)) {
+      try {
+        const graphUrl = new URL(`https://graph.facebook.com/v20.0/${encodeURIComponent(pageId)}/posts`);
+        graphUrl.searchParams.set('fields', 'id,message,created_time,full_picture,permalink_url');
+        graphUrl.searchParams.set('limit', '10');
+        graphUrl.searchParams.set('access_token', token);
+        const resp = await fetch(graphUrl.toString(), { signal: AbortSignal.timeout(8000) });
+        if (resp.ok) {
+          const data = (await resp.json()) as {
+            data?: Array<{
+              id?: string;
+              message?: string;
+              created_time?: string;
+              full_picture?: string;
+              permalink_url?: string;
+            }>;
+          };
+          const rows = Array.isArray(data.data) ? data.data : [];
+          if (rows.length > 0) {
+            const items: FbNewsItemPayload[] = rows.map((row, idx) => {
+              const msg = (row.message || '').trim();
+              const firstLine = msg.split('\n').map((l) => l.trim()).find(Boolean) || `โพสต์ล่าสุดจาก ${cfg.fallbackName}`;
+              return {
+                id: `fb_${source}_${row.id || idx}`,
+                source,
+                title: firstLine.slice(0, 120),
+                summary: msg || 'เปิดดูโพสต์ต้นฉบับบน Facebook',
+                dateIso: row.created_time || nowIso,
+                url: row.permalink_url && row.permalink_url.startsWith('https://') ? row.permalink_url : cfg.canonicalUrl,
+                imageUrl: toProxiedImageUrl(row.full_picture),
+                isPhotoOnly: !msg,
+              };
+            });
+            return {
+              meta: {
+                source,
+                pageName: cfg.fallbackName,
+                description: `อัปเดตโพสต์ล่าสุดจาก Facebook`,
+                canonicalUrl: cfg.canonicalUrl,
+                shareUrl: cfg.shareUrl,
+                mode: 'graph',
+                fetchedAt: nowIso,
+              },
+              items,
+            };
+          }
+        }
+      } catch {
+        // Fall through to public preview fetch
+      }
+    }
+
+    // 2. Public share preview HTML (mobile WebBloks view exposes page metadata + latest gallery images)
+    try {
+      let html = '';
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const resp = await fetch(cfg.shareUrl, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(9000),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+            'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8',
+          },
+        });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        html = await resp.text();
+        if (/t39\.30808-6\//.test(html)) break;
+      }
+
+      const pageName =
+        extractMetaTag(html, 'og:title').replace(/\s*\|\s*Chanthaburi\s*$/i, '').trim() ||
+        cfg.fallbackName;
+      const description = extractMetaTag(html, 'og:description') || '';
+      const rawOgUrl = extractMetaTag(html, 'og:url');
+      const canonicalUrl =
+        rawOgUrl && rawOgUrl.startsWith('https://www.facebook.com/')
+          ? rawOgUrl
+          : cfg.canonicalUrl;
+      const avatarUrl = toProxiedImageUrl(extractMetaTag(html, 'og:image'));
+
+      const seenAssets = new Set<string>();
+      const galleryMatches: string[] = [];
+      for (const m of html.matchAll(/https:\/\/scontent[^"'\s]+t39\.30808-6\/[^"'\s]+/g)) {
+        const cleaned = decodeHtmlEntities(m[0]);
+        const assetKey = cleaned.match(/t39\.30808-6\/([^?]+)/)?.[1] || cleaned;
+        if (seenAssets.has(assetKey)) continue;
+        seenAssets.add(assetKey);
+        galleryMatches.push(cleaned);
+      }
+
+      // First t39.30808-6 image is the page cover photo; following unique photos are the latest posted images
+      const coverUrl = toProxiedImageUrl(galleryMatches[0]);
+      const postPhotos = galleryMatches.slice(1, 10);
+
+      const items: FbNewsItemPayload[] = postPhotos.map((imgUrl, idx) => ({
+        id: `fb_${source}_photo_${idx}`,
+        source,
+        title:
+          source === 'council'
+            ? `ภาพอัปเดตล่าสุด #${idx + 1} จากสภานักเรียนฯ`
+            : source === 'pr'
+              ? `ข่าวประชาสัมพันธ์ล่าสุด #${idx + 1}`
+              : `ภาพอัปเดตล่าสุด #${idx + 1} จากโรงเรียนเบญจมราชูทิศ`,
+        summary:
+          'Facebook จำกัดการอ่านข้อความโพสต์อัตโนมัติสำหรับผู้ที่ไม่ได้เข้าสู่ระบบ กดเปิดดูข้อความฉบับเต็มและรายละเอียดบนเพจ Facebook ได้ทันที',
+        dateIso: nowIso,
+        url: canonicalUrl,
+        imageUrl: toProxiedImageUrl(imgUrl),
+        isPhotoOnly: true,
+      }));
+
+      return {
+        meta: {
+          source,
+          pageName,
+          description,
+          canonicalUrl,
+          shareUrl: cfg.shareUrl,
+          avatarUrl,
+          coverUrl,
+          mode: items.length > 0 || coverUrl ? 'public_preview' : 'unavailable',
+          fetchedAt: nowIso,
+        },
+        items,
+      };
+    } catch {
+      return {
+        meta: {
+          source,
+          pageName: cfg.fallbackName,
+          description: '',
+          canonicalUrl: cfg.canonicalUrl,
+          shareUrl: cfg.shareUrl,
+          mode: 'unavailable',
+          fetchedAt: nowIso,
+        },
+        items: [],
+      };
+    }
+  };
+
+  interface FbNewsCachePayload {
+    sources: Record<FbNewsSourceKey, FbSourceMeta>;
+    items: FbNewsItemPayload[];
+    nextCursor?: Record<FbNewsSourceKey, string | null>;
+    fetchedAt: string;
+  }
+
+  let fbNewsCache: { data: FbNewsCachePayload; expiresAt: number } | null = null;
+  const FB_NEWS_TTL_MS = 10 * 60 * 1000;
+
+  const fetchFbGraphPage = async (
+    source: FbNewsSourceKey,
+    cursor?: string
+  ): Promise<{ items: FbNewsItemPayload[]; nextCursor: string | null } | null> => {
+    const cfg = FB_SOURCES[source];
+    const token = process.env[cfg.tokenEnv]?.trim();
+    const pageId = process.env[cfg.pageIdEnv]?.trim();
+    if (!token || !pageId || !/^[A-Za-z0-9._-]+$/.test(pageId)) return null;
+    try {
+      const graphUrl = new URL(`https://graph.facebook.com/v20.0/${encodeURIComponent(pageId)}/posts`);
+      graphUrl.searchParams.set('fields', 'id,message,created_time,full_picture,permalink_url');
+      graphUrl.searchParams.set('limit', '10');
+      if (cursor && /^[A-Za-z0-9._=+/-]+$/.test(cursor)) {
+        graphUrl.searchParams.set('after', cursor);
+      }
+      graphUrl.searchParams.set('access_token', token);
+      const resp = await fetch(graphUrl.toString(), { signal: AbortSignal.timeout(8000) });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as {
+        data?: Array<{
+          id?: string;
+          message?: string;
+          created_time?: string;
+          full_picture?: string;
+          permalink_url?: string;
+        }>;
+        paging?: { cursors?: { after?: string }; next?: string };
+      };
+      const rows = Array.isArray(data.data) ? data.data : [];
+      const nowIso = new Date().toISOString();
+      const items: FbNewsItemPayload[] = rows.map((row, idx) => {
+        const msg = (row.message || '').trim();
+        const firstLine =
+          msg.split('\n').map((l) => l.trim()).find(Boolean) ||
+          `โพสต์ล่าสุดจาก ${cfg.fallbackName}`;
+        return {
+          id: `fb_${source}_${row.id || `${cursor || '0'}_${idx}`}`,
+          source,
+          title: firstLine.slice(0, 120),
+          summary: msg || 'เปิดดูโพสต์ต้นฉบับบน Facebook',
+          dateIso: row.created_time || nowIso,
+          url:
+            row.permalink_url && row.permalink_url.startsWith('https://')
+              ? row.permalink_url
+              : cfg.canonicalUrl,
+          imageUrl: toProxiedImageUrl(row.full_picture),
+          isPhotoOnly: !msg,
+        };
+      });
+      const nextCursor = data.paging?.next ? (data.paging.cursors?.after ?? null) : null;
+      return { items, nextCursor };
+    } catch {
+      return null;
+    }
+  };
+
+  app.get('/api/facebook-news', async (req, res) => {
+    const sourceParam =
+      req.query.source === 'school' ||
+      req.query.source === 'council' ||
+      req.query.source === 'pr'
+        ? (req.query.source as FbNewsSourceKey)
+        : null;
+    const cursorParam = typeof req.query.cursor === 'string' ? req.query.cursor.trim() : '';
+
+    // Paginated load for infinite scroll inside a specific source feed
+    if (sourceParam && cursorParam) {
+      const page = await fetchFbGraphPage(sourceParam, cursorParam);
+      if (!page) {
+        res.json({ items: [], nextCursor: null, hasMore: false });
+        return;
+      }
+      res.json({
+        items: page.items,
+        nextCursor: page.nextCursor,
+        hasMore: Boolean(page.nextCursor),
+      });
+      return;
+    }
+
+    const forceRefresh = req.query.refresh === '1';
+    if (!forceRefresh && fbNewsCache && Date.now() < fbNewsCache.expiresAt) {
+      res.json(fbNewsCache.data);
+      return;
+    }
+
+    const [
+      schoolResult,
+      councilResult,
+      prResult,
+      schoolPage,
+      councilPage,
+      prPage,
+    ] = await Promise.all([
+      fetchFbSourceLive('school'),
+      fetchFbSourceLive('council'),
+      fetchFbSourceLive('pr'),
+      fetchFbGraphPage('school'),
+      fetchFbGraphPage('council'),
+      fetchFbGraphPage('pr'),
+    ]);
+
+    const payload: FbNewsCachePayload = {
+      sources: {
+        school: schoolResult.meta,
+        council: councilResult.meta,
+        pr: prResult.meta,
+      },
+      items: [...prResult.items, ...schoolResult.items, ...councilResult.items],
+      nextCursor: {
+        school: schoolPage?.nextCursor ?? null,
+        council: councilPage?.nextCursor ?? null,
+        pr: prPage?.nextCursor ?? null,
+      },
+      fetchedAt: new Date().toISOString(),
+    };
+
+    if (
+      schoolResult.meta.mode !== 'unavailable' ||
+      councilResult.meta.mode !== 'unavailable' ||
+      prResult.meta.mode !== 'unavailable'
+    ) {
+      fbNewsCache = {
+        data: payload,
+        expiresAt: Date.now() + FB_NEWS_TTL_MS,
+      };
+    }
+
+    res.json(payload);
+  });
+
+  const MAX_PROXIED_IMAGE_BYTES = 5 * 1024 * 1024;
+  app.get('/api/news-image', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const parsed = isAllowedFbImageUrl(rawUrl);
+    if (!parsed) {
+      res.status(400).end();
+      return;
+    }
+
+    try {
+      let currentUrl = parsed.toString();
+      let upstream: globalThis.Response | null = null;
+      for (let hop = 0; hop < 3; hop++) {
+        const resp = await fetch(currentUrl, {
+          redirect: 'manual',
+          signal: AbortSignal.timeout(8000),
+          headers: {
+            'User-Agent': 'Mozilla/5.0',
+            Referer: 'https://www.facebook.com/',
+          },
+        });
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          const nextParsed = loc ? isAllowedFbImageUrl(new URL(loc, currentUrl).toString()) : null;
+          if (!nextParsed) {
+            res.status(403).end();
+            return;
+          }
+          currentUrl = nextParsed.toString();
+          continue;
+        }
+        upstream = resp;
+        break;
+      }
+
+      if (!upstream || !upstream.ok) {
+        res.status(502).end();
+        return;
+      }
+      const contentType = upstream.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().startsWith('image/')) {
+        res.status(415).end();
+        return;
+      }
+      const contentLength = Number(upstream.headers.get('content-length') || 0);
+      if (contentLength > MAX_PROXIED_IMAGE_BYTES) {
+        res.status(413).end();
+        return;
+      }
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.byteLength > MAX_PROXIED_IMAGE_BYTES) {
+        res.status(413).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(buf);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 

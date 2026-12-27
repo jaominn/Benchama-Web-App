@@ -11,7 +11,7 @@ import {
   X,
 } from './AppIcons';
 import {
-  formatRoomSyncCode,
+  formatBaseRoomSyncCode,
   isModeratorDeleteAccount,
   resolveDataVisibility,
   type BenchamaAccount,
@@ -786,9 +786,9 @@ export function ActivityOverviewCard({
   };
 
   const visibility = resolveDataVisibility(account.profile.dataVisibility);
-  const targetRoom = formatRoomSyncCode(account.profile, account.handle);
+  const targetRoom = formatBaseRoomSyncCode(account.profile, account.handle);
   const viewerRoom = viewerAccount
-    ? formatRoomSyncCode(viewerAccount.profile, viewerAccount.handle)
+    ? formatBaseRoomSyncCode(viewerAccount.profile, viewerAccount.handle)
     : '';
   const isSameRoom = Boolean(targetRoom && viewerRoom && targetRoom === viewerRoom);
 

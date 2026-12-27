@@ -140,7 +140,7 @@ export const OFFICIAL_SYSTEM_HANDLES = new Set([
   'feedback',
   'report',
   'benchamarachuthit',
-  'studentconcil',
+  'studentcouncil',
 ]);
 
 export function isOfficialSystemAccount(handle?: string): boolean {
@@ -148,8 +148,13 @@ export function isOfficialSystemAccount(handle?: string): boolean {
   return OFFICIAL_SYSTEM_HANDLES.has(normalized);
 }
 
+const SPECIAL_NA_EXTRA_HANDLES = new Set(['test']);
+
 export function isSpecialNaAccount(handle?: string): boolean {
-  return isOfficialSystemAccount(handle);
+  return (
+    isOfficialSystemAccount(handle) ||
+    SPECIAL_NA_EXTRA_HANDLES.has(normalizeHandleKey(handle))
+  );
 }
 
 const VERIFIED_HANDLES = new Set([
@@ -160,7 +165,7 @@ const VERIFIED_HANDLES = new Set([
   'benchamarachuthit',
 ]);
 
-const BADGE_MANAGER_HANDLES = new Set(['benchamarachuthit', 'studentconcil']);
+const BADGE_MANAGER_HANDLES = new Set(['benchamarachuthit', 'studentcouncil']);
 
 export function normalizeHandleKey(handle?: string): string {
   return (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
@@ -246,7 +251,7 @@ export const BADGE_META: Record<
 export function getDefaultBadgesForHandle(handle?: string): AccountBadgeType[] {
   const normalized = normalizeHandleKey(handle);
   if (!normalized) return [];
-  if (normalized === 'benchamarachuthit' || normalized === 'studentconcil') {
+  if (normalized === 'benchamarachuthit' || normalized === 'studentcouncil') {
     return [...ALL_SYSTEM_BADGES];
   }
   if (VERIFIED_HANDLES.has(normalized)) return ['official'];
@@ -279,7 +284,7 @@ export function getAccountGrantedBadges(
       : undefined);
 
   const norm = normalizeHandleKey(handle);
-  if (norm === 'benchamarachuthit' || norm === 'studentconcil') {
+  if (norm === 'benchamarachuthit' || norm === 'studentcouncil') {
     const out: AccountBadgeType[] = [];
     if (profile && Array.isArray(profile.grantedBadges)) {
       for (const item of profile.grantedBadges) {
@@ -441,7 +446,7 @@ export function isTestBadgeAccount(handle?: string): boolean {
 
 const MODERATOR_DELETE_HANDLES = new Set([
   'benchamarachuthit',
-  'studentconcil',
+  'studentcouncil',
   'report',
 ]);
 
@@ -484,10 +489,11 @@ export function getSpecialSyncCode(handle?: string): string | null {
 
 export function cleanCustomSyncCode(raw?: string | null): string {
   return (raw ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 24);
+    .slice(0, 28);
 }
 
 /**
@@ -1106,7 +1112,7 @@ export function cleanHandle(raw: string): string {
 
 function applySpecialAccountDefaults(account: BenchamaAccount): BenchamaAccount {
   const key = normalizeHandleKey(account.handle);
-  if (key === 'benchamarachuthit' || key === 'studentconcil') {
+  if (key === 'benchamarachuthit' || key === 'studentcouncil') {
     const p = account.profile;
     const hasAll =
       Array.isArray(p.grantedBadges) &&
@@ -1120,7 +1126,7 @@ function applySpecialAccountDefaults(account: BenchamaAccount): BenchamaAccount 
           badgeType:
             p.badgeType && isValidBadgeType(p.badgeType)
               ? p.badgeType
-              : key === 'studentconcil'
+              : key === 'studentcouncil'
                 ? 'council'
                 : 'official',
           showBadge: p.showBadge ?? true,

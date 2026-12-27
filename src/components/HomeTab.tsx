@@ -338,6 +338,10 @@ export function HomeTab({
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.5rem)' }}
       >
 
+      <div className="mb-5 md:mb-6">
+        <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
+      </div>
+
       <div
         className={
           hasLeftColumn
@@ -733,8 +737,6 @@ export function HomeTab({
           </div>
           <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
         </button>
-
-        <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
       </div>
 
       {/* Full Class Detail & Quick Edit Modal */}
@@ -1121,7 +1123,7 @@ function SchoolHolidayManagerModal({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1d4ed8]">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>เฉพาะ @benchamarachuthit และ @studentconcil</span>
+                <span>เฉพาะ @benchamarachuthit และ @studentcouncil</span>
               </div>
               <h3
                 id="holiday-manager-title"

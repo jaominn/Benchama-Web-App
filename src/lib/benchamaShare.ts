@@ -1034,7 +1034,7 @@ export async function renderShareCardImage916(
       ? 'rgba(71,85,105,0.72)'
       : 'rgba(255,255,255,0.8)';
     ctx.font = `500 28px ${fontStack}`;
-    ctx.fillText('Benchamarachuthit', W / 2, 316);
+    ctx.fillText('Benchamarachuthit Chanthaburi', W / 2, 316);
     ctx.restore();
   }
 
@@ -1187,7 +1187,7 @@ export async function renderShareCardImage916(
     ctx.fillText('BenchamaID', contentX + embW + 22, cursorY + 14);
     ctx.fillStyle = '#455a72';
     ctx.font = `500 25px ${fontStack}`;
-    ctx.fillText('Benchamarachuthit', contentX + embW + 22, cursorY + 52);
+    ctx.fillText('Benchamarachuthit Chanthaburi', contentX + embW + 22, cursorY + 52);
   } else {
     ctx.fillStyle = '#1f262e';
     ctx.font = `700 34px ${fontStack}`;

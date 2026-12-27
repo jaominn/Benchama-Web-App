@@ -24,6 +24,7 @@ import {
   type KnowledgeSubType,
   type OrgSector,
 } from '../lib/benchamaKnowledge';
+import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { ViewportPortal } from './ViewportPortal';
 
 interface LearningViewProps {
@@ -165,28 +166,21 @@ export function LearningView({
             )}
           </div>
 
-          {/* Segmented category tabs */}
-          <div className="max-w-[760px] mx-auto mt-3 p-1 rounded-full bg-white/90 shadow-[0_4px_16px_rgba(15,23,42,0.06)] grid grid-cols-3 gap-1">
-            {(
-              [
+          {/* Spring-animated segmented category tabs */}
+          <div className="max-w-[760px] mx-auto mt-3">
+            <SpringSegmentedTabs
+              layout="grid"
+              size="sm"
+              tone="solid"
+              ariaLabel="สลับหมวดการเรียนรู้"
+              value={tab}
+              onChange={setTab}
+              items={[
                 { id: 'camp', label: 'ค่ายเก็บผลงาน' },
                 { id: 'exam', label: 'คลังข้อสอบ' },
                 { id: 'community', label: 'จากชุมชน' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`h-9 px-2 rounded-full text-[13px] font-bold transition cursor-pointer truncate ${
-                  tab === item.id
-                    ? 'bg-[var(--app-accent)] text-white shadow-xs'
-                    : 'text-[#5f7690] hover:bg-slate-100'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+              ]}
+            />
           </div>
 
           {/* Search + Filter */}
@@ -253,9 +247,12 @@ export function LearningView({
           )}
         </header>
 
-        {/* Scrollable list with bottom fade */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-20 benchama-bottom-fade">
-          <div className="max-w-[760px] mx-auto space-y-3 pt-1">
+        {/* Scrollable list with top & bottom edge fade */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-20 pt-2 benchama-edge-fade-y">
+          <div
+            key={`${tab}-${sectorFilter}-${subTypeFilter}`}
+            className="max-w-[760px] mx-auto space-y-3 pt-1 animate-benchama-tab-panel benchama-stagger"
+          >
             {items.length === 0 ? (
               <div className="min-h-[48vh] flex flex-col items-center justify-center text-center px-6 text-[#64748b]">
                 <Sparkles className="w-10 h-10 mb-2.5 text-[#94a3b8]" strokeWidth={1.6} />

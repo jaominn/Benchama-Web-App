@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Award, Check, CheckCircle2, ShieldCheck } from './AppIcons';
+import { useEffect, useMemo, useState } from 'react';
+import { Award, Check, CheckCircle2, RotateCcw, ShieldCheck } from './AppIcons';
 import {
   ALL_SYSTEM_BADGES,
   BADGE_META,
+  cleanCustomSyncCode,
+  formatBaseRoomSyncCode,
   getAccountGrantedBadges,
   resolveAccountBadge,
   saveAccountBadgePreferences,
+  saveBenchamaProfile,
   type AccountBadgeType,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -39,6 +42,35 @@ export function AccountVerificationPanel({
   );
 
   const hasBadges = grantedBadges.length > 0;
+  const baseSyncCode = formatBaseRoomSyncCode(account.profile, account.handle) || 'N/A';
+  const [customSyncCode, setCustomSyncCode] = useState<string>(
+    account.profile.customSyncCode ?? ''
+  );
+
+  useEffect(() => {
+    setCustomSyncCode(account.profile.customSyncCode ?? '');
+  }, [account.id, account.profile.customSyncCode]);
+
+  const handleSaveCustomSyncCode = (nextValue: string) => {
+    const cleaned = cleanCustomSyncCode(nextValue);
+    const res = saveBenchamaProfile(account.id, {
+      ...account.profile,
+      displayName: account.profile.displayName || account.handle,
+      bio: account.profile.bio || '',
+      customSyncCode: cleaned,
+    });
+    if (res.ok) {
+      setCustomSyncCode(cleaned);
+      onAccountUpdate(res.account);
+      onShowToast?.(
+        cleaned
+          ? t('บันทึกข้อความบนการ์ดแล้ว', 'Card label saved')
+          : t('คืนค่าข้อความรหัสเริ่มต้นแล้ว', 'Reset to default room code')
+      );
+    } else {
+      onShowToast?.(res.error);
+    }
+  };
 
   const handleToggleShow = (nextShow: boolean) => {
     setShowBadge(nextShow);
@@ -182,6 +214,49 @@ export function AccountVerificationPanel({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Custom BJM0R00C display code editor for badge holders */}
+            <div className="pt-2 border-t border-slate-100 space-y-2.5">
+              <div className="px-1">
+                <p className="text-[14px] font-bold text-[#1e293b]">
+                  {t('ข้อความรหัส BJM0R00C บนการ์ด', 'Card BJM0R00C Label')}
+                </p>
+                <p className="text-[12.5px] text-[#64748b] mt-0.5 leading-relaxed">
+                  {t(
+                    `แก้ไขคำที่แสดงบนการ์ดได้อิสระ โดยการซิงค์ข้อมูลห้องยังใช้รหัสจริง (${baseSyncCode})`,
+                    `Customize the text shown on your card. Room syncing still uses ${baseSyncCode}.`
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={customSyncCode}
+                  onChange={(e) => setCustomSyncCode(e.target.value)}
+                  placeholder={baseSyncCode === 'N/A' ? 'BJM0R00C' : baseSyncCode}
+                  className="benchama-input flex-1 h-10 px-4 text-[14px] font-semibold text-[#1e293b]"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSaveCustomSyncCode(customSyncCode)}
+                  className="benchama-primary-btn h-10 px-4 text-[13.5px] font-bold shrink-0 cursor-pointer"
+                >
+                  {t('บันทึก', 'Save')}
+                </button>
+                {(account.profile.customSyncCode || customSyncCode) && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveCustomSyncCode('')}
+                    aria-label={t('คืนค่าเริ่มต้น', 'Reset default')}
+                    title={t('คืนค่าเริ่มต้น', 'Reset default')}
+                    className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#475569] flex items-center justify-center shrink-0 cursor-pointer benchama-press"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ) : (

@@ -91,6 +91,10 @@ import { ActivityOverviewCard } from './ActivityOverviewCard';
 import { AppActivityPanel } from './AppActivityPanel';
 import { DataControlsPanel } from './DataControlsPanel';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
+import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { getFollowCounts } from '../lib/benchamaSocial';
+import { FollowListModal, type FollowListMode } from './FollowListModal';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { NotificationSettingsPanel } from './NotificationSettingsPanel';
 import { ScheduleUploadSection } from './ScheduleUploadSection';
 import { ShareCardView } from './ShareCardView';
@@ -202,6 +206,25 @@ export function BenchamaIdTab({
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
   const [customSyncCode, setCustomSyncCode] = useState(account.profile.customSyncCode ?? '');
+  const { openProfile } = useProfilePreview();
+  const [followListMode, setFollowListMode] = useState<FollowListMode | null>(null);
+  const [followVersion, setFollowVersion] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setFollowVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.follows, bump);
+    window.addEventListener(DATA_EVENTS.blocks, bump);
+    return () => {
+      window.removeEventListener(DATA_EVENTS.follows, bump);
+      window.removeEventListener(DATA_EVENTS.blocks, bump);
+    };
+  }, []);
+
+  const ownFollowCounts = useMemo(() => {
+    void followVersion;
+    return getFollowCounts(account.id);
+  }, [account.id, followVersion]);
+
   const [activeWarningModal, setActiveWarningModal] = useState<WarningEntry | null>(null);
   const [appealReason, setAppealReason] = useState('');
   const [appealError, setAppealError] = useState<string | null>(null);
@@ -1482,13 +1505,13 @@ export function BenchamaIdTab({
                               <input
                                 id="custom-sync-code-input"
                                 type="text"
-                                maxLength={24}
+                                maxLength={28}
                                 value={customSyncCode}
                                 onChange={(e) => {
                                   setCustomSyncCode(e.target.value);
                                   setSavedNotice(null);
                                 }}
-                                placeholder={`เช่น ${formatBaseRoomSyncCode(account.profile, account.handle) || 'BJM0R00C'} หรือข้อความพิเศษ`}
+                                placeholder={`เช่น ${formatBaseRoomSyncCode(account.profile, account.handle) || 'BJM0R00C'} หรือคำที่ต้องการ`}
                                 className="benchama-input w-full h-[42px] px-4 text-[14px] bg-white"
                               />
                               <p className="text-[11.5px] text-[#64748b] pl-1">
@@ -3026,6 +3049,29 @@ export function BenchamaIdTab({
             cardStyle={resolveCardStyle(account.profile.cardStyle)}
           />
 
+          {/* Clickable Followers & Following counts on own BenchamaID */}
+          <div className="mt-2.5 flex items-center justify-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] text-[13.5px] font-semibold text-[#334155]">
+              <button
+                type="button"
+                onClick={() => setFollowListMode('followers')}
+                className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
+              >
+                <strong className="text-[#0f172a] tabular-nums">{ownFollowCounts.followers}</strong>{' '}
+                {t('ผู้ติดตาม', 'Followers')}
+              </button>
+              <span className="text-slate-300">·</span>
+              <button
+                type="button"
+                onClick={() => setFollowListMode('following')}
+                className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
+              >
+                <strong className="text-[#0f172a] tabular-nums">{ownFollowCounts.following}</strong>{' '}
+                {t('กำลังติดตาม', 'Following')}
+              </button>
+            </div>
+          </div>
+
           {/* 2. Account Edit & Share Card Action Row */}
           <div className="mt-3.5 grid grid-cols-2 gap-3">
             <button
@@ -3195,6 +3241,18 @@ export function BenchamaIdTab({
             </div>
           </div>
         </ViewportPortal>
+      )}
+      {followListMode && (
+        <FollowListModal
+          targetAccount={account}
+          viewerAccount={account}
+          initialMode={followListMode}
+          onSelectUser={(u) => {
+            setFollowListMode(null);
+            if (u.id !== account.id) openProfile(u);
+          }}
+          onClose={() => setFollowListMode(null)}
+        />
       )}
     </div>
   );

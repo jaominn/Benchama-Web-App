@@ -46,6 +46,7 @@ import {
 import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
 import { replaceSchoolHolidaysFromCloud } from './lib/benchamaHolidays';
+import { fetchFacebookNews } from './lib/benchamaNews';
 import {
   deriveShareCode,
   getShareParamFromLocation,
@@ -147,6 +148,27 @@ function AppContent() {
     applyAppLanguageToDocument(activeAppLanguage);
   }, [activeAppLanguage]);
 
+  const [bootFlags, setBootFlags] = useState({
+    accounts: false,
+    tasks: false,
+    posts: false,
+    holidays: false,
+    session: false,
+    news: false,
+  });
+  const markBootFlag = useCallback((key: keyof typeof bootFlags) => {
+    setBootFlags((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }, []);
+
+  const bootDoneCount = Object.values(bootFlags).filter(Boolean).length;
+  const bootProgress = bootDoneCount / 6;
+  const bootReady = bootFlags.accounts && bootFlags.session && bootFlags.posts && bootFlags.tasks;
+
+  // Prefetch live Facebook news during boot so the home news preview opens ready
+  useEffect(() => {
+    void fetchFacebookNews().finally(() => markBootFlag('news'));
+  }, [markBootFlag]);
+
   // One-time migration of pre-existing localStorage data to Firestore, then live sync
   useEffect(() => {
     try {
@@ -181,15 +203,18 @@ function AppContent() {
         if (cloudAccounts.length > 0) {
           replaceAccountsFromCloud(cloudAccounts);
         }
+        markBootFlag('accounts');
       },
       onAttendance: (cloudRecords) => {
         replaceAttendanceFromCloud(cloudRecords);
       },
       onTasks: (cloudTasks) => {
         replaceTasksFromCloud(cloudTasks);
+        markBootFlag('tasks');
       },
       onPosts: (cloudPosts) => {
         replacePostsFromCloud(cloudPosts);
+        markBootFlag('posts');
       },
       onProfileStars: (cloudStars) => {
         replaceProfileStarsFromCloud(cloudStars);
@@ -199,32 +224,37 @@ function AppContent() {
       },
       onSchoolHolidays: (cloudHolidays) => {
         replaceSchoolHolidaysFromCloud(cloudHolidays);
+        markBootFlag('holidays');
       },
     });
-  }, []);
+  }, [markBootFlag]);
 
   const currentAccountId = account?.id ?? null;
 
   // Recover login session from IndexedDB / cookie / Firestore if localStorage was evicted
   useEffect(() => {
     let active = true;
-    void restorePersistedSessionAccount().then((restored) => {
-      if (!active || !restored) return;
-      setAccount((prev) => {
-        if (prev && prev.id === restored.id) return prev;
-        return restored;
+    void restorePersistedSessionAccount()
+      .then((restored) => {
+        if (!active || !restored) return;
+        setAccount((prev) => {
+          if (prev && prev.id === restored.id) return prev;
+          return restored;
+        });
+        setScreen((prevScreen) => {
+          if (prevScreen === 'auth') {
+            return restored.profileCompleted ? 'home' : 'create-profile';
+          }
+          return prevScreen;
+        });
+      })
+      .finally(() => {
+        if (active) markBootFlag('session');
       });
-      setScreen((prevScreen) => {
-        if (prevScreen === 'auth') {
-          return restored.profileCompleted ? 'home' : 'create-profile';
-        }
-        return prevScreen;
-      });
-    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [markBootFlag]);
 
   // Keep durable backup synced whenever active account changes
   useEffect(() => {
@@ -390,7 +420,8 @@ function AppContent() {
   if (showStartupSplash || screen === 'welcome') {
     return (
       <WelcomeSplash
-        durationMs={2400}
+        progress={bootProgress}
+        ready={screen === 'welcome' ? true : bootReady}
         onComplete={() => {
           if (showStartupSplash) setShowStartupSplash(false);
           if (screen === 'welcome') handleWelcomeDone();

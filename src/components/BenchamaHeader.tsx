@@ -43,9 +43,10 @@ export function BenchamaHeader({
     return (
       <div className="flex items-center justify-center md:justify-start gap-3 text-left">
         <BenchamaEmblem className="h-[52px] w-auto sm:h-[58px] drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)] shrink-0" />
-        <h1 className="text-[20px] sm:text-[23px] leading-[1.18] font-bold tracking-[-0.02em] text-[#313538]">
+        <h1 className="text-[18.5px] sm:text-[21px] leading-[1.16] font-bold tracking-[-0.02em] text-[#313538]">
           <span className="block">Welcome to</span>
           <span className="block">Benchamarachuthit</span>
+          <span className="block">Chanthaburi</span>
         </h1>
       </div>
     );
@@ -71,15 +72,16 @@ export function BenchamaHeader({
       <h1
         className={
           isSplash
-            ? 'text-[30px] sm:text-[36px] leading-[1.18] font-bold tracking-[-0.02em] text-[#313538]'
+            ? 'text-[28px] sm:text-[34px] leading-[1.16] font-bold tracking-[-0.02em] text-[#313538]'
             : isResponsiveSplit
-              ? 'text-[28px] sm:text-[34px] md:text-[38px] lg:text-[46px] leading-[1.14] font-bold tracking-[-0.022em] text-[#313538]'
-              : 'text-[28px] sm:text-[34px] leading-[1.18] font-bold tracking-[-0.02em] text-[#313538]'
+              ? 'text-[26px] sm:text-[32px] md:text-[36px] lg:text-[42px] leading-[1.14] font-bold tracking-[-0.022em] text-[#313538]'
+              : 'text-[26px] sm:text-[31px] leading-[1.16] font-bold tracking-[-0.02em] text-[#313538]'
         }
         style={{ textWrap: 'balance' }}
       >
         <span className="block">Welcome to</span>
         <span className="block">Benchamarachuthit</span>
+        <span className="block">Chanthaburi</span>
       </h1>
     </div>
   );

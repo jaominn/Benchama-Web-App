@@ -600,20 +600,26 @@ export function DiscussionFeedView({
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h2
-                id="compose-post-title"
-                className="text-[20px] font-bold text-[#313538]"
-              >
-                {editingPostId ? 'แก้ไขโพสต์ในชุมชน' : 'โพสต์ชุมชนใหม่'}
-              </h2>
+            <div className="flex items-center justify-between gap-2 mb-4">
               <button
                 type="button"
                 onClick={resetAndCloseCompose}
-                aria-label="ปิดหน้าต่าง"
-                className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" />
+                ยกเลิก
+              </button>
+              <h2
+                id="compose-post-title"
+                className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
+              >
+                {editingPostId ? 'แก้ไขโพสต์' : 'โพสต์ชุมชนใหม่'}
+              </h2>
+              <button
+                type="submit"
+                form="compose-post-form"
+                className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0"
+              >
+                {editingPostId ? 'บันทึก' : 'โพสต์'}
               </button>
             </div>
 
@@ -627,7 +633,7 @@ export function DiscussionFeedView({
               </div>
             )}
 
-            <form onSubmit={handleSubmitPostModal} className="space-y-3.5">
+            <form id="compose-post-form" onSubmit={handleSubmitPostModal} className="space-y-3.5">
               <RichTextEditor
                 value={postText}
                 onChange={(next) => {
@@ -845,22 +851,6 @@ export function DiscussionFeedView({
                   onChange={handleFilePick}
                   className="hidden"
                 />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={resetAndCloseCompose}
-                  className="h-[48px] px-6 rounded-full text-[15px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="benchama-primary-btn h-[48px] px-7 text-[15px] font-semibold cursor-pointer"
-                >
-                  {editingPostId ? 'บันทึกการแก้ไข' : 'โพสต์'}
-                </button>
               </div>
             </form>
             </div>

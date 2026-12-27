@@ -268,10 +268,11 @@ export function DmTab({
             <button
               type="button"
               onClick={onGoToSearch}
-              className="pointer-events-auto benchama-primary-btn h-[42px] px-4 text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+              aria-label={t('ค้นผู้คน', 'Find people')}
+              title={t('ค้นผู้คน', 'Find people')}
+              className="pointer-events-auto benchama-primary-btn w-[42px] h-[42px] inline-flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
             >
-              <SearchUicon className="w-4 h-4" strokeWidth={2.5} />
-              <span>{t('สำรวจ', 'Explore')}</span>
+              <SearchUicon className="w-4.5 h-4.5" strokeWidth={2.5} />
             </button>
           </div>
         </header>
@@ -296,7 +297,7 @@ export function DmTab({
               className="mt-5 h-[42px] px-6 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[14px] font-semibold text-[#2b3036] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <SearchUicon className="w-4 h-4" strokeWidth={2.4} />
-              <span>สำรวจผู้คน</span>
+              <span>{t('ค้นผู้คน', 'Find people')}</span>
             </button>
           </div>
         ) : (

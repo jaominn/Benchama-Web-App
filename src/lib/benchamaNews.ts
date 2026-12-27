@@ -1,4 +1,6 @@
-export type NewsSource = 'council' | 'school';
+import { DATA_EVENTS } from './benchamaEvents';
+
+export type NewsSource = 'council' | 'school' | 'pr';
 
 export interface NewsItem {
   id: string;
@@ -7,85 +9,152 @@ export interface NewsItem {
   summary: string;
   dateIso: string;
   url: string;
+  imageUrl?: string;
+  isPhotoOnly?: boolean;
+}
+
+export interface NewsSourceMeta {
+  source: NewsSource;
+  pageName: string;
+  description: string;
+  canonicalUrl: string;
+  shareUrl: string;
+  avatarUrl?: string;
+  coverUrl?: string;
+  mode: 'graph' | 'public_preview' | 'unavailable';
+  fetchedAt: string;
+}
+
+export interface FacebookNewsSnapshot {
+  sources: Record<NewsSource, NewsSourceMeta>;
+  items: NewsItem[];
+  nextCursor?: Record<NewsSource, string | null>;
+  fetchedAt: string;
 }
 
 export const SOCIAL_LINKS = {
   council: {
-    facebook: 'https://www.facebook.com',
-    instagram: 'https://www.instagram.com',
+    facebook: 'https://www.facebook.com/share/1AURYf5m83/?mibextid=wwXIfr',
+    instagram: 'https://www.instagram.com/bjstudentcouncil_68',
     tiktok: 'https://www.tiktok.com',
   },
   school: {
-    facebook: 'https://www.facebook.com',
+    facebook: 'https://www.facebook.com/share/1G7ybMyaRX/?mibextid=wwXIfr',
+  },
+  pr: {
+    facebook: 'https://www.facebook.com/share/1G1csxTvcX/?mibextid=wwXIfr',
   },
 };
 
-const now = Date.now();
-const d = (daysAgo: number) => new Date(now - daysAgo * 86400000).toISOString();
+export const NEWS_SOURCE_LABELS: Record<NewsSource, string> = {
+  council: 'สภานักเรียนฯ',
+  school: 'โรงเรียนเบญจมราชูทิศ',
+  pr: 'ข่าวประชาสัมพันธ์',
+};
 
-export const SCHOOL_NEWS_ITEMS: NewsItem[] = [
-  {
-    id: 'nw_c_1',
-    source: 'council',
-    title: 'สภานักเรียนฯ เปิดรับอาสาสมัครงานกีฬาสีประจำปี',
-    summary: 'นักเรียนที่สนใจร่วมฝ่ายสถานที่ ประชาสัมพันธ์ และพยาบาลสามารถสมัครได้ถึงวันศุกร์นี้',
-    dateIso: d(1),
-    url: 'https://www.facebook.com',
-  },
-  {
-    id: 'nw_c_2',
-    source: 'council',
-    title: 'สรุปผลโหวตกิจกรรมวันปีใหม่และดนตรีในสวน',
-    summary: 'ขอบคุณนักเรียนทุกคนที่ร่วมโหวต ติดตามตารางกิจกรรมและจุดลงทะเบียนได้ที่เพจสภานักเรียน',
-    dateIso: d(4),
-    url: 'https://www.facebook.com',
-  },
-  {
-    id: 'nw_c_3',
-    source: 'council',
-    title: 'โครงการกล่องรับฟังเสียงนักเรียน ประจำภาคเรียนที่ 2',
-    summary: 'ร่วมส่งข้อเสนอแนะเพื่อพัฒนาโรงเรียนผ่านทางช่องทางออนไลน์ของสภานักเรียนเบญจมฯ',
-    dateIso: d(8),
-    url: 'https://www.facebook.com',
-  },
-  {
-    id: 'nw_s_1',
-    source: 'school',
-    title: 'ประกาศโรงเรียนเบญจมราชูทิศ เรื่องตารางสอบปลายภาค',
-    summary: 'ขอให้นักเรียนทุกระดับชั้นตรวจสอบวัน เวลา และห้องสอบผ่านระบบ BenchamaID หรือบอร์ดวิชาการ',
-    dateIso: d(2),
-    url: 'https://www.facebook.com',
-  },
-  {
-    id: 'nw_s_2',
-    source: 'school',
-    title: 'ขอแสดงความยินดีกับตัวแทนนักเรียนแข่งขันวิชาการระดับชาติ',
-    summary: 'นักเรียนโรงเรียนเบญจมราชูทิศคว้ารางวัลเหรียญทองและรางวัลชมเชยหลายสาขา',
-    dateIso: d(5),
-    url: 'https://www.facebook.com',
-  },
-  {
-    id: 'nw_s_3',
-    source: 'school',
-    title: 'กำหนดการวันหยุดพิเศษและกิจกรรมพัฒนาผู้เรียน',
-    summary: 'ติดตามประกาศวันหยุดเพิ่มเติมและกิจกรรมหน้าเสาธงได้ที่เมนูปฏิทินในแอป',
-    dateIso: d(11),
-    url: 'https://www.facebook.com',
-  },
-];
+export const NEWS_SOURCE_TITLES: Record<NewsSource, string> = {
+  council: 'ข่าวสารจากสภานักเรียน',
+  school: 'ข่าวสารเบญจม',
+  pr: 'ข่าวประชาสัมพันธ์',
+};
+
+let cachedSnapshot: FacebookNewsSnapshot | null = null;
+let inflightPromise: Promise<FacebookNewsSnapshot | null> | null = null;
+
+export function getCachedFacebookNews(): FacebookNewsSnapshot | null {
+  return cachedSnapshot;
+}
+
+export async function fetchFacebookNews(
+  forceRefresh = false
+): Promise<FacebookNewsSnapshot | null> {
+  if (!forceRefresh && cachedSnapshot) {
+    return cachedSnapshot;
+  }
+  if (!forceRefresh && inflightPromise) {
+    return inflightPromise;
+  }
+
+  inflightPromise = (async () => {
+    try {
+      const resp = await fetch(
+        forceRefresh ? '/api/facebook-news?refresh=1' : '/api/facebook-news',
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!resp.ok) return cachedSnapshot;
+      const data = (await resp.json()) as FacebookNewsSnapshot;
+      if (data && Array.isArray(data.items) && data.sources) {
+        cachedSnapshot = data;
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(DATA_EVENTS.news));
+        }
+      }
+      return cachedSnapshot;
+    } catch {
+      return cachedSnapshot;
+    } finally {
+      inflightPromise = null;
+    }
+  })();
+
+  return inflightPromise;
+}
+
+export async function fetchMoreFacebookNews(
+  source: NewsSource
+): Promise<{ added: number; hasMore: boolean }> {
+  const cursor = cachedSnapshot?.nextCursor?.[source];
+  if (!cachedSnapshot || !cursor) {
+    return { added: 0, hasMore: false };
+  }
+  try {
+    const resp = await fetch(
+      `/api/facebook-news?source=${encodeURIComponent(source)}&cursor=${encodeURIComponent(cursor)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!resp.ok) return { added: 0, hasMore: false };
+    const data = (await resp.json()) as {
+      items?: NewsItem[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    };
+    const existingIds = new Set(cachedSnapshot.items.map((x) => x.id));
+    const incoming = (Array.isArray(data.items) ? data.items : []).filter(
+      (x) => !existingIds.has(x.id)
+    );
+    cachedSnapshot = {
+      ...cachedSnapshot,
+      items: [...cachedSnapshot.items, ...incoming],
+      nextCursor: {
+        ...(cachedSnapshot.nextCursor ?? { school: null, council: null, pr: null }),
+        [source]: data.nextCursor ?? null,
+      },
+    };
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(DATA_EVENTS.news));
+    }
+    return { added: incoming.length, hasMore: Boolean(data.hasMore && data.nextCursor) };
+  } catch {
+    return { added: 0, hasMore: false };
+  }
+}
 
 export function getRecentNews(source?: NewsSource, days = 15): NewsItem[] {
+  const items = cachedSnapshot?.items ?? [];
   const cutoff = Date.now() - days * 86400000;
-  return SCHOOL_NEWS_ITEMS.filter(
-    (item) =>
-      (!source || item.source === source) &&
-      (Date.parse(item.dateIso) || 0) >= cutoff
-  ).sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
+  return items
+    .filter(
+      (item) =>
+        (!source || item.source === source) &&
+        (item.isPhotoOnly || (Date.parse(item.dateIso) || 0) >= cutoff)
+    )
+    .sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
 }
 
 export function getPreviewCarouselNews(): NewsItem[] {
   return [
-    ...getRecentNews('council', 15).slice(0, 3),
+    ...getRecentNews('pr', 15).slice(0, 3),
     ...getRecentNews('school', 15).slice(0, 3),
+    ...getRecentNews('council', 15).slice(0, 3),
   ];
 }

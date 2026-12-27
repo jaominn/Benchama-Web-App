@@ -700,20 +700,26 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[500px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between gap-3 mb-5">
-              <h2
-                id="add-task-title"
-                className="text-[20px] font-bold text-[#313538]"
-              >
-                {editingTaskId ? 'แก้ไขรายละเอียดงาน' : 'เพิ่มงานใหม่'}
-              </h2>
+            <div className="flex items-center justify-between gap-2 mb-5">
               <button
                 type="button"
                 onClick={() => setIsAddOpen(false)}
-                aria-label="ปิดหน้าต่าง"
-                className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
               >
-                <X className="w-5 h-5" strokeWidth={2.2} />
+                ยกเลิก
+              </button>
+              <h2
+                id="add-task-title"
+                className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
+              >
+                {editingTaskId ? 'แก้ไขงาน' : 'เพิ่มงานใหม่'}
+              </h2>
+              <button
+                type="submit"
+                form="add-task-form"
+                className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
+              >
+                {editingTaskId ? 'บันทึก' : 'โพสต์'}
               </button>
             </div>
 
@@ -727,7 +733,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
               </div>
             )}
 
-            <form onSubmit={handleSaveTask} noValidate className="space-y-4">
+            <form id="add-task-form" onSubmit={handleSaveTask} noValidate className="space-y-4">
               <div>
                 <label
                   htmlFor="task-title"
@@ -892,22 +898,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   />
                 </div>
               )}
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsAddOpen(false)}
-                  className="h-[48px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
-                >
-                  {editingTaskId ? 'บันทึกการแก้ไข' : 'เพิ่มงาน'}
-                </button>
-              </div>
             </form>
             </div>
           </div>

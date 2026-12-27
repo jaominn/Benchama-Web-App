@@ -591,8 +591,8 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
               <p className="text-[13.5px] font-bold tracking-[-0.01em] text-[#1f262e] leading-tight">
                 BenchamaID
               </p>
-              <p className="text-[11.5px] text-[#455a72] leading-tight">
-                Benchamarachuthit
+              <p className="text-[11px] text-[#455a72] leading-tight">
+                Benchamarachuthit Chanthaburi
               </p>
             </div>
           </div>

@@ -29,7 +29,7 @@ let cachedList: SchoolHolidayRule[] = [];
 
 export function isBenchamaOfficialAdmin(handle?: string): boolean {
   const normalized = (handle ?? '').trim().toLowerCase().replace(/^@+/, '');
-  return normalized === 'benchamarachuthit' || normalized === 'studentconcil';
+  return normalized === 'benchamarachuthit' || normalized === 'studentcouncil';
 }
 
 export function normalizeTargetToken(raw: string): string {
