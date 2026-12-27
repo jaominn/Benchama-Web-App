@@ -202,7 +202,7 @@ export function RichTextToolbar({
 
   return (
     <div className="mb-2.5 space-y-2">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-[22px] bg-[#f1f5f9] border border-[#e2e8f0] p-1.5">
+      <div className="flex flex-nowrap overflow-x-auto benchama-no-scrollbar items-center gap-1.5 rounded-[22px] bg-[#f1f5f9] border border-[#e2e8f0] p-1.5">
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
@@ -247,7 +247,7 @@ export function RichTextToolbar({
             fontFamily:
               activeFont === 'serif'
                 ? '"Noto Serif Thai", Georgia, serif'
-                : 'inherit',
+                : '"Noto Sans Thai", "Noto Sans", sans-serif',
           }}
         >
           {FONT_LABELS[activeFont]}
@@ -681,7 +681,7 @@ function appendInlineBBCodeNodes(
     } else if (simpleTag === 'sans') {
       const el = document.createElement('span');
       el.dataset.rtFont = 'sans';
-      el.style.fontFamily = 'var(--font-sans)';
+      el.style.fontFamily = '"Noto Sans Thai", "Noto Sans", sans-serif';
       appendInlineBBCodeNodes(el, simpleInner, mentionHandles);
       parent.appendChild(el);
     } else if (sizeTag) {
@@ -1660,7 +1660,7 @@ export function RichTextEditor({
         span.style.fontFamily =
           choice === 'serif'
             ? '"Noto Serif Thai", Georgia, serif'
-            : 'var(--font-sans)';
+            : '"Noto Sans Thai", "Noto Sans", sans-serif';
         return span;
       },
     });
@@ -1969,10 +1969,9 @@ export function RichTextEditor({
 
   return (
     <div id={id} className="space-y-2.5">
-      {/* Big, thumb-friendly 2-row formatting toolbar (no horizontal scroll needed) */}
-      <div className="rounded-[22px] bg-[#edf2f7] border border-[#dde5ee] p-2 space-y-1.5">
-        {/* Row 1: Primary formatting */}
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Single-row horizontal scrollable formatting toolbar */}
+      <div className="flex flex-nowrap overflow-x-auto benchama-no-scrollbar items-center gap-1.5 rounded-[22px] bg-[#edf2f7] border border-[#dde5ee] p-1.5">
+        <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -2077,8 +2076,8 @@ export function RichTextEditor({
           </div>
         </div>
 
-        {/* Row 2: Alignment, indent, link, and instant table */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <span className="w-px h-6 bg-[#d2dce7] mx-0.5 shrink-0" />
+        <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}

@@ -93,6 +93,7 @@ import {
   type DmThreadTheme,
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { canSeeOnlineDot } from '../lib/benchamaSocial';
 import {
   getUserReactionPrefs,
   recordRecentEmoji,
@@ -255,12 +256,12 @@ export function DmTab({
           <div className="relative z-10 w-full max-w-[440px] md:max-w-[760px] mx-auto flex items-center justify-between gap-3">
             <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-                DM
+                {t('ข้อความ', 'Messages')}
               </h1>
               <p className="mt-0.5 text-[13.5px] text-[#5c6d80] tabular-nums">
                 {threads.length > 0
                   ? t(`${threads.length} แชท`, `${threads.length} chats`)
-                  : t('ข้อความส่วนตัว', 'Direct messages')}
+                  : t('ส่งข้อความส่วนตัว', 'Direct messages')}
               </p>
             </div>
 
@@ -270,7 +271,7 @@ export function DmTab({
               className="pointer-events-auto benchama-primary-btn h-[42px] px-4 text-[14px] font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
             >
               <SearchUicon className="w-4 h-4" strokeWidth={2.5} />
-              <span>{t('ค้นหาผู้ใช้', 'Search')}</span>
+              <span>{t('สำรวจ', 'Explore')}</span>
             </button>
           </div>
         </header>
@@ -282,20 +283,20 @@ export function DmTab({
       >
 
         {threads.length === 0 ? (
-          <div className="benchama-card animate-benchama-card px-6 py-10 text-center">
-            <span className="w-12 h-12 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center mx-auto mb-3">
-              <Send className="w-5 h-5" strokeWidth={2.2} />
+          <div className="min-h-[55vh] flex flex-col items-center justify-center px-6 text-center">
+            <span className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
+              <Send className="w-7 h-7" strokeWidth={1.8} />
             </span>
-            <p className="text-[16px] font-semibold text-[#2b3036]">
+            <p className="text-[17px] font-bold text-[#1e293b]">
               ยังไม่มีข้อความ
             </p>
             <button
               type="button"
               onClick={onGoToSearch}
-              className="mt-4 h-[42px] px-5 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[14px] font-semibold text-[#2b3036] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="mt-5 h-[42px] px-6 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[14px] font-semibold text-[#2b3036] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <SearchUicon className="w-4 h-4" strokeWidth={2.4} />
-              <span>ค้นหาผู้ใช้</span>
+              <span>สำรวจผู้คน</span>
             </button>
           </div>
         ) : (
@@ -525,15 +526,23 @@ function DmInboxRow({
           thread.isPinned ? 'ring-1 ring-[var(--app-accent-ring)]' : ''
         }`}
       >
-        <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
-          {peer.profile.avatarDataUrl ? (
-            <img
-              src={peer.profile.avatarDataUrl}
-              alt={peerName}
-              className="w-full h-full object-cover"
+        <div className="relative w-12 h-12 shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden">
+            {peer.profile.avatarDataUrl ? (
+              <img
+                src={peer.profile.avatarDataUrl}
+                alt={peerName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User className="w-6 h-6 text-[#5a9fff]" />
+            )}
+          </div>
+          {canSeeOnlineDot(accountId, peer, true) && (
+            <span
+              title="กำลังใช้งานอยู่"
+              className="absolute right-0 bottom-0 w-3.5 h-3.5 rounded-full bg-[#22c55e] ring-2 ring-white"
             />
-          ) : (
-            <User className="w-6 h-6 text-[#5a9fff]" />
           )}
         </div>
 
@@ -832,8 +841,17 @@ function DmChatOverlay({
   }, [account.id, peer.id, messages.length, unreadIncomingCount]);
 
   useEffect(() => {
+    endOfMessagesRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    const id = window.requestAnimationFrame(() => {
+      endOfMessagesRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [peer.id]);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
     endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, peer.id]);
+  }, [messages.length]);
 
   useEffect(() => {
     if (!errorMsg) return;

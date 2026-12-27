@@ -7,8 +7,25 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AlertCircle, Check, CheckCircle2, MoreHorizontal, Send, Share2, Star, Trash2, User, X } from './AppIcons';
 import {
+  AlertCircle,
+  Award,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  MoreHorizontal,
+  Send,
+  Share2,
+  Star,
+  Trash2,
+  User,
+  UserCog,
+  X,
+} from './AppIcons';
+import {
+  ALL_SYSTEM_BADGES,
   BADGE_META,
   clearAllAccountBadges,
   getAccountGrantedBadges,
@@ -16,15 +33,22 @@ import {
   isGoldBadgeType,
   isOfficialSystemAccount,
   listAllAccounts,
+  resolveDataVisibility,
   sendAccountWarning,
   softDeleteAccount,
   subscribeAccountsUpdated,
   toggleAccountBadgeGrant,
+  verifyAccountResetKey,
+  verifyAdminConfirmationKey,
   type AccountBadgeType,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import {
+  getAccountSchedules,
+  saveAccountSchedules,
+} from '../lib/benchamaSchedule';
 import {
   formatStarCooldown,
   formatStarCount,
@@ -38,11 +62,27 @@ import {
   resolveCardTexture,
 } from '../lib/benchamaTheme';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
+import { BenchamaIdTab } from './BenchamaIdTab';
 import { ShareCardView } from './ShareCardView';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { UserPostsSection } from './UserPostsSection';
 import { BadgeIconSvg, VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
+import { FaqsModal } from './FaqsModal';
+import { NewsModal } from './NewsView';
+import type { NewsSource } from '../lib/benchamaNews';
+import {
+  blockUser,
+  canSeeOnlineDot,
+  followUser,
+  getFollowCounts,
+  isBlockedByMe,
+  isBlockedByTarget,
+  isFollowing,
+  removeFollower,
+  unblockUser,
+  unfollowUser,
+} from '../lib/benchamaSocial';
 
 interface ProfilePreviewContextValue {
   openProfile: (accountOrId: BenchamaAccount | string | null | undefined) => void;
@@ -87,6 +127,17 @@ export function ProfilePreviewProvider({
   const [warningModalTarget, setWarningModalTarget] = useState<BenchamaAccount | null>(null);
   const [warningMessageText, setWarningMessageText] = useState('');
   const [suspendModalTarget, setSuspendModalTarget] = useState<BenchamaAccount | null>(null);
+  const [adminKeyPromptTarget, setAdminKeyPromptTarget] = useState<BenchamaAccount | null>(null);
+  const [adminKeyInput, setAdminKeyInput] = useState('');
+  const [showAdminKeyInput, setShowAdminKeyInput] = useState(false);
+  const [adminKeyError, setAdminKeyError] = useState<string | null>(null);
+  const [adminKeyBusy, setAdminKeyBusy] = useState(false);
+  const [adminEditingAccount, setAdminEditingAccount] = useState<BenchamaAccount | null>(null);
+  const [socialVersion, setSocialVersion] = useState(0);
+  const [profileMoreOpen, setProfileMoreOpen] = useState(false);
+  const [showBadgesModal, setShowBadgesModal] = useState(false);
+  const [showFaqsModal, setShowFaqsModal] = useState(false);
+  const [officialNewsSource, setOfficialNewsSource] = useState<NewsSource | null>(null);
   const [isBarStuck, setIsBarStuck] = useState(false);
   const [isCardScrolledOut, setIsCardScrolledOut] = useState(false);
   // Callback ref state ensures listeners always attach immediately once portal DOM mounts
@@ -100,9 +151,17 @@ export function ProfilePreviewProvider({
   }, [badgeToast]);
 
   useEffect(() => {
-    return subscribeAccountsUpdated(() => {
+    const unsub = subscribeAccountsUpdated(() => {
       setAccountsVersion((v) => v + 1);
     });
+    const bumpSocial = () => setSocialVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.follows, bumpSocial);
+    window.addEventListener(DATA_EVENTS.blocks, bumpSocial);
+    return () => {
+      unsub();
+      window.removeEventListener(DATA_EVENTS.follows, bumpSocial);
+      window.removeEventListener(DATA_EVENTS.blocks, bumpSocial);
+    };
   }, []);
 
   useEffect(() => {
@@ -175,6 +234,15 @@ export function ProfilePreviewProvider({
     setFallbackAccount(null);
     setBadgePickerTarget(null);
     setPendingGoldConfirm(null);
+    setAdminMenuOpen(false);
+    setWarningModalTarget(null);
+    setSuspendModalTarget(null);
+    setAdminKeyPromptTarget(null);
+    setAdminKeyInput('');
+    setShowAdminKeyInput(false);
+    setAdminKeyError(null);
+    setAdminKeyBusy(false);
+    setAdminEditingAccount(null);
     setIsCardScrolledOut(false);
     setIsBarStuck(false);
   }, []);
@@ -203,7 +271,33 @@ export function ProfilePreviewProvider({
     <ProfilePreviewContext.Provider value={{ openProfile, closeProfile }}>
       {children}
 
-      {selectedUser && (
+      {selectedUser && (() => {
+        void socialVersion;
+        const isSelf = selectedUser.id === currentAccount.id;
+        const blockedByMe = !isSelf && isBlockedByMe(currentAccount.id, selectedUser.id);
+        const blockedByThem = !isSelf && isBlockedByTarget(currentAccount.id, selectedUser.id);
+        const iFollow = !isSelf && isFollowing(currentAccount.id, selectedUser.id);
+        const theyFollowMe = !isSelf && isFollowing(selectedUser.id, currentAccount.id);
+        const followCounts = getFollowCounts(selectedUser.id);
+        const visibility = resolveDataVisibility(selectedUser.profile.dataVisibility);
+        const targetHandle = selectedUser.handle.toLowerCase().replace(/^@+/, '');
+        const isOnline = !blockedByMe && !blockedByThem && canSeeOnlineDot(currentAccount.id, selectedUser, false);
+        const cardAccount: BenchamaAccount = blockedByThem
+          ? {
+              ...selectedUser,
+              profile: {
+                ...selectedUser.profile,
+                displayName: 'ผู้ใช้ Benchama',
+                avatarDataUrl: null,
+                bio: '',
+                cardBgDataUrl: null,
+                cardBackBgDataUrl: null,
+              },
+            }
+          : selectedUser;
+        const grantedBadges = getAccountGrantedBadges(selectedUser);
+
+        return (
         <ViewportPortal lockScroll>
           {/* Opaque app backdrop so scrolled content fades out cleanly just like other pages */}
           <div className="fixed inset-0 z-[85] benchama-backdrop">
@@ -223,15 +317,15 @@ export function ProfilePreviewProvider({
                 aria-label="การ์ด BenchamaID ของผู้ใช้"
                 onClick={closeProfile}
               >
-                <div className="min-h-full w-full flex flex-col items-center justify-start px-5 sm:px-6 pb-12">
+                <div className="min-h-full w-full flex flex-col items-center justify-start px-5 sm:px-6 pb-16">
                   <div
                     className="w-full max-w-[440px] min-w-0 animate-benchama-modal"
                     style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div ref={cardRef}>
+                    <div ref={cardRef} className="relative">
                       <StudentIdCard3D
-                        account={selectedUser}
+                        account={cardAccount}
                         foilId={resolveCardFoil(selectedUser.profile.cardFoil)}
                         textureId={resolveCardTexture(selectedUser.profile.cardTexture)}
                         cardStyle={resolveCardStyle(selectedUser.profile.cardStyle)}
@@ -241,152 +335,299 @@ export function ProfilePreviewProvider({
                             : undefined
                         }
                       />
+                      {isOnline && (
+                        <span
+                          title="กำลังใช้งานอยู่"
+                          className="absolute right-4 top-4 w-3.5 h-3.5 rounded-full bg-[#22c55e] ring-2 ring-white shadow-sm z-20"
+                        />
+                      )}
                     </div>
 
-                    {selectedUser.id !== currentAccount.id ? (
-                      isOfficialSystemAccount(selectedUser.handle) ? (
-                        <div className="mt-3">
-                          <button
-                            type="button"
-                            onClick={() => setShareCardTarget(selectedUser)}
-                            className="w-full h-[48px] px-5 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
-                          >
-                            <Share2
-                              className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0"
-                              strokeWidth={2.2}
-                            />
-                            <span>แชร์โปรไฟล์</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="mt-3 space-y-2.5">
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <ProfileGiveStarBar
-                              fromAccountId={currentAccount.id}
-                              targetAccountId={selectedUser.id}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const targetId = selectedUser.id;
-                                closeProfile();
-                                onOpenDm?.(targetId);
-                              }}
-                              className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.97] transition-all cursor-pointer"
-                            >
-                              <Send
-                                className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
-                                strokeWidth={2.2}
-                              />
-                              <span>ส่งข้อความ</span>
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setShareCardTarget(selectedUser)}
-                            className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                          >
-                            <Share2
-                              className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                              strokeWidth={2.2}
-                            />
-                            <span>แชร์โปรไฟล์</span>
-                          </button>
-
-                          {isBadgeManagerAccount(currentAccount.handle) && (
-                            <div className="relative">
-                              <button
-                                type="button"
-                                onClick={() => setAdminMenuOpen((prev) => !prev)}
-                                className="w-full h-[46px] px-4 rounded-full bg-white hover:bg-[#fffbeb] text-[#d97706] shadow-[0_6px_18px_rgba(217,119,6,0.08)] flex items-center justify-center gap-2 text-[14px] font-bold active:scale-[0.98] transition-all cursor-pointer"
-                              >
-                                <MoreHorizontal className="w-4.5 h-4.5 shrink-0" />
-                                <span>เมนูผู้ดูแลระบบ (คำเตือน / ระงับบัญชี)</span>
-                              </button>
-
-                              {adminMenuOpen && (
-                                <>
-                                  <div
-                                    className="fixed inset-0 z-40"
-                                    onClick={() => setAdminMenuOpen(false)}
-                                  />
-                                  <div
-                                    role="menu"
-                                    className="animate-benchama-modal absolute right-0 left-0 top-12 z-50 rounded-[20px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.18)] p-1.5 space-y-1"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setAdminMenuOpen(false);
-                                        setWarningModalTarget(selectedUser);
-                                        setWarningMessageText('');
-                                      }}
-                                      className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b45309] hover:bg-[#fffbeb] active:scale-[0.98] cursor-pointer transition-all"
-                                    >
-                                      <AlertCircle className="w-4.5 h-4.5 shrink-0" />
-                                      <span>ส่งคำเตือนไปยังบัญชีนี้</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => {
-                                        setAdminMenuOpen(false);
-                                        setSuspendModalTarget(selectedUser);
-                                      }}
-                                      className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.98] cursor-pointer transition-all"
-                                    >
-                                      <Trash2 className="w-4.5 h-4.5 shrink-0" />
-                                      <span>ลบบัญชีทิ้ง (ระงับ 15 วัน)</span>
-                                    </button>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )
-                    ) : (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() => setShareCardTarget(selectedUser)}
-                          className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                        >
-                          <Share2
-                            className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                            strokeWidth={2.2}
-                          />
-                          <span>แชร์โปรไฟล์</span>
-                        </button>
+                    {/* Follow counts (respects Data Controls toggle) */}
+                    {!blockedByThem && !blockedByMe && visibility.showFollowCounts && (
+                      <div className="mt-2.5 flex items-center justify-center gap-4 text-[13px] font-semibold text-[#334155]">
+                        <span>
+                          <strong className="text-[#0f172a] tabular-nums">{followCounts.followers}</strong>{' '}
+                          ผู้ติดตาม
+                        </span>
+                        <span className="text-slate-300">·</span>
+                        <span>
+                          <strong className="text-[#0f172a] tabular-nums">{followCounts.following}</strong>{' '}
+                          กำลังติดตาม
+                        </span>
                       </div>
                     )}
 
-                    {!isOfficialSystemAccount(selectedUser.handle) && (
-                      <ActivityOverviewCard
-                        account={selectedUser}
-                        isOwner={selectedUser.id === currentAccount.id}
-                        viewerAccount={currentAccount}
-                        compactMobile
-                        onDataChanged={
-                          selectedUser.id === currentAccount.id ? onTodayRecordChange : undefined
-                        }
-                        refreshSignal={
-                          selectedUser.id === currentAccount.id ? todayRecord?.updatedAt : undefined
-                        }
-                      />
-                    )}
+                    {/* Blocked states */}
+                    {blockedByMe ? (
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            unblockUser(currentAccount.id, selectedUser.id);
+                            setBadgeToast('ปลดบล็อคบัญชีนี้แล้ว');
+                          }}
+                          className="w-full h-[48px] px-5 rounded-full bg-white text-[#b42318] border border-rose-200 font-bold text-[14.5px] shadow-xs active:scale-[0.98] cursor-pointer"
+                        >
+                          ปลดบล็อค
+                        </button>
+                      </div>
+                    ) : blockedByThem ? (
+                      <p className="mt-4 text-center text-[13.5px] text-[#64748b]">
+                        ไม่สามารถดูข้อมูลเพิ่มเติมของบัญชีนี้ได้
+                      </p>
+                    ) : (
+                      <>
+                        {!isSelf ? (
+                          isOfficialSystemAccount(selectedUser.handle) ? (
+                            <div className="mt-3 space-y-2.5">
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    iFollow
+                                      ? unfollowUser(currentAccount.id, selectedUser.id)
+                                      : followUser(currentAccount.id, selectedUser.id)
+                                  }
+                                  className={`w-full h-[48px] px-4 rounded-full font-bold text-[14.5px] active:scale-[0.98] transition-all cursor-pointer ${
+                                    iFollow
+                                      ? 'bg-[#e8edf5] text-[#1e293b]'
+                                      : 'bg-[var(--app-accent)] text-white shadow-[0_8px_20px_var(--app-accent-shadow)]'
+                                  }`}
+                                >
+                                  {iFollow ? 'กำลังติดตาม' : 'ติดตาม'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShareCardTarget(selectedUser)}
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] cursor-pointer"
+                                >
+                                  <Share2 className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
+                                  <span>แชร์โปรไฟล์</span>
+                                </button>
+                              </div>
 
-                    <UserPostsSection
-                      targetAccount={selectedUser}
-                      viewerAccount={currentAccount}
-                      enableStickyBar
-                      scrollContainerEl={modalScrollEl}
-                      stickyOffsetPx={68}
-                      portalZClass="z-[87]"
-                      onStickyChange={setIsBarStuck}
-                    />
+                              {targetHandle === 'benchamarachuthit' && (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOfficialNewsSource('school')}
+                                    className="w-full h-[46px] px-4 rounded-full bg-white text-[#1e293b] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                  >
+                                    อ่านข่าว
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowFaqsModal(true)}
+                                    className="w-full h-[46px] px-4 rounded-full bg-[#fff1f2] text-[#be123c] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                  >
+                                    รายงาน/แจ้งปัญหา
+                                  </button>
+                                </div>
+                              )}
+
+                              {targetHandle === 'studentconcil' && (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setOfficialNewsSource('council')}
+                                    className="w-full h-[46px] px-4 rounded-full bg-white text-[#1e293b] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                  >
+                                    อ่านข่าว
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setBadgeToast('จะเชื่อมต่อลิงก์ Google Forms ข้อเสนอแนะภายหลัง')}
+                                    className="w-full h-[46px] px-4 rounded-full bg-[#eef5ff] text-[var(--app-accent)] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                  >
+                                    ส่งข้อเสนอแนะ
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="mt-3 space-y-2.5">
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    iFollow
+                                      ? unfollowUser(currentAccount.id, selectedUser.id)
+                                      : followUser(currentAccount.id, selectedUser.id)
+                                  }
+                                  className={`w-full h-[48px] px-4 rounded-full font-bold text-[14.5px] active:scale-[0.97] transition-all cursor-pointer ${
+                                    iFollow
+                                      ? 'bg-[#e8edf5] text-[#1e293b]'
+                                      : 'bg-[var(--app-accent)] text-white shadow-[0_8px_20px_var(--app-accent-shadow)]'
+                                  }`}
+                                >
+                                  {iFollow ? 'กำลังติดตาม' : 'ติดตาม'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const targetId = selectedUser.id;
+                                    closeProfile();
+                                    onOpenDm?.(targetId);
+                                  }}
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.97] transition-all cursor-pointer"
+                                >
+                                  <Send
+                                    className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0 -translate-x-[0.5px]"
+                                    strokeWidth={2.2}
+                                  />
+                                  <span>ส่งข้อความ</span>
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <ProfileGiveStarBar
+                                  fromAccountId={currentAccount.id}
+                                  targetAccountId={selectedUser.id}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShareCardTarget(selectedUser)}
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                                >
+                                  <Share2
+                                    className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                                    strokeWidth={2.2}
+                                  />
+                                  <span>แชร์โปรไฟล์</span>
+                                </button>
+                              </div>
+
+                              {visibility.showBadgeListOnProfile && grantedBadges.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowBadgesModal(true)}
+                                  className="w-full h-[44px] px-4 rounded-full bg-white text-[#92400e] shadow-xs flex items-center justify-center gap-2 text-[13.5px] font-bold active:scale-[0.98] cursor-pointer"
+                                >
+                                  <Award className="w-4 h-4 text-[#ca8a04]" />
+                                  <span>ดูเหรียญตราที่ได้รับ ({grantedBadges.length})</span>
+                                </button>
+                              )}
+
+                              {isBadgeManagerAccount(currentAccount.handle) && (
+                                <div className="relative">
+                                  <button
+                                    type="button"
+                                    onClick={() => setAdminMenuOpen((prev) => !prev)}
+                                    className="w-full h-[46px] px-4 rounded-full bg-white hover:bg-[#fffbeb] text-[#d97706] shadow-[0_6px_18px_rgba(217,119,6,0.08)] flex items-center justify-center gap-2 text-[14px] font-bold active:scale-[0.98] transition-all cursor-pointer"
+                                  >
+                                    <MoreHorizontal className="w-4.5 h-4.5 shrink-0" />
+                                    <span>เมนูผู้ดูแลระบบ</span>
+                                  </button>
+
+                                  {adminMenuOpen && (
+                                    <>
+                                      <div
+                                        className="fixed inset-0 z-40"
+                                        onClick={() => setAdminMenuOpen(false)}
+                                      />
+                                      <div
+                                        role="menu"
+                                        className="animate-benchama-modal absolute right-0 left-0 top-12 z-50 rounded-[20px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.18)] p-1.5 space-y-1"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setAdminMenuOpen(false);
+                                            setBadgePickerTarget(selectedUser);
+                                          }}
+                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#1e293b] hover:bg-[#f8fafc] active:scale-[0.98] cursor-pointer transition-all"
+                                        >
+                                          <Award className="w-4.5 h-4.5 text-[#f59e0b] shrink-0" />
+                                          <span>มอบหมาย / ถอดถอนเหรียญตรายืนยัน</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setAdminMenuOpen(false);
+                                            setAdminKeyPromptTarget(selectedUser);
+                                            setAdminKeyInput('');
+                                            setShowAdminKeyInput(false);
+                                            setAdminKeyError(null);
+                                          }}
+                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#2563eb] hover:bg-[#eff6ff] active:scale-[0.98] cursor-pointer transition-all"
+                                        >
+                                          <UserCog className="w-4.5 h-4.5 shrink-0" />
+                                          <span>จัดการบัญชีนี้ (แก้ไขข้อมูล / เปลี่ยนรหัส)</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setAdminMenuOpen(false);
+                                            setWarningModalTarget(selectedUser);
+                                            setWarningMessageText('');
+                                          }}
+                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b45309] hover:bg-[#fffbeb] active:scale-[0.98] cursor-pointer transition-all"
+                                        >
+                                          <AlertCircle className="w-4.5 h-4.5 shrink-0" />
+                                          <span>ส่งคำเตือนไปยังบัญชีนี้</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setAdminMenuOpen(false);
+                                            setSuspendModalTarget(selectedUser);
+                                          }}
+                                          className="w-full h-11 px-4 rounded-full flex items-center gap-2.5 text-[13.5px] font-semibold text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.98] cursor-pointer transition-all"
+                                        >
+                                          <Trash2 className="w-4.5 h-4.5 shrink-0" />
+                                          <span>ลบบัญชีทิ้ง (ระงับ 15 วัน)</span>
+                                        </button>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        ) : (
+                          <div className="mt-3">
+                            <button
+                              type="button"
+                              onClick={() => setShareCardTarget(selectedUser)}
+                              className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                            >
+                              <Share2
+                                className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
+                                strokeWidth={2.2}
+                              />
+                              <span>แชร์โปรไฟล์</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {!isOfficialSystemAccount(selectedUser.handle) && (
+                          <ActivityOverviewCard
+                            account={selectedUser}
+                            isOwner={isSelf}
+                            viewerAccount={currentAccount}
+                            compactMobile
+                            onDataChanged={isSelf ? onTodayRecordChange : undefined}
+                            refreshSignal={isSelf ? todayRecord?.updatedAt : undefined}
+                          />
+                        )}
+
+                        <UserPostsSection
+                          targetAccount={selectedUser}
+                          viewerAccount={currentAccount}
+                          enableStickyBar
+                          scrollContainerEl={modalScrollEl}
+                          stickyOffsetPx={68}
+                          portalZClass="z-[87]"
+                          onStickyChange={setIsBarStuck}
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -397,7 +638,7 @@ export function ProfilePreviewProvider({
               className="fixed inset-x-0 top-0 z-[88] pointer-events-none px-5 sm:px-6"
               style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
             >
-              <div className="w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-between gap-2.5">
+              <div className="w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
                 <div
                   className={`min-w-0 flex-1 transition-all duration-300 ease-[cubic-bezier(0.22,1.2,0.36,1)] ${
                     isCardScrolledOut
@@ -406,25 +647,145 @@ export function ProfilePreviewProvider({
                   }`}
                 >
                   <ProfileCompactCapsule
-                    account={selectedUser}
+                    account={cardAccount}
                     onTap={() =>
                       modalScrollEl?.scrollTo({ top: 0, behavior: 'smooth' })
                     }
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={closeProfile}
-                  aria-label="ปิดหน้าต่าง"
-                  className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.14)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.92] transition-all shrink-0"
-                >
-                  <X className="w-5 h-5" strokeWidth={2.3} />
-                </button>
+                <div className="flex items-center gap-2 shrink-0 pointer-events-auto relative">
+                  {!isSelf && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setProfileMoreOpen((v) => !v)}
+                        aria-label="ตัวเลือกโปรไฟล์"
+                        className="w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.14)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.92] transition-all"
+                      >
+                        <MoreHorizontal className="w-5 h-5" />
+                      </button>
+                      {profileMoreOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-40"
+                            onClick={() => setProfileMoreOpen(false)}
+                          />
+                          <div className="absolute right-0 top-14 z-50 w-52 rounded-[20px] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.18)] border border-slate-100 p-1.5 space-y-1">
+                            {iFollow && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  unfollowUser(currentAccount.id, selectedUser.id);
+                                  setProfileMoreOpen(false);
+                                  setBadgeToast('เลิกติดตามแล้ว');
+                                }}
+                                className="w-full h-10 px-3.5 rounded-full text-left text-[13.5px] font-semibold text-[#1e293b] hover:bg-slate-100 cursor-pointer"
+                              >
+                                เลิกติดตาม
+                              </button>
+                            )}
+                            {theyFollowMe && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  removeFollower(currentAccount.id, selectedUser.id);
+                                  setProfileMoreOpen(false);
+                                  setBadgeToast('ลบผู้ติดตามแล้ว');
+                                }}
+                                className="w-full h-10 px-3.5 rounded-full text-left text-[13.5px] font-semibold text-[#1e293b] hover:bg-slate-100 cursor-pointer"
+                              >
+                                ลบผู้ติดตาม
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (blockedByMe) {
+                                  unblockUser(currentAccount.id, selectedUser.id);
+                                  setBadgeToast('ปลดบล็อคบัญชีนี้แล้ว');
+                                } else {
+                                  blockUser(currentAccount.id, selectedUser.id);
+                                  setBadgeToast('บล็อคบัญชีนี้แล้ว');
+                                }
+                                setProfileMoreOpen(false);
+                              }}
+                              className="w-full h-10 px-3.5 rounded-full text-left text-[13.5px] font-semibold text-[#b42318] hover:bg-rose-50 cursor-pointer"
+                            >
+                              {blockedByMe ? 'ปลดบล็อค' : 'บล็อค'}
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeProfile}
+                    aria-label="ปิดหน้าต่าง"
+                    className="w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.14)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.92] transition-all"
+                  >
+                    <X className="w-5 h-5" strokeWidth={2.3} />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+
+          {showBadgesModal && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setShowBadgesModal(false)}
+              className="fixed inset-0 z-[105] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="benchama-card w-full max-w-[380px] p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[17px] font-bold text-[#1e293b]">
+                    เหรียญตราที่ได้รับ
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowBadgesModal(false)}
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {grantedBadges.map((b) => (
+                    <div
+                      key={b}
+                      className="flex items-center gap-3 rounded-2xl bg-[#f8fafc] p-3"
+                    >
+                      <BadgeIconSvg badge={b} className="w-7 h-7 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-bold text-[#1e293b]">
+                          {BADGE_META[b].label}
+                        </p>
+                        <p className="text-[12px] text-[#64748b]">
+                          {BADGE_META[b].description}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showFaqsModal && <FaqsModal onClose={() => setShowFaqsModal(false)} />}
+          {officialNewsSource && (
+            <NewsModal
+              source={officialNewsSource}
+              onClose={() => setOfficialNewsSource(null)}
+            />
+          )}
         </ViewportPortal>
-      )}
+        );
+      })()}
 
       {shareCardTarget && (
         <ShareCardView
@@ -451,13 +812,7 @@ export function ProfilePreviewProvider({
               listAllAccounts().find((a) => a.id === badgePickerTarget.id) ??
               badgePickerTarget;
             const granted = getAccountGrantedBadges(liveTarget);
-            const badgeOrder: AccountBadgeType[] = [
-              'teacher',
-              'official',
-              'test',
-              'council',
-              'president',
-            ];
+            const badgeOrder: AccountBadgeType[] = ALL_SYSTEM_BADGES;
             const applyToggle = (badgeType: AccountBadgeType) => {
               const res = toggleAccountBadgeGrant({
                 managerAccountId: currentAccount.id,
@@ -469,7 +824,7 @@ export function ProfilePreviewProvider({
                 setBadgeToast(
                   res.added
                     ? `มอบตรา "${BADGE_META[badgeType].label}" แล้ว`
-                    : `นำตรา "${BADGE_META[badgeType].label}" ออกแล้ว`
+                    : `ถอดถอนตรา "${BADGE_META[badgeType].label}" แล้ว`
                 );
               } else {
                 setBadgeToast(res.error);
@@ -479,7 +834,7 @@ export function ProfilePreviewProvider({
               <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="มอบเครื่องหมายยืนยันบัญชี"
+                aria-label="มอบหมายหรือถอดถอนเหรียญตรายืนยัน"
                 onClick={() => {
                   if (!pendingGoldConfirm) setBadgePickerTarget(null);
                 }}
@@ -487,12 +842,12 @@ export function ProfilePreviewProvider({
               >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="benchama-card animate-benchama-modal my-auto w-full max-w-[390px] p-5 sm:p-6 space-y-3.5"
+                  className="benchama-card animate-benchama-modal my-auto w-full max-w-[400px] p-5 sm:p-6 space-y-3.5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="text-[18px] font-bold text-[#1e293b] leading-snug">
-                        มอบเครื่องหมายยืนยัน
+                        จัดการเหรียญตรายืนยัน
                       </h3>
                       <p className="text-[13px] text-[#5c6d80] truncate mt-0.5">
                         @{liveTarget.handle} · {liveTarget.profile.displayName || liveTarget.handle}
@@ -525,7 +880,7 @@ export function ProfilePreviewProvider({
                           }}
                           className={`w-full px-3.5 py-3 rounded-[18px] flex items-center justify-between gap-3 text-left transition-all active:scale-[0.98] cursor-pointer ${
                             has
-                              ? 'bg-[#eff6ff] ring-2 ring-[var(--app-accent)]'
+                              ? 'bg-[#eff6ff] ring-2 ring-[var(--app-accent)] shadow-xs'
                               : 'bg-[#f4f7fb] hover:bg-[#ebf2fa]'
                           }`}
                         >
@@ -542,9 +897,19 @@ export function ProfilePreviewProvider({
                               </p>
                             </div>
                           </div>
-                          {has && (
-                            <span className="w-6 h-6 rounded-full bg-[var(--app-accent)] text-white flex items-center justify-center shrink-0">
-                              <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                          {has ? (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[11.5px] font-bold text-[#b42318] bg-[#fee2e2] px-2.5 py-1 rounded-full flex items-center gap-1 hover:bg-[#fecaca] transition-colors">
+                                <Trash2 className="w-3 h-3" />
+                                ถอดถอน
+                              </span>
+                              <span className="w-6 h-6 rounded-full bg-[var(--app-accent)] text-white flex items-center justify-center shrink-0">
+                                <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-[12px] font-semibold text-[var(--app-accent)] bg-white px-3 py-1 rounded-full border border-blue-200 shrink-0">
+                              + มอบตรา
                             </span>
                           )}
                         </button>
@@ -561,13 +926,13 @@ export function ProfilePreviewProvider({
                           liveTarget.id
                         );
                         if (res.ok) {
-                          setBadgeToast('นำเครื่องหมายยืนยันออกทั้งหมดแล้ว');
+                          setBadgeToast('ถอดถอนเหรียญตรายืนยันออกทั้งหมดแล้ว');
                         }
                       }}
                       className="w-full h-[42px] px-4 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
                     >
                       <Trash2 className="w-4 h-4 shrink-0" />
-                      <span>นำติ๊กถูกออกทั้งหมด</span>
+                      <span>ถอดถอนเหรียญตราทั้งหมด</span>
                     </button>
                   )}
                 </div>
@@ -774,6 +1139,156 @@ export function ProfilePreviewProvider({
                 </button>
               </div>
             </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {adminKeyPromptTarget && (
+        <ViewportPortal lockScroll>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ยืนยันตัวตนผู้ดูแลระบบ"
+            onClick={() => {
+              if (!adminKeyBusy) setAdminKeyPromptTarget(null);
+            }}
+            className="fixed inset-0 z-[100] bg-slate-950/50 backdrop-blur-[3px] flex items-center justify-center p-5 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[390px] p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3">
+                <span className="w-11 h-11 rounded-full bg-blue-50 text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-6 h-6" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[17.5px] font-bold text-[#1e293b] leading-snug">
+                    ยืนยันตัวตนผู้ดูแลระบบ
+                  </h3>
+                  <p className="text-[12.5px] text-[#64748b] truncate">
+                    เพื่อจัดการบัญชี @{adminKeyPromptTarget.handle}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-[13.5px] text-[#475569] leading-relaxed">
+                กรุณากรอกคีย์กู้คืน 16 หลัก หรือรหัสผ่านของคุณ (@{currentAccount.handle}) เพื่อยืนยันสิทธิ์ก่อนเปิดศูนย์บัญชี
+              </p>
+
+              {adminKeyError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-3.5 py-2.5 text-[13px] text-[#b42318]"
+                >
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{adminKeyError}</span>
+                </div>
+              )}
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!adminKeyInput.trim() || adminKeyBusy) return;
+                  setAdminKeyBusy(true);
+                  setAdminKeyError(null);
+                  try {
+                    const res = await verifyAdminConfirmationKey(
+                      currentAccount.id,
+                      adminKeyInput
+                    );
+                    if (res.ok) {
+                      const target = adminKeyPromptTarget;
+                      setAdminKeyPromptTarget(null);
+                      setAdminKeyInput('');
+                      setAdminEditingAccount(target);
+                    } else {
+                      setAdminKeyError(res.error);
+                    }
+                  } finally {
+                    setAdminKeyBusy(false);
+                  }
+                }}
+                className="space-y-4"
+              >
+                <div className="relative">
+                  <input
+                    type={showAdminKeyInput ? 'text' : 'password'}
+                    value={adminKeyInput}
+                    onChange={(e) => {
+                      setAdminKeyInput(e.target.value);
+                      setAdminKeyError(null);
+                    }}
+                    placeholder="กรอกคีย์กู้คืน 16 หลัก หรือรหัสผ่าน..."
+                    autoFocus
+                    className="w-full h-12 pl-4 pr-11 rounded-2xl border border-slate-200 text-[14px] text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminKeyInput((prev) => !prev)}
+                    aria-label={showAdminKeyInput ? 'ซ่อน' : 'แสดง'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  >
+                    {showAdminKeyInput ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={adminKeyBusy}
+                    onClick={() => setAdminKeyPromptTarget(null)}
+                    className="h-[40px] px-4 rounded-full text-[14px] font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!adminKeyInput.trim() || adminKeyBusy}
+                    className="benchama-primary-btn h-[40px] px-5 text-[14px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {adminKeyBusy ? 'กำลังตรวจสอบ...' : 'ยืนยันและเปิดศูนย์บัญชี'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {adminEditingAccount && (
+        <ViewportPortal lockScroll>
+          <div className="fixed inset-0 z-[105] bg-white overflow-hidden flex flex-col">
+            <BenchamaIdTab
+              account={
+                listAllAccounts().find((a) => a.id === adminEditingAccount.id) ??
+                adminEditingAccount
+              }
+              todayRecord={null}
+              schedules={getAccountSchedules(adminEditingAccount.id)}
+              initialView="account"
+              adminManager={{
+                id: currentAccount.id,
+                handle: currentAccount.handle,
+              }}
+              onClose={() => setAdminEditingAccount(null)}
+              onSignOut={() => setAdminEditingAccount(null)}
+              onAccountUpdate={(updated) => {
+                setAdminEditingAccount(updated);
+                setFallbackAccount(updated);
+                setAccountsVersion((v) => v + 1);
+              }}
+              onPreviewAppTheme={() => undefined}
+              onPreviewAppBgTexture={() => undefined}
+              onPreviewAppLanguage={() => undefined}
+              onSchedulesChange={(next) =>
+                saveAccountSchedules(adminEditingAccount.id, next)
+              }
+            />
           </div>
         </ViewportPortal>
       )}

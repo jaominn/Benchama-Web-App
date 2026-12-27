@@ -1,4 +1,5 @@
 import {
+  findAccountByHandle,
   formatClassLabel,
   formatRoomSyncCode,
   getAccountGrantedBadges,
@@ -162,6 +163,30 @@ export const FOIL_PALETTES: Record<CardFoilId, FoilPalette> = {
     rimStops: ['#f43f5e', '#fdba74', '#ffe4e6', '#ec4899'],
     accent: '#e11d48',
   },
+  hologram: {
+    baseA: '#dbeafe',
+    baseB: '#fef9c3',
+    baseC: '#fce7f3',
+    bgStops: ['#1d4ed8', '#38bdf8', '#facc15', '#f472b6'],
+    rimStops: ['#1d4ed8', '#38bdf8', '#facc15', '#818cf8'],
+    accent: '#1d4ed8',
+  },
+  velvet: {
+    baseA: '#e2e8f0',
+    baseB: '#cbd5e1',
+    baseC: '#f1f5f9',
+    bgStops: ['#0f172a', '#1e293b', '#334155', '#64748b'],
+    rimStops: ['#334155', '#475569', '#94a3b8', '#0f172a'],
+    accent: '#0f172a',
+  },
+  prism: {
+    baseA: '#fef3c7',
+    baseB: '#ffedd5',
+    baseC: '#ffe4e6',
+    bgStops: ['#b45309', '#f59e0b', '#fef08a', '#fb7185'],
+    rimStops: ['#b45309', '#f59e0b', '#fef08a', '#f97316'],
+    accent: '#b45309',
+  },
 };
 
 export function buildPublicCardSnapshot(
@@ -222,7 +247,10 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
       studentId: '',
       showStudentIdOnCard: false,
       bio: snapshot.bio,
-      avatarDataUrl: snapshot.avatarDataUrl,
+      avatarDataUrl:
+        snapshot.avatarDataUrl ||
+        findAccountByHandle(snapshot.handle)?.profile.avatarDataUrl ||
+        null,
       cardBgDataUrl: snapshot.cardBgDataUrl,
       cardBackBgDataUrl: snapshot.cardBackBgDataUrl,
       appTheme: resolveAppTheme(snapshot.appTheme),
@@ -350,17 +378,20 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
 export function getShareParamFromLocation(): {
   code: string | null;
   inlinePayload: string | null;
+  handle?: string | null;
 } {
   if (typeof window === 'undefined') {
-    return { code: null, inlinePayload: null };
+    return { code: null, inlinePayload: null, handle: null };
   }
   const params = new URLSearchParams(window.location.search);
   const code = params.get('card');
+  const shortHandle = params.get('p');
   const hash = window.location.hash || '';
   const hashMatch = /#card=([A-Za-z0-9_-]+)/.exec(hash);
   return {
     code: code && /^[A-Za-z0-9_-]{6,32}$/.test(code) ? code : null,
     inlinePayload: hashMatch ? hashMatch[1] : null,
+    handle: shortHandle ? shortHandle.replace(/^@+/, '').trim().slice(0, 40) : null,
   };
 }
 
@@ -399,7 +430,7 @@ export function decodeInlineCardPayload(payload: string): PublicCardSnapshot | n
   }
 }
 
-async function deriveShareCode(handle: string): Promise<string> {
+export async function deriveShareCode(handle: string): Promise<string> {
   const input = `benchamaid:${handle.toLowerCase()}`;
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     const digest = await crypto.subtle.digest(
@@ -477,7 +508,7 @@ export async function createShareLink(
     const code = await deriveShareCode(snapshot.handle);
     const savedCloud = await pushSharedCardToCloud(code, snapshot);
     if (savedCloud) {
-      return `${baseUrl}?card=${encodeURIComponent(code)}`;
+      return `${baseUrl}?p=${encodeURIComponent(snapshot.handle)}`;
     }
   } catch {
     // Fall back to server API below

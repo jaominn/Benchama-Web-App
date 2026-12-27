@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     function isValidAppTheme(val) {
-      return val in ['sky', 'mint', 'lavender', 'peach', 'butter'];
+      return val in ['sky', 'mint', 'lavender', 'peach', 'butter', 'royal', 'obsidian', 'nebula'];
     }
 
     function isValidAppBgTexture(val) {
@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isValidCardFoil(val) {
-      return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral'];
+      return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral', 'hologram', 'velvet', 'prism'];
     }
 
     function isValidCardTexture(val) {
@@ -79,12 +79,15 @@ service cloud.firestore {
     function isValidDataVisibility(dv) {
       return dv is map
         && dv.keys().hasOnly([
-          'showAttendance', 'showCompletedTasks', 'showCreatedTasks', 'showPosts'
+          'showAttendance', 'showCompletedTasks', 'showCreatedTasks', 'showPosts',
+          'showFollowCounts', 'showBadgeListOnProfile'
         ])
         && (!('showAttendance' in dv) || dv.showAttendance is bool)
         && (!('showCompletedTasks' in dv) || dv.showCompletedTasks is bool)
         && (!('showCreatedTasks' in dv) || dv.showCreatedTasks is bool)
-        && (!('showPosts' in dv) || dv.showPosts is bool);
+        && (!('showPosts' in dv) || dv.showPosts is bool)
+        && (!('showFollowCounts' in dv) || dv.showFollowCounts is bool)
+        && (!('showBadgeListOnProfile' in dv) || dv.showBadgeListOnProfile is bool);
     }
 
     function isValidProfile(profile) {
@@ -94,7 +97,8 @@ service cloud.firestore {
           'displayName', 'gradeLevel', 'room', 'classroom', 'birthday',
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
           'appTheme', 'appBgTexture', 'appLanguage', 'cardFoil', 'cardTexture', 'cardStyle',
-          'studentId', 'showStudentIdOnCard', 'dataVisibility'
+          'studentId', 'showStudentIdOnCard', 'dataVisibility',
+          'badgeType', 'grantedBadges', 'showBadge', 'badgeNotifications', 'warnings', 'appeal', 'customSyncCode'
         ])
         && profile.displayName is string && profile.displayName.size() <= 60
         && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
@@ -113,6 +117,13 @@ service cloud.firestore {
         && (!('cardStyle' in profile) || isValidCardStyle(profile.cardStyle))
         && (!('studentId' in profile) || (profile.studentId is string && profile.studentId.size() <= 32))
         && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool)
+        && (!('customSyncCode' in profile) || (profile.customSyncCode is string && profile.customSyncCode.size() <= 32))
+        && (!('showBadge' in profile) || profile.showBadge is bool)
+        && (!('badgeType' in profile) || profile.badgeType == null || profile.badgeType is string)
+        && (!('grantedBadges' in profile) || profile.grantedBadges is list)
+        && (!('badgeNotifications' in profile) || profile.badgeNotifications is list)
+        && (!('warnings' in profile) || profile.warnings is list)
+        && (!('appeal' in profile) || profile.appeal == null || profile.appeal is map)
         && (!('dataVisibility' in profile) || isValidDataVisibility(profile.dataVisibility));
     }
 

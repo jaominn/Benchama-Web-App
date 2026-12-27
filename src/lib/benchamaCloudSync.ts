@@ -29,7 +29,16 @@ import { db, logFirestoreError, OperationType, testFirestoreConnection } from '.
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
 const VALID_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const VALID_APP_THEMES = new Set(['sky', 'mint', 'lavender', 'peach', 'butter']);
+const VALID_APP_THEMES = new Set([
+  'sky',
+  'mint',
+  'lavender',
+  'peach',
+  'butter',
+  'royal',
+  'obsidian',
+  'nebula',
+]);
 const VALID_APP_BG_TEXTURES = new Set(['none', 'aurora', 'grid', 'bubbles']);
 const VALID_APP_LANGUAGES = new Set(['th', 'en']);
 const VALID_CARD_FOILS = new Set([
@@ -43,6 +52,9 @@ const VALID_CARD_FOILS = new Set([
   'silver',
   'teal',
   'coral',
+  'hologram',
+  'velvet',
+  'prism',
 ]);
 const VALID_CARD_TEXTURES = new Set(['dots', 'smooth', 'grid', 'waves']);
 const VALID_CARD_STYLES = new Set(['classic', 'ticket', 'receipt']);
@@ -59,6 +71,7 @@ const VALID_BADGE_TYPES = new Set([
   'test',
   'council',
   'president',
+  'admin',
 ]);
 
 function safeStr(value: unknown, maxLen: number): string {
@@ -154,6 +167,34 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
             grantedAt: safeIso(n.grantedAt),
           }))
       : [],
+    warnings: Array.isArray(p.warnings)
+      ? p.warnings
+          .filter((w) => w && typeof w === 'object' && typeof w.id === 'string')
+          .slice(0, 30)
+          .map((w) => ({
+            id: safeStr(w.id, 128),
+            message: safeStr(w.message, 500),
+            givenByHandle: safeStr(w.givenByHandle, 40),
+            givenAt: safeIso(w.givenAt),
+            ...(w.appealReason
+              ? {
+                  appealReason: safeStr(w.appealReason, 500),
+                  appealSubmittedAt: safeIso(w.appealSubmittedAt),
+                  appealStatus:
+                    w.appealStatus === 'reviewed' ? 'reviewed' : 'pending',
+                }
+              : {}),
+          }))
+      : [],
+    ...(p.appeal
+      ? {
+          appeal: {
+            reason: safeStr(p.appeal.reason, 500),
+            submittedAt: safeIso(p.appeal.submittedAt),
+            status: p.appeal.status === 'reviewed' ? 'reviewed' : 'pending',
+          },
+        }
+      : { appeal: null }),
     ...(p.dataVisibility
       ? {
           dataVisibility: {
@@ -169,6 +210,14 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
             showPosts:
               typeof p.dataVisibility.showPosts === 'boolean'
                 ? p.dataVisibility.showPosts
+                : true,
+            showFollowCounts:
+              typeof p.dataVisibility.showFollowCounts === 'boolean'
+                ? p.dataVisibility.showFollowCounts
+                : true,
+            showBadgeListOnProfile:
+              typeof p.dataVisibility.showBadgeListOnProfile === 'boolean'
+                ? p.dataVisibility.showBadgeListOnProfile
                 : true,
           },
         }

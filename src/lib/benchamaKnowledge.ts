@@ -1,0 +1,195 @@
+import { DATA_EVENTS } from './benchamaEvents';
+
+export type KnowledgeCategory = 'camp' | 'exam' | 'community';
+export type KnowledgeSubType = 'camp' | 'exam';
+export type OrgSector = 'public' | 'private' | 'other';
+
+export interface KnowledgeItem {
+  id: string;
+  category: KnowledgeCategory;
+  subType: KnowledgeSubType;
+  title: string;
+  description: string;
+  authorHandle: string;
+  authorAccountId: string;
+  studyTrack?: string;
+  link?: string;
+  applyPeriod?: string;
+  announceDate?: string;
+  sector?: OrgSector;
+  tags: string[];
+  likedBy: string[];
+  createdAt: string;
+}
+
+const KNOWLEDGE_KEY = 'benchamaid_knowledge_v1';
+const COLLECTIONS_KEY = 'benchamaid_collections_v1';
+
+const SEED_ITEMS: KnowledgeItem[] = [
+  {
+    id: 'kn_seed_camp_1',
+    category: 'camp',
+    subType: 'camp',
+    title: 'ค่ายโอลิมปิกวิชาการ สอวน. รอบคัดเลือก',
+    description: 'เปิดรับสมัครนักเรียน ม.1–ม.5 ที่สนใจคณิตศาสตร์ วิทยาศาสตร์ และคอมพิวเตอร์ พร้อมเกียรติบัตรเก็บพอร์ต',
+    authorHandle: 'camp',
+    authorAccountId: 'system_camp',
+    studyTrack: 'วิทย์-คณิต',
+    link: 'https://www.posn.or.th',
+    applyPeriod: '1 - 20 ก.ค. 2569',
+    announceDate: '10 ส.ค. 2569',
+    sector: 'public',
+    tags: ['สอวน', 'วิทย์-คณิต', 'รัฐ'],
+    likedBy: [],
+    createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+  },
+  {
+    id: 'kn_seed_camp_2',
+    category: 'camp',
+    subType: 'camp',
+    title: 'Open House คณะวิศวกรรมศาสตร์ & IT Camp',
+    description: 'เวิร์กชอปสายเทคโนโลยี ปัญญาประดิษฐ์ และหุ่นยนต์ เหมาะสำหรับผู้ที่เตรียมแฟ้มสะสมผลงาน TCAS รอบ 1',
+    authorHandle: 'camp',
+    authorAccountId: 'system_camp',
+    studyTrack: 'ทุกสายการเรียน',
+    link: 'https://www.benchama.ac.th',
+    applyPeriod: 'วันนี้ - 30 ม.ค. 2570',
+    announceDate: '5 ก.พ. 2570',
+    sector: 'public',
+    tags: ['วิศวะ', 'AI', 'Portfolio'],
+    likedBy: [],
+    createdAt: new Date(Date.now() - 4 * 86400000).toISOString(),
+  },
+  {
+    id: 'kn_seed_exam_1',
+    category: 'exam',
+    subType: 'exam',
+    title: 'รวมแนวข้อสอบ A-Level คณิตศาสตร์ 1 & 2',
+    description: 'สรุปสูตรและคลังข้อสอบย้อนหลังพร้อมเฉลยละเอียด แยกตามบทสำหรับเตรียมสอบเข้ามหาวิทยาลัย',
+    authorHandle: 'camp',
+    authorAccountId: 'system_camp',
+    studyTrack: 'วิทย์-คณิต / ศิลป์-คำนวณ',
+    link: 'https://www.mytcas.com',
+    sector: 'public',
+    tags: ['A-Level', 'คณิตศาสตร์', 'TCAS'],
+    likedBy: [],
+    createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
+  },
+  {
+    id: 'kn_seed_exam_2',
+    category: 'exam',
+    subType: 'exam',
+    title: 'คลังข้อสอบ TGAT1-3 ภาษาอังกฤษและสมรรถนะ',
+    description: 'แบบฝึกหัดพาร์ตการสื่อสาร การคิดอย่างมีเหตุผล และสมรรถนะการทำงานในอนาคต',
+    authorHandle: 'camp',
+    authorAccountId: 'system_camp',
+    studyTrack: 'ทุกสายการเรียน',
+    link: 'https://www.mytcas.com',
+    sector: 'public',
+    tags: ['TGAT', 'อังกฤษ', 'ม.6'],
+    likedBy: [],
+    createdAt: new Date(Date.now() - 6 * 86400000).toISOString(),
+  },
+];
+
+function emit(ev: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ev));
+}
+
+export function listKnowledgeItems(): KnowledgeItem[] {
+  try {
+    const raw = localStorage.getItem(KNOWLEDGE_KEY);
+    if (!raw) return [...SEED_ITEMS];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...SEED_ITEMS];
+  } catch {
+    return [...SEED_ITEMS];
+  }
+}
+
+function saveKnowledgeItems(items: KnowledgeItem[]): void {
+  localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(items));
+  emit(DATA_EVENTS.knowledge);
+}
+
+export function addKnowledgeItem(
+  item: Omit<KnowledgeItem, 'id' | 'likedBy' | 'createdAt'>
+): KnowledgeItem {
+  const next: KnowledgeItem = {
+    ...item,
+    id: `kn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    likedBy: [],
+    createdAt: new Date().toISOString(),
+  };
+  const all = listKnowledgeItems();
+  saveKnowledgeItems([next, ...all]);
+  return next;
+}
+
+export function deleteKnowledgeItem(id: string): void {
+  saveKnowledgeItems(listKnowledgeItems().filter((i) => i.id !== id));
+}
+
+export function toggleKnowledgeLike(id: string, accountId: string): boolean {
+  const all = listKnowledgeItems();
+  let liked = false;
+  const next = all.map((item) => {
+    if (item.id !== id) return item;
+    const has = item.likedBy.includes(accountId);
+    liked = !has;
+    return {
+      ...item,
+      likedBy: has
+        ? item.likedBy.filter((x) => x !== accountId)
+        : [...item.likedBy, accountId],
+    };
+  });
+  saveKnowledgeItems(next);
+  return liked;
+}
+
+export interface CollectionEntry {
+  kind: 'knowledge' | 'post' | 'task';
+  refId: string;
+  savedAt: string;
+}
+
+function readCollectionsMap(): Record<string, CollectionEntry[]> {
+  try {
+    const raw = localStorage.getItem(COLLECTIONS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function listUserCollections(accountId: string): CollectionEntry[] {
+  const map = readCollectionsMap();
+  return Array.isArray(map[accountId]) ? map[accountId] : [];
+}
+
+export function isInCollection(
+  accountId: string,
+  kind: CollectionEntry['kind'],
+  refId: string
+): boolean {
+  return listUserCollections(accountId).some(
+    (e) => e.kind === kind && e.refId === refId
+  );
+}
+
+export function toggleCollection(
+  accountId: string,
+  kind: CollectionEntry['kind'],
+  refId: string
+): boolean {
+  const map = readCollectionsMap();
+  const current = Array.isArray(map[accountId]) ? map[accountId] : [];
+  const exists = current.some((e) => e.kind === kind && e.refId === refId);
+  map[accountId] = exists
+    ? current.filter((e) => !(e.kind === kind && e.refId === refId))
+    : [{ kind, refId, savedAt: new Date().toISOString() }, ...current];
+  localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(map));
+  emit(DATA_EVENTS.collections);
+  return !exists;
+}

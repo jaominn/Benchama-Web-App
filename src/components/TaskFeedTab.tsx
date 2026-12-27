@@ -17,7 +17,7 @@ import {
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import {
-  formatRoomSyncCode,
+  formatBaseRoomSyncCode,
   isModeratorDeleteAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
@@ -125,7 +125,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   }, [accountsList]);
 
   const viewerSyncCode = useMemo(
-    () => formatRoomSyncCode(account.profile, account.handle),
+    () => formatBaseRoomSyncCode(account.profile, account.handle),
     [account.profile, account.handle]
   );
 
@@ -275,11 +275,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             <div className="flex items-center justify-between gap-4 mb-3">
               <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
                 <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
-                  {t('ฟีดงาน', 'Task Feed')}
+                  {subTab === 'discussion'
+                    ? t('ชุมชนเบญจมฯ', 'Benchama Community')
+                    : t('งานที่แชร์ร่วมกัน', 'Shared Tasks')}
                 </h1>
                 <p className="text-[13.5px] sm:text-[14.5px] text-[#5c6d80] mt-0.5 tabular-nums truncate">
                   {subTab === 'discussion'
-                    ? t('พูดคุย แชร์รูป ไฟล์ และชิ้นงาน', 'Discuss, share photos, files & tasks')
+                    ? t('ชุมชน แชร์รูป ไฟล์ และชิ้นงาน', 'Community, share photos, files & tasks')
                     : t(`ทั้งหมด ${visibleTasks.length} งาน`, `${visibleTasks.length} tasks total`)}
                 </p>
               </div>
@@ -293,17 +295,17 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                     openAddModal(subTab === 'calendar' ? selectedDateKey : undefined);
                   }
                 }}
-                aria-label={subTab === 'discussion' ? 'โพสต์พูดคุยใหม่' : 'เพิ่มงานใหม่'}
+                aria-label={subTab === 'discussion' ? 'โพสต์ชุมชนใหม่' : 'เพิ่มงานใหม่'}
                 className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
               >
                 <Plus className="w-6 h-6" strokeWidth={2.5} />
               </button>
             </div>
 
-            {/* Segmented pill toggle: งาน | ปฏิทิน | พูดคุย */}
+            {/* Segmented pill toggle: งาน | ปฏิทิน | ชุมชน */}
             <div
               role="tablist"
-              aria-label="สลับมุมมองงาน ปฏิทิน และพูดคุย"
+              aria-label="สลับมุมมองงาน ปฏิทิน และชุมชน"
               className="pointer-events-auto relative grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_8px_24px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] select-none"
             >
               <span
@@ -347,7 +349,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   subTab === 'discussion' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
                 }`}
               >
-                พูดคุย
+                ชุมชน
               </button>
             </div>
           </div>
@@ -382,9 +384,16 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           onQuickAddForDate={(dateKey) => openAddModal(dateKey)}
         />
       ) : visibleTasks.length === 0 ? (
-        <section className="benchama-card animate-benchama-card px-6 py-10 text-center">
-          <p className="text-[17px] font-semibold text-[#313538]">
-            ยังไม่มีงานในฟีด
+        <section className="min-h-[48vh] flex flex-col items-center justify-center px-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
+            <Users className="w-7 h-7" />
+          </div>
+          <p className="text-[16.5px] font-bold text-[#1e293b]">
+            {tasks.length > 0 && !viewerSyncCode
+              ? 'คุณไม่ได้อยู่ในระดับชั้นและห้องเดียวกัน จึงไม่สามารถเห็นงานที่แชร์ร่วมกันได้'
+              : tasks.length > 0
+                ? 'คุณไม่ได้อยู่ในระดับชั้นและห้องเดียวกัน จึงไม่สามารถเห็นงานที่แชร์ร่วมกันได้'
+                : 'ยังไม่มีงานที่แชร์ร่วมกัน'}
           </p>
           <button
             type="button"

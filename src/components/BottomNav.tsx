@@ -18,9 +18,9 @@ const NAV_ITEMS: Array<{
   spriteClass?: string;
 }> = [
   { id: 'home', labelTh: 'หน้าหลัก', labelEn: 'Home', spriteClass: 'benchama-nav-sprite--home' },
-  { id: 'feed', labelTh: 'ฟีดงาน', labelEn: 'Feed', spriteClass: 'benchama-nav-sprite--feed' },
-  { id: 'dm', labelTh: 'DM', labelEn: 'DM' },
-  { id: 'search', labelTh: 'ค้นหาผู้ใช้', labelEn: 'Search' },
+  { id: 'feed', labelTh: 'งานที่แชร์ร่วมกัน', labelEn: 'Shared Tasks', spriteClass: 'benchama-nav-sprite--feed' },
+  { id: 'dm', labelTh: 'ข้อความ', labelEn: 'Messages' },
+  { id: 'search', labelTh: 'สำรวจ', labelEn: 'Explore' },
   { id: 'id', labelTh: 'BenchamaID', labelEn: 'BenchamaID', spriteClass: 'benchama-nav-sprite--id' },
 ];
 

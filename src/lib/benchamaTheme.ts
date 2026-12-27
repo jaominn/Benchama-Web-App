@@ -1,4 +1,12 @@
-export type AppThemeId = 'sky' | 'mint' | 'lavender' | 'peach' | 'butter';
+export type AppThemeId =
+  | 'sky'
+  | 'mint'
+  | 'lavender'
+  | 'peach'
+  | 'butter'
+  | 'royal'
+  | 'obsidian'
+  | 'nebula';
 export type AppBgTextureId = 'none' | 'aurora' | 'grid' | 'bubbles';
 export type AppLanguage = 'th' | 'en';
 export type CardFoilId =
@@ -11,7 +19,10 @@ export type CardFoilId =
   | 'sunset'
   | 'silver'
   | 'teal'
-  | 'coral';
+  | 'coral'
+  | 'hologram'
+  | 'velvet'
+  | 'prism';
 
 export type CardTextureId = 'dots' | 'smooth' | 'grid' | 'waves';
 export type CardStyleId = 'classic' | 'ticket' | 'receipt';
@@ -30,12 +41,16 @@ export const APP_THEMES: Array<{
   label: string;
   swatch: string;
   accent: string;
+  badgeOnly?: boolean;
 }> = [
   { id: 'sky', label: 'ฟ้าใส', swatch: '#74bcff', accent: '#1477ff' },
   { id: 'mint', label: 'มิ้นต์', swatch: '#79dfb9', accent: '#0d966e' },
   { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
   { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
   { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', accent: '#c98100' },
+  { id: 'royal', label: 'เบญจมฯ รอยัล', swatch: '#3b82f6', accent: '#1d4ed8', badgeOnly: true },
+  { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', accent: '#0f172a', badgeOnly: true },
+  { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', accent: '#b45309', badgeOnly: true },
 ];
 
 export const APP_BG_TEXTURES: Array<{
@@ -88,6 +103,7 @@ export const CARD_FOILS: Array<{
   id: CardFoilId;
   label: string;
   swatchCss: string;
+  badgeOnly?: boolean;
 }> = [
   {
     id: 'aurora',
@@ -148,6 +164,27 @@ export const CARD_FOILS: Array<{
     label: 'คอรัลโรส',
     swatchCss:
       'linear-gradient(135deg, #fb7185 0%, #fdba74 42%, #ffe4e6 74%, #f472b6 100%)',
+  },
+  {
+    id: 'hologram',
+    label: 'โฮโลแกรม VIP',
+    badgeOnly: true,
+    swatchCss:
+      'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 28%, #facc15 58%, #f472b6 82%, #818cf8 100%)',
+  },
+  {
+    id: 'velvet',
+    label: 'กำมะหยี่มิดไนท์',
+    badgeOnly: true,
+    swatchCss:
+      'linear-gradient(135deg, #0f172a 0%, #1e293b 42%, #334155 72%, #64748b 100%)',
+  },
+  {
+    id: 'prism',
+    label: 'ปริซึมโกลด์',
+    badgeOnly: true,
+    swatchCss:
+      'linear-gradient(135deg, #b45309 0%, #f59e0b 32%, #fef08a 58%, #fb7185 84%, #f97316 100%)',
   },
 ];
 

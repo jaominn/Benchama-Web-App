@@ -51,13 +51,15 @@ import {
   type NotificationPreferences,
 } from '../lib/benchamaNotificationPrefs';
 import { listAllProfileStars } from '../lib/benchamaStars';
+import { getFollowersList } from '../lib/benchamaSocial';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { stripRichTextTags } from './RichTextTools';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { ViewportPortal } from './ViewportPortal';
 
 export interface NotificationItem {
   id: string;
-  kind: 'dm' | 'mention' | 'comment' | 'star' | 'reaction' | 'task-done' | 'warning';
+  kind: 'dm' | 'mention' | 'comment' | 'star' | 'reaction' | 'task-done' | 'warning' | 'follow';
   title: string;
   body: string;
   createdAtMs: number;
@@ -66,6 +68,7 @@ export interface NotificationItem {
   emojiBadge?: string;
   unread: boolean;
   peerAccountId?: string;
+  profileAccountId?: string;
   sourceType?: 'post' | 'task';
   sourceId?: string;
   navigateToOwnProfile?: boolean;
@@ -93,6 +96,7 @@ interface NotifStateRecord {
   readIds: string[];
   deletedIds: string[];
   seenIds: string[];
+  lastSeenAtMs?: number;
 }
 
 function readNotifState(accountId: string): NotifStateRecord {
@@ -104,6 +108,7 @@ function readNotifState(accountId: string): NotifStateRecord {
       readIds: Array.isArray(parsed.readIds) ? parsed.readIds : [],
       deletedIds: Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [],
       seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds : [],
+      lastSeenAtMs: typeof parsed.lastSeenAtMs === 'number' ? parsed.lastSeenAtMs : undefined,
     };
   } catch {
     return { readIds: [], deletedIds: [], seenIds: [] };
@@ -140,6 +145,7 @@ export function NotificationsProvider({
   reopenNonce = 0,
   children,
 }: NotificationsProviderProps) {
+  const { openProfile } = useProfilePreview();
   const [open, setOpen] = useState(false);
   const [panelMode, setPanelMode] = useState<PanelMode>('list');
   const [version, setVersion] = useState(0);
@@ -170,12 +176,14 @@ export function NotificationsProvider({
     window.addEventListener(DATA_EVENTS.posts, bump);
     window.addEventListener(DATA_EVENTS.tasks, bump);
     window.addEventListener(DATA_EVENTS.profileStars, bump);
+    window.addEventListener(DATA_EVENTS.follows, bump);
     return () => {
       unsubAcc();
       window.removeEventListener(DATA_EVENTS.directMessages, bump);
       window.removeEventListener(DATA_EVENTS.posts, bump);
       window.removeEventListener(DATA_EVENTS.tasks, bump);
       window.removeEventListener(DATA_EVENTS.profileStars, bump);
+      window.removeEventListener(DATA_EVENTS.follows, bump);
     };
   }, []);
 
@@ -480,8 +488,29 @@ export function NotificationsProvider({
       }
     }
 
+    // 6. Follow notifications (tapping opens follower's profile)
+    for (const flw of getFollowersList(account.id)) {
+      const id = `follow-${flw.id}`;
+      if (deletedSet.has(id)) continue;
+      const actor = byId.get(flw.followerId);
+      if (!actor) continue;
+      const fMs = Date.parse(flw.createdAt) || Date.now();
+      const name = actor.profile.displayName || actor.handle;
+      list.push({
+        id,
+        kind: 'follow',
+        title: `${name} เริ่มติดตามคุณแล้ว`,
+        body: 'แตะเพื่อดูโปรไฟล์',
+        createdAtMs: fMs,
+        createdAtIso: flw.createdAt,
+        actorAvatar: actor.profile.avatarDataUrl ?? null,
+        unread: !readSet.has(id),
+        profileAccountId: actor.id,
+      });
+    }
+
     return list.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 80);
-  }, [account.handle, account.id, notifState, prefs, version]);
+  }, [account.handle, account.id, account.profile.warnings, notifState, prefs, version]);
 
   const unreadCount = useMemo(
     () => items.reduce((acc, item) => acc + (item.unread ? 1 : 0), 0),
@@ -489,21 +518,17 @@ export function NotificationsProvider({
   );
 
   const hasUnseen = useMemo(() => {
-    const seenSet = new Set(notifState.seenIds);
-    return items.some((item) => item.unread && !seenSet.has(item.id));
-  }, [items, notifState.seenIds]);
+    const lastSeen = notifState.lastSeenAtMs ?? 0;
+    return items.some((item) => item.unread && item.createdAtMs > lastSeen);
+  }, [items, notifState.lastSeenAtMs]);
 
-  // Clear the bell red dot once the user opens Notifications Center (even if items stay unread)
+  // Clear the bell red dot once the user opens Notifications Center
   useEffect(() => {
-    if (!open || items.length === 0) return;
+    if (!open) return;
+    const maxMs = items.reduce((max, i) => Math.max(max, i.createdAtMs), Date.now());
     setNotifState((prev) => {
-      const seenSet = new Set(prev.seenIds);
-      const unseenIds = items
-        .filter((item) => item.unread && !seenSet.has(item.id))
-        .map((item) => item.id);
-      if (unseenIds.length === 0) return prev;
-      const seenIds = Array.from(new Set([...prev.seenIds, ...unseenIds])).slice(-400);
-      const next = { ...prev, seenIds };
+      if ((prev.lastSeenAtMs ?? 0) >= maxMs) return prev;
+      const next = { ...prev, lastSeenAtMs: maxMs };
       writeNotifState(account.id, next);
       return next;
     });
@@ -634,6 +659,10 @@ export function NotificationsProvider({
 
       closeOverlay();
 
+      if (item.profileAccountId) {
+        openProfile(item.profileAccountId);
+        return;
+      }
       if (item.navigateToOwnProfile || item.kind === 'star') {
         onOpenOwnProfile?.();
         return;
@@ -646,7 +675,7 @@ export function NotificationsProvider({
         onOpenDm(item.peerAccountId);
       }
     },
-    [account.id, closeOverlay, onOpenDm, onOpenOwnProfile]
+    [account.id, closeOverlay, onOpenDm, onOpenOwnProfile, openProfile]
   );
 
   const ctxValue = useMemo(
@@ -785,7 +814,7 @@ export function NotificationsProvider({
                     </button>
                   </div>
                 ) : items.length === 0 ? (
-                  <div className="animate-benchama-card px-6 py-20 text-center">
+                  <div className="min-h-[60vh] flex flex-col items-center justify-center animate-benchama-card px-6 text-center">
                     <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
                       <Bell className="w-7 h-7" />
                     </div>
@@ -793,7 +822,7 @@ export function NotificationsProvider({
                       ยังไม่มีการแจ้งเตือน
                     </p>
                     <p className="text-[14px] text-[#5c6d80] mt-1 max-w-[280px] mx-auto leading-relaxed">
-                      ข้อความ แท็กชื่อ ความคิดเห็น การถูกใจ และดาวจากเพื่อนจะปรากฏที่นี่
+                      ข้อความ แท็กชื่อ ความคิดเห็น การถูกใจ การติดตาม และดาวจากเพื่อนจะปรากฏที่นี่
                     </p>
                   </div>
                 ) : (

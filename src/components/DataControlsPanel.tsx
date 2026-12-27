@@ -155,11 +155,35 @@ export function DataControlsPanel({
           iconBg="bg-[#f5f3ff] text-[#7c3aed]"
           title={t('โพสต์ที่เพิ่ม', 'Posts')}
           subtitle={t(
-            'แสดงโพสต์พูดคุยของคุณให้ผู้อื่นเห็นได้ตามปกติ',
-            'Show your discussion posts normally'
+            'แสดงโพสต์ชุมชนของคุณให้ผู้อื่นเห็นได้ตามปกติ',
+            'Show your community posts normally'
           )}
           checked={visibility.showPosts}
           onChange={(val) => toggleField('showPosts', val)}
+        />
+
+        <SwitchRow
+          icon={<CheckCircle2 className="w-[18px] h-[18px]" />}
+          iconBg="bg-[#dbeafe] text-[#1d4ed8]"
+          title={t('จำนวนผู้ติดตาม / กำลังติดตาม', 'Followers & Following Counts')}
+          subtitle={t(
+            'แสดงจำนวนผู้ติดตามบนการ์ด BenchamaID และหน้าโปรไฟล์',
+            'Show follower and following counts on your card and profile'
+          )}
+          checked={visibility.showFollowCounts ?? true}
+          onChange={(val) => toggleField('showFollowCounts', val)}
+        />
+
+        <SwitchRow
+          icon={<CheckCircle2 className="w-[18px] h-[18px]" />}
+          iconBg="bg-[#fef3c7] text-[#b45309]"
+          title={t('เมนูดูเหรียญตราบนโปรไฟล์', 'Profile Badge Showcase')}
+          subtitle={t(
+            'อนุญาตให้ผู้อื่นกดดูเหรียญตราทั้งหมดที่คุณได้รับ',
+            'Allow others to view all badges granted to your account'
+          )}
+          checked={visibility.showBadgeListOnProfile ?? true}
+          onChange={(val) => toggleField('showBadgeListOnProfile', val)}
         />
       </section>
 

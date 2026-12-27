@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  Award,
   Bell,
   Camera,
   Check,
@@ -37,13 +38,15 @@ import {
   ACCOUNT_RECOVERY_DAYS,
   GRADE_OPTIONS,
   ROOM_OPTIONS,
+  adminResetAccountPassword,
   changeAccountPassword,
   changeAccountResetKey,
   changeAccountUsername,
   cleanHandle,
-  verifyAccountPasswordAndResetKey,
+  formatBaseRoomSyncCode,
   formatClassLabel,
-  formatRoomSyncCode,
+  hasAnyBadge,
+  isBadgeManagerAccount,
   isOfficialSystemAccount,
   isSpecialNaAccount,
   normalizeGradeChoice,
@@ -51,9 +54,12 @@ import {
   resizeImageFileToDataUrl,
   saveBenchamaProfile,
   softDeleteAccount,
+  submitWarningAppeal,
   verifyAccountPassword,
+  verifyAccountPasswordAndResetKey,
   verifyAccountResetKey,
   type BenchamaAccount,
+  type WarningEntry,
 } from '../lib/benchamaAuth';
 import type { AttendanceRecord } from '../lib/benchamaData';
 import { APP_VERSION_LABEL } from '../lib/appVersion';
@@ -80,7 +86,9 @@ import {
   type CardStyleId,
   type CardTextureId,
 } from '../lib/benchamaTheme';
+import { AccountVerificationPanel } from './AccountVerificationPanel';
 import { ActivityOverviewCard } from './ActivityOverviewCard';
+import { AppActivityPanel } from './AppActivityPanel';
 import { DataControlsPanel } from './DataControlsPanel';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { NotificationSettingsPanel } from './NotificationSettingsPanel';
@@ -114,6 +122,9 @@ interface BenchamaIdTabProps {
   } | null;
   onConsumeAccountSubViewIntent?: () => void;
   onReturnToNotifications?: () => void;
+  initialView?: 'card' | 'account';
+  onClose?: () => void;
+  adminManager?: { id: string; handle: string } | null;
 }
 
 type IdSubView = 'card' | 'account';
@@ -126,7 +137,9 @@ type AccountSubView =
   | 'security-reset-key'
   | 'notifications'
   | 'data-controls'
-  | 'general';
+  | 'general'
+  | 'verification'
+  | 'activity';
 
 export function BenchamaIdTab({
   account,
@@ -147,9 +160,15 @@ export function BenchamaIdTab({
   openAccountSubViewIntent,
   onConsumeAccountSubViewIntent,
   onReturnToNotifications,
+  initialView,
+  onClose,
+  adminManager,
 }: BenchamaIdTabProps) {
   const { t } = useAppLanguage();
-  const [view, setView] = useState<IdSubView>('card');
+  const isAdminManaging = Boolean(
+    adminManager && isBadgeManagerAccount(adminManager.handle)
+  );
+  const [view, setView] = useState<IdSubView>(initialView ?? 'card');
   const [accountSubView, setAccountSubView] = useState<AccountSubView>('menu');
   const [notifReturnToCenter, setNotifReturnToCenter] = useState(false);
   const [dataControlsReturnToSummary, setDataControlsReturnToSummary] = useState(false);
@@ -176,12 +195,16 @@ export function BenchamaIdTab({
   const [room, setRoom] = useState(() =>
     normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
   );
-  const [syncUnlocked, setSyncUnlocked] = useState(false);
+  const [syncUnlocked, setSyncUnlocked] = useState(isAdminManaging);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [unlockPassword, setUnlockPassword] = useState('');
   const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
+  const [customSyncCode, setCustomSyncCode] = useState(account.profile.customSyncCode ?? '');
+  const [activeWarningModal, setActiveWarningModal] = useState<WarningEntry | null>(null);
+  const [appealReason, setAppealReason] = useState('');
+  const [appealError, setAppealError] = useState<string | null>(null);
   const [bio, setBio] = useState(account.profile.bio);
   const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(
     account.profile.avatarDataUrl
@@ -211,7 +234,9 @@ export function BenchamaIdTab({
     resolveCardStyle(account.profile.cardStyle)
   );
   // Security sub-page states
-  const [pwStep, setPwStep] = useState<'verify' | 'create'>('verify');
+  const [pwStep, setPwStep] = useState<'verify' | 'create'>(() =>
+    isAdminManaging ? 'create' : 'verify'
+  );
   const [secCurrentPw, setSecCurrentPw] = useState('');
   const [secConfirmCurrentPw, setSecConfirmCurrentPw] = useState('');
   const [secResetKey, setSecResetKey] = useState('');
@@ -260,6 +285,7 @@ export function BenchamaIdTab({
     setRoom(
       normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
     );
+    setCustomSyncCode(account.profile.customSyncCode ?? '');
     setBio(account.profile.bio);
     setAvatarDataUrl(account.profile.avatarDataUrl);
     setCardBgDataUrl(account.profile.cardBgDataUrl ?? null);
@@ -452,6 +478,7 @@ export function BenchamaIdTab({
       cardFoil,
       cardTexture,
       cardStyle,
+      customSyncCode: hasAnyBadge(activeAccount) ? customSyncCode.trim() : activeAccount.profile.customSyncCode,
     });
     if (!res.ok) {
       setError(res.error);
@@ -495,6 +522,24 @@ export function BenchamaIdTab({
     setSecPwError(null);
     setSecPwBusy(true);
     try {
+      if (isAdminManaging && adminManager) {
+        const res = await adminResetAccountPassword({
+          adminAccountId: adminManager.id,
+          adminHandle: adminManager.handle,
+          targetAccountId: account.id,
+          newPassword: secNewPw,
+          confirmPassword: secConfirmPw,
+        });
+        if (!res.ok) {
+          setSecPwError(res.error);
+          return;
+        }
+        onAccountUpdate(res.account);
+        resetSecurityDrafts();
+        setAccountSubView('security');
+        setToastNotice(t('เปลี่ยนรหัสผ่านให้ผู้ใช้เรียบร้อยแล้ว', 'Password updated for user'));
+        return;
+      }
       const res = await changeAccountPassword({
         accountId: account.id,
         currentPassword: secCurrentPw,
@@ -594,6 +639,7 @@ export function BenchamaIdTab({
         cardFoil,
         cardTexture,
         cardStyle,
+        customSyncCode: hasAnyBadge(account) ? customSyncCode.trim() : account.profile.customSyncCode,
       },
     };
   }, [
@@ -617,7 +663,7 @@ export function BenchamaIdTab({
     const activeFoilSwatch =
       CARD_FOILS.find((f) => f.id === cardFoil)?.swatchCss ??
       CARD_FOILS[0].swatchCss;
-    const savedSyncCode = formatRoomSyncCode(account.profile, account.handle);
+    const savedSyncCode = formatBaseRoomSyncCode(account.profile, account.handle);
     const savedClassLabel = formatClassLabel(account.profile, account.handle);
     const createdAtLabel = (() => {
       const d = new Date(account.createdAt);
@@ -632,7 +678,7 @@ export function BenchamaIdTab({
     const handleBackFromSubView = () => {
       if (accountSubView === 'security-password') {
         setSecPwError(null);
-        if (pwStep === 'create') {
+        if (pwStep === 'create' && !isAdminManaging) {
           setPwStep('verify');
           return;
         }
@@ -672,6 +718,10 @@ export function BenchamaIdTab({
     };
 
     const handleBackToCard = () => {
+      if (onClose) {
+        onClose();
+        return;
+      }
       resetSecurityDrafts();
       setSyncUnlocked(false);
       setSavedNotice(null);
@@ -701,7 +751,11 @@ export function BenchamaIdTab({
                     ? t('การแจ้งเตือน', 'Notifications')
                     : accountSubView === 'data-controls'
                       ? t('ควบคุมข้อมูล', 'Data Controls')
-                      : t('การตั้งค่าทั่วไป', 'General Settings');
+                      : accountSubView === 'verification'
+                        ? t('การยืนยันบัญชี', 'Account Verification')
+                        : accountSubView === 'activity'
+                          ? t('กิจกรรมภายในแอป', 'App Activity')
+                          : t('การตั้งค่าทั่วไป', 'General Settings');
 
     const saveFormId =
       accountSubView === 'edit'
@@ -1049,6 +1103,32 @@ export function BenchamaIdTab({
                   <button
                     type="button"
                     onClick={() => {
+                      setError(null);
+                      setSavedNotice(null);
+                      setAccountSubView('verification');
+                    }}
+                    className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-[#fef9c3] text-[#ca8a04] flex items-center justify-center shrink-0">
+                      <Award className="w-5 h-5" strokeWidth={2.1} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                        {t('การยืนยันบัญชี', 'Account Verification')}
+                      </p>
+                      <p className="text-[13px] text-[#607286] truncate">
+                        {t(
+                          'เหรียญตราและเครื่องหมายยืนยันบัญชี',
+                          'Badges and verified credentials'
+                        )}
+                      </p>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       syncDraftFromAccount();
                       setError(null);
                       setSavedNotice(null);
@@ -1072,6 +1152,34 @@ export function BenchamaIdTab({
                     </div>
                     <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
                   </button>
+
+                  {!isAdminManaging && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setSavedNotice(null);
+                        setAccountSubView('activity');
+                      }}
+                      className="w-full px-5 py-4 flex items-center gap-3.5 hover:bg-[#f6f9ff] active:bg-[#eef4ff] transition-colors text-left cursor-pointer"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[#e0e7ff] text-[#4338ca] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" strokeWidth={2.1} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[16px] font-semibold text-[#222831] leading-snug">
+                          {t('กิจกรรมภายในแอป', 'App Activity')}
+                        </p>
+                        <p className="text-[13px] text-[#607286] truncate">
+                          {t(
+                            'คอลเลกชัน ถูกใจ คอมเมนต์ โพสต์ และงานของคุณ',
+                            'Collections, likes, comments, posts & tasks'
+                          )}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Sign Out button stays on the category hub */}
@@ -1251,7 +1359,7 @@ export function BenchamaIdTab({
                                 ซิงค์ข้อมูล
                               </span>
                               <span className="text-[12.5px] font-bold tracking-[0.04em] text-[var(--app-accent)] tabular-nums truncate">
-                                {formatRoomSyncCode(
+                                {formatBaseRoomSyncCode(
                                   { gradeLevel: effectiveGrade, room: effectiveRoom },
                                   cleanHandle(usernameDraft) || account.handle
                                 ) || 'ยังไม่ระบุ'}
@@ -1361,6 +1469,33 @@ export function BenchamaIdTab({
                                 ? 'เลือกเสร็จแล้วกด “บันทึก” ด้านบนเพื่ออัปเดตโค้ดห้องบน BenchamaID'
                                 : 'ต้องยืนยันรหัสผ่านบัญชีก่อนจึงจะเปลี่ยนระดับชั้นและห้องได้'}
                           </p>
+
+                          {hasAnyBadge(account) && (
+                            <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+                              <label
+                                htmlFor="custom-sync-code-input"
+                                className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1e293b]"
+                              >
+                                <Award className="w-3.5 h-3.5 text-[#ca8a04]" />
+                                <span>ข้อความรหัสบนการ์ด (สิทธิพิเศษผู้ถือเหรียญตรา)</span>
+                              </label>
+                              <input
+                                id="custom-sync-code-input"
+                                type="text"
+                                maxLength={24}
+                                value={customSyncCode}
+                                onChange={(e) => {
+                                  setCustomSyncCode(e.target.value);
+                                  setSavedNotice(null);
+                                }}
+                                placeholder={`เช่น ${formatBaseRoomSyncCode(account.profile, account.handle) || 'BJM0R00C'} หรือข้อความพิเศษ`}
+                                className="benchama-input w-full h-[42px] px-4 text-[14px] bg-white"
+                              />
+                              <p className="text-[11.5px] text-[#64748b] pl-1">
+                                ระบบซิงค์งานและชั้นเรียนจะยังคงอ้างอิงรหัสเดิม ({formatBaseRoomSyncCode({ gradeLevel: effectiveGrade, room: effectiveRoom }, cleanHandle(usernameDraft) || account.handle) || 'ม.N/A'}) เสมอ
+                              </p>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -1753,31 +1888,43 @@ export function BenchamaIdTab({
                     </p>
                     <div className="flex flex-wrap gap-2.5">
                       {CARD_FOILS.map((foil) => {
+                        const locked = Boolean(foil.badgeOnly && !hasAnyBadge(account));
                         const active = cardFoil === foil.id;
                         return (
                           <button
                             key={foil.id}
                             type="button"
+                            disabled={locked}
                             onClick={() => {
+                              if (locked) {
+                                setToastNotice('สีการ์ดพิเศษสำหรับผู้ได้รับเหรียญตราเท่านั้น');
+                                return;
+                              }
                               setCardFoil(foil.id);
                               setSavedNotice(null);
                             }}
-                            aria-label={`สีแวววาว ${foil.label}`}
+                            aria-label={`สีแวววาว ${foil.label}${locked ? ' (ล็อก)' : ''}`}
                             aria-pressed={active}
-                            title={foil.label}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-transform active:scale-[0.92] cursor-pointer shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] ${
+                            title={locked ? `${foil.label} (ผู้ได้รับเหรียญตรา)` : foil.label}
+                            className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] ${
+                              locked
+                                ? 'opacity-45 cursor-not-allowed'
+                                : 'active:scale-[0.92] cursor-pointer hover:scale-105'
+                            } ${
                               active
                                 ? 'ring-2 ring-offset-2 ring-[#313538] scale-105'
-                                : 'hover:scale-105'
+                                : ''
                             }`}
                             style={{ background: foil.swatchCss }}
                           >
-                            {active && (
+                            {locked ? (
+                              <Lock className="w-3.5 h-3.5 text-white drop-shadow" />
+                            ) : active ? (
                               <Check
                                 className="w-4 h-4 text-[#24292f]"
                                 strokeWidth={3}
                               />
-                            )}
+                            ) : null}
                           </button>
                         );
                       })}
@@ -2234,31 +2381,45 @@ export function BenchamaIdTab({
 
               <div className="flex flex-wrap gap-3">
                 {APP_THEMES.map((theme) => {
+                  const locked = Boolean(theme.badgeOnly && !hasAnyBadge(account));
                   const active = appTheme === theme.id;
                   return (
                     <button
                       key={theme.id}
                       type="button"
+                      disabled={locked}
                       onClick={() => {
+                        if (locked) {
+                          setToastNotice('ธีมพิเศษสำหรับผู้ได้รับเหรียญตราเท่านั้น');
+                          return;
+                        }
                         setAppTheme(theme.id);
                         onPreviewAppTheme(theme.id);
                         setSavedNotice(null);
                       }}
-                      aria-label={theme.label}
+                      aria-label={`${theme.label}${locked ? ' (ล็อก)' : ''}`}
                       aria-pressed={active}
-                      className={`h-11 pl-2 pr-4 rounded-full flex items-center gap-2 border-2 transition-all active:scale-[0.96] cursor-pointer ${
+                      className={`h-11 pl-2 pr-4 rounded-full flex items-center gap-2 border-2 transition-all ${
+                        locked
+                          ? 'opacity-50 cursor-not-allowed border-transparent bg-[#f4f7fb]'
+                          : 'active:scale-[0.96] cursor-pointer'
+                      } ${
                         active
                           ? 'border-[var(--app-accent)] bg-[#f4f8ff]'
-                          : 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
+                          : !locked
+                            ? 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
+                            : ''
                       }`}
                     >
                       <span
                         className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
                         style={{ backgroundColor: theme.swatch }}
                       >
-                        {active && (
+                        {locked ? (
+                          <Lock className="w-3.5 h-3.5 text-white drop-shadow-sm" />
+                        ) : active ? (
                           <Check className="w-3.5 h-3.5 text-white drop-shadow-sm" strokeWidth={3} />
-                        )}
+                        ) : null}
                       </span>
                       <span className="text-[13.5px] font-semibold text-[#2b3036] whitespace-nowrap">
                         {theme.label}
@@ -2399,6 +2560,20 @@ export function BenchamaIdTab({
             account={account}
             onAccountUpdate={onAccountUpdate}
           />
+        )}
+
+        {/* ---------- SUB-PAGE: การยืนยันบัญชี ---------- */}
+        {accountSubView === 'verification' && (
+          <AccountVerificationPanel
+            account={account}
+            onAccountUpdate={onAccountUpdate}
+            onShowToast={setToastNotice}
+          />
+        )}
+
+        {/* ---------- SUB-PAGE: กิจกรรมภายในแอป ---------- */}
+        {accountSubView === 'activity' && (
+          <AppActivityPanel account={account} />
         )}
 
         {/* Centered Responsive Save Confirmation Popup ("เรียบร้อยแล้ว") */}
@@ -2811,6 +2986,37 @@ export function BenchamaIdTab({
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-3.5 md:gap-8 lg:gap-10 items-start">
         {/* Left column: 3D BenchamaID card + actions + summary + schedules */}
         <div className="min-w-0 md:sticky md:top-24">
+          {/* Owner-only Warning Banner (never shown when others view profile) */}
+          {!isAdminManaging && (account.profile.warnings?.length ?? 0) > 0 && (() => {
+            const latestWarning = [...(account.profile.warnings ?? [])].sort(
+              (a, b) => b.givenAt.localeCompare(a.givenAt)
+            )[0];
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveWarningModal(latestWarning);
+                  setAppealReason(latestWarning.appealReason ?? '');
+                  setAppealError(null);
+                }}
+                className="mb-3 w-full text-left rounded-[22px] bg-[#fff1f2] border border-[#fecdd3] px-4 py-3 flex items-start gap-2.5 shadow-xs active:scale-[0.99] transition cursor-pointer"
+              >
+                <AlertCircle className="w-5 h-5 text-[#e11d48] shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-bold text-[#9f1239]">
+                    บัญชีของคุณได้รับคำเตือน ({account.profile.warnings!.length})
+                  </p>
+                  <p className="text-[12.5px] text-[#be123c] truncate">
+                    {latestWarning.message || 'แตะเพื่ออ่านรายละเอียดหรือยื่นอุทธรณ์'}
+                  </p>
+                </div>
+                <span className="text-[11.5px] font-bold text-[#9f1239] bg-white/80 px-2.5 py-1 rounded-full shrink-0">
+                  {latestWarning.appealStatus === 'pending' ? 'ยื่นอุทธรณ์แล้ว' : 'ดู/อุทธรณ์'}
+                </span>
+              </button>
+            );
+          })()}
+
           {/* 1. Interactive 3D Holographic BenchamaID Card */}
           <StudentIdCard3D
             account={account}
@@ -2895,6 +3101,84 @@ export function BenchamaIdTab({
           onClose={() => setShowShareCard(false)}
           onOpenDm={onOpenDm}
         />
+      )}
+
+      {/* Owner-only Warning Detail & Appeal Modal */}
+      {activeWarningModal && (
+        <ViewportPortal lockScroll>
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setActiveWarningModal(null)}
+            className="fixed inset-0 z-[100] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="benchama-card w-full max-w-[400px] p-5 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-[17px] font-bold text-[#9f1239]">
+                    รายละเอียดคำเตือนจากผู้ดูแลระบบ
+                  </h3>
+                  <p className="text-[12px] text-[#64748b] mt-0.5">
+                    โดย @{activeWarningModal.givenByHandle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveWarningModal(null)}
+                  aria-label="ปิด"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="rounded-2xl bg-[#fff1f2] p-3.5 text-[14px] text-[#881337] whitespace-pre-wrap">
+                {activeWarningModal.message}
+              </div>
+              <div className="space-y-2 pt-1">
+                <label className="block text-[13px] font-semibold text-[#1e293b]">
+                  ยื่นอุทธรณ์คำเตือน
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={appealReason}
+                  onChange={(e) => setAppealReason(e.target.value)}
+                  placeholder="อธิบายเหตุผลเพื่อขอให้ผู้ดูแลระบบพิจารณาอีกครั้ง..."
+                  className="w-full rounded-2xl bg-[#e8edf2] p-3 text-[13.5px] text-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)] resize-none"
+                />
+                {appealError && (
+                  <p className="text-[12.5px] text-[#b42318]">{appealError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppealError(null);
+                    const res = submitWarningAppeal(
+                      account.id,
+                      activeWarningModal.id,
+                      appealReason
+                    );
+                    if (!res.ok) {
+                      setAppealError(res.error);
+                      return;
+                    }
+                    onAccountUpdate(res.account);
+                    setActiveWarningModal(null);
+                    setToastNotice('ส่งคำอุทธรณ์ไปยังผู้ดูแลระบบแล้ว');
+                  }}
+                  className="benchama-primary-btn w-full h-11 text-[14px] font-bold cursor-pointer"
+                >
+                  {activeWarningModal.appealStatus === 'pending'
+                    ? 'อัปเดตคำอุทธรณ์'
+                    : 'ส่งคำอุทธรณ์'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
       )}
 
       {/* Centered Responsive Save Confirmation Popup ("เรียบร้อยแล้ว") after closing Account Center */}

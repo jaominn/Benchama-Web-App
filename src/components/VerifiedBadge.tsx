@@ -41,7 +41,7 @@ export function BadgeIconSvg({
   if (badge === 'admin') {
     return (
       <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
-        <circle cx="50" cy="50" r="46" fill="#2589f5" />
+        <circle cx="50" cy="50" r="46" fill="#f97316" />
         <line
           x1="50"
           y1="25"
@@ -76,7 +76,7 @@ export function BadgeIconSvg({
   if (badge === 'test') {
     return (
       <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
-        <circle cx="50" cy="50" r="46" fill="#2589f5" />
+        <circle cx="50" cy="50" r="46" fill="#f97316" />
         <path
           d="M27 36 L41 50 L27 64"
           fill="none"
@@ -98,15 +98,16 @@ export function BadgeIconSvg({
     );
   }
 
-  if (badge === 'council' || badge === 'president') {
+  if (badge === 'president') {
     return (
       <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
-        <circle
-          cx="50"
-          cy="50"
-          r="46"
-          fill={badge === 'president' ? '#f6c313' : 'var(--app-accent, #4298ff)'}
-        />
+        <defs>
+          <linearGradient id="bj-grad-president" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#facc15" />
+          </linearGradient>
+        </defs>
+        <circle cx="50" cy="50" r="46" fill="url(#bj-grad-president)" />
         <path
           d="M31.5 52.5 L44.5 65.5 L70 35"
           fill="none"
@@ -119,7 +120,23 @@ export function BadgeIconSvg({
     );
   }
 
-  const fillColor = badge === 'teacher' ? '#2589f5' : '#f6c313';
+  if (badge === 'council') {
+    return (
+      <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
+        <circle cx="50" cy="50" r="46" fill="#222831" />
+        <path
+          d="M31.5 52.5 L44.5 65.5 L70 35"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="11.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  const fillColor = badge === 'teacher' ? '#2563eb' : '#f6c313';
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true" className={className}>
       <path d={VERIFIED_BADGE_SCALLOP_PATH} fill={fillColor} />

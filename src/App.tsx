@@ -47,6 +47,7 @@ import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
 import { replaceSchoolHolidaysFromCloud } from './lib/benchamaHolidays';
 import {
+  deriveShareCode,
   getShareParamFromLocation,
   getSharedContentParamFromLocation,
 } from './lib/benchamaShare';
@@ -87,6 +88,7 @@ function AppContent() {
   const [sharedLink, setSharedLink] = useState<{
     code: string | null;
     inlinePayload: string | null;
+    handle?: string | null;
   }>(() => getShareParamFromLocation());
   const [sharedContent, setSharedContent] = useState<{
     kind: 'post' | 'task';
@@ -99,8 +101,20 @@ function AppContent() {
   });
   const [screen, setScreen] = useState<Screen>(initial.screen);
   const [showStartupSplash, setShowStartupSplash] = useState<boolean>(
-    () => !sharedLink.code && !sharedLink.inlinePayload && !sharedContent
+    () => !sharedLink.code && !sharedLink.inlinePayload && !sharedLink.handle && !sharedContent
   );
+
+  useEffect(() => {
+    if (!sharedLink.code && sharedLink.handle) {
+      let active = true;
+      void deriveShareCode(sharedLink.handle).then((code) => {
+        if (active) setSharedLink((prev) => ({ ...prev, code }));
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [sharedLink.code, sharedLink.handle]);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [account, setAccount] = useState<BenchamaAccount | null>(initial.account);
   const [pendingRegistration, setPendingRegistration] =

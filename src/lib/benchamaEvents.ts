@@ -11,4 +11,9 @@ export const DATA_EVENTS = {
   directMessages: 'benchama:dm-updated',
   notificationPrefs: 'benchama:notification-prefs-updated',
   holidays: 'benchama:holidays-updated',
+  follows: 'benchama:follows-updated',
+  blocks: 'benchama:blocks-updated',
+  knowledge: 'benchama:knowledge-updated',
+  collections: 'benchama:collections-updated',
+  news: 'benchama:news-updated',
 } as const;

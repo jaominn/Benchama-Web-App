@@ -4,8 +4,10 @@ import {
   ArrowCounterClockwise,
   ArrowDown,
   ArrowLeft,
+  ArrowSquareOut,
   At,
   Bell,
+  BookmarkSimple,
   BookOpenText,
   Cake,
   CalendarBlank,
@@ -42,10 +44,12 @@ import {
   LinkSimple,
   ListBullets,
   LockKey,
+  MagnifyingGlass,
   MapPin,
   Medal,
   Microphone,
   Minus,
+  Newspaper as PhosphorNewspaper,
   NotePencil,
   Palette,
   Paperclip,
@@ -159,6 +163,10 @@ export const RotateCw = createAppIcon(ArrowClockwise, 'bold');
 export const Upload = createAppIcon(UploadSimple, 'bold');
 export const XIcon = createAppIcon(X, 'bold');
 export { XIcon as X };
+export const Bookmark = createAppIcon(BookmarkSimple, 'bold');
+export const ExternalLink = createAppIcon(ArrowSquareOut, 'bold');
+export const Newspaper = createAppIcon(PhosphorNewspaper, 'bold');
+export const Search = createAppIcon(MagnifyingGlass, 'bold');
 
 /* ---------- Chat, Social & Posts ---------- */
 export const AtSign = createAppIcon(At, 'bold');

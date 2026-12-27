@@ -22,12 +22,12 @@
 
 /* Dynamic App Color Themes & Responsive Top Safe-Area Offset */
 :root {
-  --app-top-pad: 0.75rem;
+  --app-top-pad: 0.5rem;
 }
 
 @media (min-width: 768px) {
   :root {
-    --app-top-pad: 1.75rem;
+    --app-top-pad: 1rem;
   }
 }
 
@@ -100,6 +100,73 @@
   --app-accent-ring: rgba(229, 163, 41, 0.3);
   --app-accent-shadow: rgba(229, 163, 41, 0.22);
   --app-card-shadow: rgba(168, 107, 0, 0.1);
+}
+
+/* Badge-only Special Themes */
+:root[data-app-theme="royal"] {
+  --app-bg-1: #3b82f6;
+  --app-bg-2: #60a5fa;
+  --app-bg-3: #bfdbfe;
+  --app-bg-4: #eff6ff;
+  --app-accent: #1d4ed8;
+  --app-accent-hover: #1e40af;
+  --app-accent-soft: #93c5fd;
+  --app-accent-tint: #eff6ff;
+  --app-accent-ring: rgba(29, 78, 216, 0.34);
+  --app-accent-shadow: rgba(29, 78, 216, 0.25);
+  --app-card-shadow: rgba(29, 78, 216, 0.11);
+}
+
+:root[data-app-theme="obsidian"] {
+  --app-bg-1: #334155;
+  --app-bg-2: #64748b;
+  --app-bg-3: #cbd5e1;
+  --app-bg-4: #f1f5f9;
+  --app-accent: #0f172a;
+  --app-accent-hover: #1e293b;
+  --app-accent-soft: #64748b;
+  --app-accent-tint: #f1f5f9;
+  --app-accent-ring: rgba(15, 23, 42, 0.28);
+  --app-accent-shadow: rgba(15, 23, 42, 0.22);
+  --app-card-shadow: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-app-theme="nebula"] {
+  --app-bg-1: #f59e0b;
+  --app-bg-2: #fbbf24;
+  --app-bg-3: #fde68a;
+  --app-bg-4: #fffbeb;
+  --app-accent: #b45309;
+  --app-accent-hover: #92400e;
+  --app-accent-soft: #fcd34d;
+  --app-accent-tint: #fffbeb;
+  --app-accent-ring: rgba(180, 83, 9, 0.32);
+  --app-accent-shadow: rgba(180, 83, 9, 0.25);
+  --app-card-shadow: rgba(180, 83, 9, 0.11);
+}
+
+@keyframes benchama-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.benchama-shimmer {
+  background: linear-gradient(90deg, #e8eef5 25%, #f5f8fc 50%, #e8eef5 75%);
+  background-size: 200% 100%;
+  animation: benchama-shimmer 1.35s ease-in-out infinite;
+}
+
+.benchama-bottom-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 5.5rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 5.5rem), transparent 100%);
+}
+
+.benchama-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.benchama-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @layer base {
@@ -603,6 +670,52 @@
   --foil-rim-2: #fdba74;
   --foil-rim-3: #ffe4e6;
   --foil-rim-4: #ec4899;
+}
+
+/* Badge-only Special Card Foils */
+.student-id-body[data-foil="hologram"] {
+  --foil-base-a: #dbeafe;
+  --foil-base-b: #fef9c3;
+  --foil-base-c: #ede9fe;
+  --foil-c1: rgba(29, 78, 216, 0.52);
+  --foil-c2: rgba(56, 189, 248, 0.56);
+  --foil-c3: rgba(250, 204, 21, 0.58);
+  --foil-c4: rgba(244, 114, 182, 0.48);
+  --foil-c5: rgba(129, 140, 248, 0.52);
+  --foil-rim-1: #1d4ed8;
+  --foil-rim-2: #38bdf8;
+  --foil-rim-3: #facc15;
+  --foil-rim-4: #818cf8;
+}
+
+.student-id-body[data-foil="velvet"] {
+  --foil-base-a: #e2e8f0;
+  --foil-base-b: #cbd5e1;
+  --foil-base-c: #f1f5f9;
+  --foil-c1: rgba(15, 23, 42, 0.42);
+  --foil-c2: rgba(51, 65, 85, 0.36);
+  --foil-c3: rgba(100, 116, 139, 0.34);
+  --foil-c4: rgba(148, 163, 184, 0.42);
+  --foil-c5: rgba(30, 41, 59, 0.38);
+  --foil-rim-1: #0f172a;
+  --foil-rim-2: #334155;
+  --foil-rim-3: #94a3b8;
+  --foil-rim-4: #1e293b;
+}
+
+.student-id-body[data-foil="prism"] {
+  --foil-base-a: #fef3c7;
+  --foil-base-b: #ffe4e6;
+  --foil-base-c: #fffbeb;
+  --foil-c1: rgba(245, 158, 11, 0.56);
+  --foil-c2: rgba(251, 113, 133, 0.48);
+  --foil-c3: rgba(254, 240, 138, 0.62);
+  --foil-c4: rgba(249, 115, 22, 0.52);
+  --foil-c5: rgba(180, 83, 9, 0.46);
+  --foil-rim-1: #b45309;
+  --foil-rim-2: #f59e0b;
+  --foil-rim-3: #fef08a;
+  --foil-rim-4: #fb7185;
 }
 
 .student-id-face {

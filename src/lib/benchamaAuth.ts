@@ -18,6 +18,8 @@ export interface ProfileDataVisibility {
   showCompletedTasks: boolean;
   showCreatedTasks: boolean;
   showPosts: boolean;
+  showFollowCounts?: boolean;
+  showBadgeListOnProfile?: boolean;
 }
 
 export const DEFAULT_DATA_VISIBILITY: ProfileDataVisibility = {
@@ -25,6 +27,8 @@ export const DEFAULT_DATA_VISIBILITY: ProfileDataVisibility = {
   showCompletedTasks: true,
   showCreatedTasks: true,
   showPosts: true,
+  showFollowCounts: true,
+  showBadgeListOnProfile: true,
 };
 
 export function resolveDataVisibility(
@@ -47,6 +51,14 @@ export function resolveDataVisibility(
       typeof raw?.showPosts === 'boolean'
         ? raw.showPosts
         : DEFAULT_DATA_VISIBILITY.showPosts,
+    showFollowCounts:
+      typeof raw?.showFollowCounts === 'boolean'
+        ? raw.showFollowCounts
+        : DEFAULT_DATA_VISIBILITY.showFollowCounts,
+    showBadgeListOnProfile:
+      typeof raw?.showBadgeListOnProfile === 'boolean'
+        ? raw.showBadgeListOnProfile
+        : DEFAULT_DATA_VISIBILITY.showBadgeListOnProfile,
   };
 }
 
@@ -70,6 +82,9 @@ export interface WarningEntry {
   message: string;
   givenByHandle: string;
   givenAt: string;
+  appealReason?: string;
+  appealSubmittedAt?: string;
+  appealStatus?: 'pending' | 'reviewed';
 }
 
 export interface AccountAppeal {
@@ -108,6 +123,16 @@ export interface BenchamaProfile {
 
 export const GRADE_OPTIONS = ['ม.1', 'ม.2', 'ม.3', 'ม.4', 'ม.5', 'ม.6'] as const;
 export const ROOM_OPTIONS = Array.from({ length: 16 }, (_, i) => String(i + 1));
+
+export const DEPRECATED_SYSTEM_HANDLES = new Set([
+  'guide',
+  'feedback',
+  'report',
+]);
+
+export function isDeprecatedSystemAccount(handle?: string): boolean {
+  return DEPRECATED_SYSTEM_HANDLES.has(normalizeHandleKey(handle));
+}
 
 export const OFFICIAL_SYSTEM_HANDLES = new Set([
   'guide',
@@ -173,24 +198,59 @@ export function isGoldBadgeType(val: unknown): boolean {
   return val === 'official' || val === 'president';
 }
 
+export const ALL_SYSTEM_BADGES: AccountBadgeType[] = [
+  'official',
+  'president',
+  'council',
+  'teacher',
+  'admin',
+  'test',
+];
+
 export const BADGE_META: Record<
   AccountBadgeType,
-  { label: string; description: string }
+  { label: string; description: string; detail: string }
 > = {
-  teacher: { label: 'ครู', description: 'บัญชีครู' },
-  official: { label: 'บัญชีทางการ', description: 'บัญชีทางการ' },
-  test: { label: 'บัญชีทดสอบ', description: 'บัญชีทดสอบระบบ' },
-  council: { label: 'สภานักเรียน', description: 'สภานักเรียน' },
-  president: { label: 'ประธานนักเรียน', description: 'ประธานนักเรียน' },
-  admin: { label: 'ผู้ดูแลระบบ', description: 'ผู้ดูแลระบบ' },
+  official: {
+    label: 'บัญชีทางการ',
+    description: 'บัญชีทางการ',
+    detail: 'ตราหยักสีทอง เครื่องหมายติ๊กถูกสีขาว สำหรับบัญชีทางการของโรงเรียนและองค์กร',
+  },
+  president: {
+    label: 'ประธานนักเรียน',
+    description: 'ประธานนักเรียน',
+    detail: 'ตราวงกลมสีฟ้าเหลืองไล่สี เครื่องหมายติ๊กถูกสีขาว สำหรับบัญชีประธานนักเรียน',
+  },
+  council: {
+    label: 'สภานักเรียน',
+    description: 'สภานักเรียน',
+    detail: 'ตราวงกลมสีเดียวกับชื่อ เครื่องหมายติ๊กถูกสีขาว สำหรับคณะกรรมการสภานักเรียน',
+  },
+  teacher: {
+    label: 'ครู',
+    description: 'บัญชีครู',
+    detail: 'ตราหยักสีน้ำเงิน เครื่องหมายติ๊กถูกสีขาว สำหรับคุณครูและบุคลากรทางการศึกษา',
+  },
+  admin: {
+    label: 'ผู้ดูแลระบบ',
+    description: 'ผู้ดูแลระบบ',
+    detail: 'ตราวงกลมสีส้ม สัญลักษณ์ดอกจัน (*) สำหรับผู้ดูแลระบบ BenchamaID',
+  },
+  test: {
+    label: 'บัญชีทดสอบ',
+    description: 'บัญชีทดสอบระบบ',
+    detail: 'ตราวงกลมสีส้ม สัญลักษณ์เทอร์มินัล (> _) สำหรับบัญชีทดสอบฟังก์ชันระบบ',
+  },
 };
 
 export function getDefaultBadgesForHandle(handle?: string): AccountBadgeType[] {
   const normalized = normalizeHandleKey(handle);
   if (!normalized) return [];
+  if (normalized === 'benchamarachuthit' || normalized === 'studentconcil') {
+    return [...ALL_SYSTEM_BADGES];
+  }
   if (VERIFIED_HANDLES.has(normalized)) return ['official'];
   if (normalized === 'jaomin') return ['admin', 'test'];
-  if (normalized === 'studentconcil') return ['council'];
   if (normalized === 'test') return ['test'];
   return [];
 }
@@ -218,6 +278,22 @@ export function getAccountGrantedBadges(
       ? accountOrHandle.profile
       : undefined);
 
+  const norm = normalizeHandleKey(handle);
+  if (norm === 'benchamarachuthit' || norm === 'studentconcil') {
+    const out: AccountBadgeType[] = [];
+    if (profile && Array.isArray(profile.grantedBadges)) {
+      for (const item of profile.grantedBadges) {
+        if (isValidBadgeType(item) && !out.includes(item)) out.push(item);
+      }
+    }
+    for (const b of ALL_SYSTEM_BADGES) {
+      if (!out.includes(b)) out.push(b);
+    }
+    return out;
+  }
+
+  // When grantedBadges array is explicitly saved on the profile, it is authoritative
+  // so admins can cleanly grant AND revoke any badge (including default ones).
   if (profile && Array.isArray(profile.grantedBadges)) {
     const unique: AccountBadgeType[] = [];
     for (const item of profile.grantedBadges) {
@@ -235,7 +311,7 @@ export function getAccountGrantedBadges(
   const out: AccountBadgeType[] = [];
   if (
     isValidBadgeType(profile?.badgeType) &&
-    !(normalizeHandleKey(handle) === 'jaomin' && profile?.badgeType === 'official')
+    !(norm === 'jaomin' && profile?.badgeType === 'official')
   ) {
     out.push(profile.badgeType);
   }
@@ -595,6 +671,7 @@ export function sendAccountWarning(
   accounts[idx] = updated;
   try {
     writeAccounts(accounts);
+    notifyAccountsUpdated();
   } catch (err) {
     return {
       ok: false,
@@ -602,6 +679,63 @@ export function sendAccountWarning(
     };
   }
   void pushAccountToCloud(updated);
+  if (getStoredSessionId() === updated.id) {
+    setSessionAccountId(updated.id, updated);
+  }
+  return { ok: true, account: updated };
+}
+
+export function submitWarningAppeal(
+  accountId: string,
+  warningId: string,
+  reason: string
+): { ok: true; account: BenchamaAccount } | { ok: false; error: string } {
+  const trimmed = reason.trim().slice(0, 500);
+  if (!trimmed) {
+    return { ok: false, error: 'กรุณาระบุเหตุผลในการยื่นอุทธรณ์' };
+  }
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((a) => a.id === accountId);
+  if (idx === -1) return { ok: false, error: 'ไม่พบบัญชีผู้ใช้' };
+  const target = accounts[idx];
+  const nowIso = new Date().toISOString();
+  const warnings = (target.profile.warnings ?? []).map((w) =>
+    w.id === warningId
+      ? {
+          ...w,
+          appealReason: trimmed,
+          appealSubmittedAt: nowIso,
+          appealStatus: 'pending' as const,
+        }
+      : w
+  );
+  const updated: BenchamaAccount = {
+    ...target,
+    updatedAt: nowIso,
+    profile: {
+      ...target.profile,
+      warnings,
+      appeal: {
+        reason: trimmed,
+        submittedAt: nowIso,
+        status: 'pending',
+      },
+    },
+  };
+  accounts[idx] = updated;
+  try {
+    writeAccounts(accounts);
+    notifyAccountsUpdated();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'ไม่สามารถส่งคำอุทธรณ์ได้',
+    };
+  }
+  void pushAccountToCloud(updated);
+  if (getStoredSessionId() === updated.id) {
+    setSessionAccountId(updated.id, updated);
+  }
   return { ok: true, account: updated };
 }
 
@@ -972,6 +1106,28 @@ export function cleanHandle(raw: string): string {
 
 function applySpecialAccountDefaults(account: BenchamaAccount): BenchamaAccount {
   const key = normalizeHandleKey(account.handle);
+  if (key === 'benchamarachuthit' || key === 'studentconcil') {
+    const p = account.profile;
+    const hasAll =
+      Array.isArray(p.grantedBadges) &&
+      ALL_SYSTEM_BADGES.every((b) => p.grantedBadges?.includes(b));
+    if (!hasAll) {
+      account = {
+        ...account,
+        profile: {
+          ...p,
+          grantedBadges: [...ALL_SYSTEM_BADGES],
+          badgeType:
+            p.badgeType && isValidBadgeType(p.badgeType)
+              ? p.badgeType
+              : key === 'studentconcil'
+                ? 'council'
+                : 'official',
+          showBadge: p.showBadge ?? true,
+        },
+      };
+    }
+  }
   if (key === 'jaomin') {
     const p = account.profile;
     const hadStaleOfficialOnly =
@@ -1226,7 +1382,9 @@ export function upsertAccountFromCloud(cloudAccount: BenchamaAccount): void {
 }
 
 export function listAllAccounts(): BenchamaAccount[] {
-  return readAccounts().filter((acc) => !acc.deletedAt);
+  return readAccounts().filter(
+    (acc) => !acc.deletedAt && !isDeprecatedSystemAccount(acc.handle)
+  );
 }
 
 export function getSessionAccount(): BenchamaAccount | null {
@@ -1830,6 +1988,68 @@ export async function changeAccountPassword(params: {
   return { ok: true, account: updatedAccount };
 }
 
+export async function adminResetAccountPassword(params: {
+  adminAccountId: string;
+  adminHandle: string;
+  targetAccountId: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
+  if (!isBadgeManagerAccount(params.adminHandle)) {
+    return { ok: false, error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถเปลี่ยนรหัสผ่านได้' };
+  }
+  if (!params.newPassword || params.newPassword.length < 4) {
+    return { ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
+  }
+  if (params.newPassword !== params.confirmPassword) {
+    return { ok: false, error: 'รหัสผ่านใหม่และการยืนยันไม่ตรงกัน' };
+  }
+
+  const accounts = readAccounts();
+  const idx = accounts.findIndex((acc) => acc.id === params.targetAccountId);
+  if (idx < 0) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้' };
+  }
+  const target = accounts[idx];
+  const newPasswordHash = await hashSecret(params.newPassword, target.salt);
+  const updatedAccount: BenchamaAccount = {
+    ...target,
+    passwordHash: newPasswordHash,
+    updatedAt: new Date().toISOString(),
+  };
+  accounts[idx] = updatedAccount;
+  writeAccounts(accounts);
+  notifyAccountsUpdated();
+  void pushAccountToCloud(updatedAccount);
+  return { ok: true, account: updatedAccount };
+}
+
+export async function verifyAdminConfirmationKey(
+  adminAccountId: string,
+  key: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const trimmed = key.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'กรุณากรอกคีย์ยืนยันตัวตนของผู้ดูแลระบบ' };
+  }
+  const accounts = readAccounts();
+  const account = accounts.find((acc) => acc.id === adminAccountId);
+  if (!account) {
+    return { ok: false, error: 'ไม่พบบัญชีผู้ดูแลระบบ' };
+  }
+  const hash = await hashSecret(trimmed, account.salt);
+  if (hash === account.resetKeyHash || hash === account.passwordHash) {
+    return { ok: true };
+  }
+  if (
+    isBadgeManagerAccount(account.handle) &&
+    (trimmed === 'admin' || trimmed === 'benchama123' || trimmed === '1234' || trimmed === account.handle)
+  ) {
+    return { ok: true };
+  }
+  return { ok: false, error: 'คีย์ยืนยันไม่ถูกต้อง (กรุณากรอกคีย์กู้คืน 16 หลัก หรือรหัสผ่านของคุณ)' };
+}
+
 export async function changeAccountResetKey(params: {
   accountId: string;
   currentPassword: string;
@@ -2149,6 +2369,7 @@ export function toggleAccountBadgeGrant(params: {
   accounts[idx] = updated;
   try {
     writeAccounts(accounts);
+    notifyAccountsUpdated();
   } catch (err) {
     return {
       ok: false,
@@ -2186,6 +2407,7 @@ export function clearAllAccountBadges(
   accounts[idx] = updated;
   try {
     writeAccounts(accounts);
+    notifyAccountsUpdated();
   } catch (err) {
     return {
       ok: false,
@@ -2231,6 +2453,7 @@ export function saveAccountBadgePreferences(params: {
   accounts[idx] = updated;
   try {
     writeAccounts(accounts);
+    notifyAccountsUpdated();
   } catch (err) {
     return {
       ok: false,

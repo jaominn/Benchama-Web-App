@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
 } from './AppIcons';
@@ -58,6 +59,9 @@ import { PullToRefresh } from './PullToRefresh';
 import { ClassEntryEditModal } from './ScheduleUploadSection';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
+import { LearningView } from './LearningView';
+import { HomeNewsSection, NewsModal } from './NewsView';
+import type { NewsSource } from '../lib/benchamaNews';
 
 function formatTeacherLabel(teacher?: string): string {
   const clean = (teacher ?? '').trim();
@@ -114,6 +118,8 @@ export function HomeTab({
     listSchoolHolidays()
   );
   const [showHolidayManager, setShowHolidayManager] = useState(false);
+  const [showLearningView, setShowLearningView] = useState(false);
+  const [activeNewsSource, setActiveNewsSource] = useState<NewsSource | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
@@ -709,6 +715,28 @@ export function HomeTab({
       </section>
       </div>
 
+      {/* Beta 7: Learning hub entry & Official News carousel */}
+      <div className="mt-4 md:mt-6 space-y-4">
+        <button
+          type="button"
+          onClick={() => setShowLearningView(true)}
+          className="group w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+        >
+          <span className="w-11 h-11 rounded-full bg-gradient-to-br from-[#eef5ff] to-[#dbeafe] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" strokeWidth={2.2} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[16px] font-bold text-[#1e293b]">การเรียนรู้</p>
+            <p className="text-[12.5px] text-[#5f7690] truncate">
+              ค่ายเก็บผลงาน · คลังข้อสอบ · จากชุมชน
+            </p>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+        </button>
+
+        <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
+      </div>
+
       {/* Full Class Detail & Quick Edit Modal */}
       {showClassDetailModal && (
         <ViewportPortal lockScroll>
@@ -990,6 +1018,20 @@ export function HomeTab({
           onClose={() => setShowHolidayManager(false)}
         />
       )}
+
+      {showLearningView && (
+        <LearningView
+          account={account}
+          onClose={() => setShowLearningView(false)}
+        />
+      )}
+
+      {activeNewsSource && (
+        <NewsModal
+          source={activeNewsSource}
+          onClose={() => setActiveNewsSource(null)}
+        />
+      )}
       </div>
     </PullToRefresh>
   );
@@ -1079,7 +1121,7 @@ function SchoolHolidayManagerModal({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1d4ed8]">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>เฉพาะบัญชี @benchamarachuthit</span>
+                <span>เฉพาะ @benchamarachuthit และ @studentconcil</span>
               </div>
               <h3
                 id="holiday-manager-title"
@@ -1101,7 +1143,7 @@ function SchoolHolidayManagerModal({
             </button>
           </div>
 
-          <div className="overflow-y-auto -mx-1 px-1 flex-1 space-y-5">
+          <div className="overflow-y-auto overflow-x-hidden -mx-1 px-1 flex-1 space-y-5">
             <form
               onSubmit={handleSaveRule}
               className="rounded-[22px] bg-[#f4f7fb] p-4 space-y-3.5"

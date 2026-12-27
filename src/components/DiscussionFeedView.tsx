@@ -280,9 +280,12 @@ export function DiscussionFeedView({
 
       {/* Post list */}
       {posts.length === 0 ? (
-        <section className="benchama-card animate-benchama-card px-6 py-10 text-center">
-          <p className="text-[17px] font-semibold text-[#313538]">
-            ยังไม่มีโพสต์พูดคุย
+        <section className="min-h-[42vh] flex flex-col items-center justify-center px-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
+            <MessageCircle className="w-7 h-7" />
+          </div>
+          <p className="text-[17px] font-bold text-[#1e293b]">
+            ยังไม่มีโพสต์ในชุมชน
           </p>
           <button
             type="button"
@@ -602,7 +605,7 @@ export function DiscussionFeedView({
                 id="compose-post-title"
                 className="text-[20px] font-bold text-[#313538]"
               >
-                {editingPostId ? 'แก้ไขโพสต์พูดคุย' : 'โพสต์พูดคุยใหม่'}
+                {editingPostId ? 'แก้ไขโพสต์ในชุมชน' : 'โพสต์ชุมชนใหม่'}
               </h2>
               <button
                 type="button"
