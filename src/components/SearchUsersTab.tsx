@@ -5,16 +5,20 @@ import {
   ExternalLink,
   Heart,
   MessageCircle,
+  MoreHorizontal,
   Newspaper,
   Sparkles,
   User,
+  Users,
   X,
 } from './AppIcons';
 import {
   formatBaseRoomSyncCode,
   formatClassLabel,
+  getAccountGrantedBadges,
   hasAnyBadge,
   listAllAccounts,
+  OFFICIAL_SYSTEM_HANDLES,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -38,6 +42,7 @@ import {
   fetchMoreFacebookNews,
   getCachedFacebookNews,
   getRecentNews,
+  NEWS_SOURCE_LABELS,
   NEWS_SOURCE_TITLES,
   SOCIAL_LINKS,
   type NewsItem,
@@ -94,10 +99,146 @@ type DiscoveryFeedEntry =
       item: DiscussionPost;
       author?: BenchamaAccount;
       verified: boolean;
-    }
-  | { key: string; kind: 'suggest'; account: BenchamaAccount };
+    };
 
-const FEED_BATCH_SIZE = 6;
+const FEED_BATCH_SIZE = 12;
+
+function useMasonryColumnCount() {
+  const [cols, setCols] = useState<number>(() => {
+    if (typeof window === 'undefined') return 2;
+    return window.matchMedia('(min-width: 768px)').matches ? 3 : 2;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const update = () => setCols(mq.matches ? 3 : 2);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  return cols;
+}
+
+function MasonryGrid<T>({
+  items,
+  columnCount,
+  getKey,
+  renderItem,
+}: {
+  items: T[];
+  columnCount: number;
+  getKey: (item: T) => string;
+  renderItem: (item: T, index: number) => React.ReactNode;
+}) {
+  const columns = useMemo(() => {
+    const buckets: Array<Array<{ item: T; index: number }>> = Array.from(
+      { length: columnCount },
+      () => []
+    );
+    items.forEach((item, index) => {
+      buckets[index % columnCount].push({ item, index });
+    });
+    return buckets;
+  }, [items, columnCount]);
+
+  return (
+    <div className="flex items-start gap-3 md:gap-4">
+      {columns.map((col, colIdx) => (
+        <div key={colIdx} className="flex-1 min-w-0 space-y-3.5 md:space-y-4">
+          {col.map(({ item, index }) => (
+            <div key={getKey(item)} className="w-full min-w-0">
+              {renderItem(item, index)}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function NewsMasonryPinCard({
+  item,
+  onOpenDetail,
+}: {
+  item: NewsItem;
+  onOpenDetail: (item: NewsItem) => void;
+}) {
+  const sourceLabel = NEWS_SOURCE_LABELS[item.source];
+  const toneGradient =
+    item.source === 'pr'
+      ? 'from-[#ecfdf5] via-[#f4fbf8] to-white'
+      : item.source === 'council'
+        ? 'from-[#eef5ff] via-[#f6faff] to-white'
+        : 'from-[#fefce8] via-[#fffdf2] to-white';
+  const badgeColor =
+    item.source === 'pr'
+      ? 'text-[#059669]'
+      : item.source === 'council'
+        ? 'text-[var(--app-accent)]'
+        : 'text-[#b45309]';
+
+  return (
+    <article className="group benchama-cv">
+      <button
+        type="button"
+        onClick={() => onOpenDetail(item)}
+        className="w-full text-left block benchama-pill-card !rounded-[22px] overflow-hidden benchama-press cursor-pointer relative"
+      >
+        {item.imageUrl ? (
+          <div className="relative w-full bg-slate-100 overflow-hidden">
+            <NewsImage
+              src={item.imageUrl}
+              alt={item.title}
+              className="w-full h-auto max-h-[380px] object-cover block group-hover:scale-[1.02] transition-transform duration-300"
+            />
+            <span
+              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/88 backdrop-blur-md text-[10.5px] font-bold shadow-[0_1px_4px_rgba(15,23,42,0.08)] ${badgeColor}`}
+            >
+              {sourceLabel}
+            </span>
+          </div>
+        ) : (
+          <div className={`p-3.5 sm:p-4 bg-gradient-to-br ${toneGradient} space-y-1.5`}>
+            <p className={`text-[10.5px] font-bold flex items-center gap-1 ${badgeColor}`}>
+              <Newspaper className="w-3 h-3 shrink-0" />
+              <span className="truncate">{sourceLabel}</span>
+            </p>
+            <h3 className="text-[13.5px] sm:text-[14px] font-bold text-[#1e293b] leading-snug line-clamp-3">
+              {item.title}
+            </h3>
+            {item.summary && (
+              <p className="text-[12px] text-[#475569] leading-relaxed line-clamp-4">
+                {item.summary}
+              </p>
+            )}
+          </div>
+        )}
+      </button>
+
+      <div className="mt-1.5 px-1 flex items-start justify-between gap-1">
+        <button
+          type="button"
+          onClick={() => onOpenDetail(item)}
+          className="text-left min-w-0 flex-1 cursor-pointer"
+        >
+          <p className="text-[12.5px] font-semibold text-[#1e293b] leading-snug line-clamp-2">
+            {item.imageUrl ? item.title : NEWS_SOURCE_TITLES[item.source]}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenDetail(item)}
+          aria-label={`เพิ่มเติม: ${item.title}`}
+          className="w-7 h-7 -mr-1 -mt-0.5 rounded-full hover:bg-white/85 text-[#475569] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+        >
+          <MoreHorizontal className="w-4 h-4" />
+        </button>
+      </div>
+    </article>
+  );
+}
 
 interface SearchUsersTabProps {
   account: BenchamaAccount;
@@ -110,12 +251,15 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
   const { t } = useAppLanguage();
   const { openProfile } = useProfilePreview();
   const { refresh: refreshNews } = useLiveNews();
+  const masonryColumns = useMasonryColumnCount();
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState<ExploreCategory>('all');
   const [version, setVersion] = useState(0);
   const [openLearningTab, setOpenLearningTab] = useState<KnowledgeCategory | null>(null);
   const [openNewsSource, setOpenNewsSource] = useState<NewsSource | null>(null);
+  const [showAllOfficialModal, setShowAllOfficialModal] = useState(false);
+  const [openedNewsItem, setOpenedNewsItem] = useState<NewsItem | null>(null);
   const [openedKnowledge, setOpenedKnowledge] = useState<KnowledgeItem | null>(null);
   const [detailTarget, setDetailTarget] = useState<{
     kind: 'post' | 'task';
@@ -160,9 +304,29 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
     const officialCouncil = accounts.find(
       (a) => a.handle.toLowerCase() === 'studentcouncil'
     );
+    const officialPr = accounts.find(
+      (a) => a.handle.toLowerCase() === 'publicrelations'
+    );
+    const priorityOrder = ['benchamarachuthit', 'studentcouncil', 'publicrelations'];
+    const officialAccounts = accounts
+      .filter((u) => {
+        const key = u.handle.toLowerCase();
+        if (priorityOrder.includes(key) || OFFICIAL_SYSTEM_HANDLES.has(key)) return true;
+        const badges = getAccountGrantedBadges(u);
+        return badges.includes('official') || badges.includes('council');
+      })
+      .sort((a, b) => {
+        const ia = priorityOrder.indexOf(a.handle.toLowerCase());
+        const ib = priorityOrder.indexOf(b.handle.toLowerCase());
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.handle.localeCompare(b.handle);
+      });
     const knowledge = listKnowledgeItems();
     const camps = knowledge.filter((k) => k.category === 'camp');
     const exams = knowledge.filter((k) => k.category === 'exam');
+    const community = knowledge.filter((k) => k.category === 'community');
     const posts = listPosts();
     const tasks = listTasks();
     const prNews = getRecentNews('pr', 30);
@@ -188,25 +352,36 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       return Date.parse(b.createdAt) - Date.parse(a.createdAt);
     });
 
+    const interleavedNews: NewsItem[] = [];
+    const maxNewsLen = Math.max(prNews.length, schoolNews.length, councilNews.length);
+    for (let i = 0; i < maxNewsLen; i++) {
+      if (prNews[i]) interleavedNews.push(prNews[i]);
+      if (schoolNews[i]) interleavedNews.push(schoolNews[i]);
+      if (councilNews[i]) interleavedNews.push(councilNews[i]);
+    }
+
     return {
       accounts,
       accountsById,
       officialSchool,
       officialCouncil,
+      officialPr,
+      officialAccounts,
       knowledge,
       camps,
       exams,
+      community,
       posts: sortedPosts,
       tasks,
       prNews,
       schoolNews,
       councilNews,
-      news: [...prNews, ...schoolNews, ...councilNews],
+      news: interleavedNews,
       suggestedUsers,
     };
   }, [account.id, version]);
 
-  // Build rich interleaved discovery stream from every content source
+  // Build rich interleaved discovery stream from content sources (no scattered profile cards)
   const discoveryStream = useMemo<DiscoveryFeedEntry[]>(() => {
     const entries: DiscoveryFeedEntry[] = [];
     const maxLen = Math.max(
@@ -215,12 +390,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       data.councilNews.length,
       data.camps.length,
       data.exams.length,
-      data.posts.length,
-      Math.ceil(data.suggestedUsers.length / 2)
+      data.community.length,
+      data.posts.length
     );
-
-    const suggestCursorUsers = data.suggestedUsers.slice(0, 20);
-    let suggestIdx = 0;
 
     for (let i = 0; i < maxLen; i++) {
       const pNews = data.prNews[i];
@@ -250,16 +422,8 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       const exam = data.exams[i];
       if (exam) entries.push({ key: `exam_${exam.id}`, kind: 'knowledge', item: exam });
 
-      if (i % 2 === 1 && suggestIdx < suggestCursorUsers.length) {
-        const acct = suggestCursorUsers[suggestIdx++];
-        entries.push({ key: `sug_${acct.id}`, kind: 'suggest', account: acct });
-      }
-    }
-
-    // Append any remaining suggested users cleanly at the tail
-    while (suggestIdx < suggestCursorUsers.length) {
-      const acct = suggestCursorUsers[suggestIdx++];
-      entries.push({ key: `sug_${acct.id}`, kind: 'suggest', account: acct });
+      const comm = data.community[i];
+      if (comm) entries.push({ key: `comm_${comm.id}`, kind: 'knowledge', item: comm });
     }
 
     return entries;
@@ -379,7 +543,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       exams: matchedExams.slice(0, 20),
       posts: matchedPosts.slice(0, 20),
       tasks: matchedTasks.slice(0, 20),
-      news: matchedNews.slice(0, 20),
+      news: matchedNews.slice(0, 48),
     };
   }, [category, data, q]);
 
@@ -423,7 +587,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             }}
           />
           <FixedHeaderFadeScrim height="11.2rem" />
-          <div className="relative z-10 w-full max-w-[460px] md:max-w-[780px] mx-auto">
+          <div className="relative z-10 w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
             <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               {t('สำรวจ', 'Explore')}
             </h1>
@@ -441,7 +605,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="ค้นหาผู้คน ค่าย ข้อสอบ โพสต์ งาน ข่าว..."
-                className="w-full h-[46px] pl-11 pr-10 rounded-full bg-white shadow-[0_6px_18px_rgba(15,23,42,0.08)] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                className="w-full h-[46px] pl-11 pr-10 rounded-full bg-white shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-4px_rgba(15,23,42,0.08)] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
               />
               {query && (
                 <button
@@ -456,23 +620,17 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             </div>
 
             <div
-              className="mt-1.5 -mx-5 sm:-mx-6 md:-mx-8 px-5 sm:px-6 md:px-8 py-1.5 flex items-center gap-1.5 overflow-x-auto benchama-no-scrollbar pointer-events-auto"
-              style={{
-                WebkitMaskImage:
-                  'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.35) 10px, rgba(0,0,0,0.8) 20px, #000 32px, #000 calc(100% - 32px), rgba(0,0,0,0.8) calc(100% - 20px), rgba(0,0,0,0.35) calc(100% - 10px), transparent 100%)',
-                maskImage:
-                  'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.35) 10px, rgba(0,0,0,0.8) 20px, #000 32px, #000 calc(100% - 32px), rgba(0,0,0,0.8) calc(100% - 20px), rgba(0,0,0,0.35) calc(100% - 10px), transparent 100%)',
-              }}
+              className="benchama-edge-fade-x-mobile mt-1 -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 py-2 -my-0.5 md:py-1.5 md:my-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap benchama-no-scrollbar pointer-events-auto"
             >
               {CATEGORY_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setCategory(opt.id)}
-                  className={`h-8 px-3.5 rounded-full text-[12.5px] font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+                  className={`h-8 px-3.5 rounded-full text-[12.5px] font-bold whitespace-nowrap shrink-0 transition benchama-press cursor-pointer ${
                     category === opt.id
-                      ? 'bg-[var(--app-accent)] text-white shadow-[0_3px_10px_rgba(20,119,255,0.22)]'
-                      : 'bg-white text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.06)] hover:bg-[#f8fbff]'
+                      ? 'bg-[var(--app-accent)] text-white shadow-[0_2px_6px_rgba(15,23,42,0.05),0_6px_16px_-2px_var(--app-accent-shadow)]'
+                      : 'bg-white text-[#475569] shadow-[0_1px_3px_rgba(15,23,42,0.03),0_4px_12px_-2px_rgba(15,23,42,0.06)] hover:bg-[#f8fbff]'
                   }`}
                 >
                   {opt.label}
@@ -484,123 +642,234 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       </ViewportPortal>
 
       <div
-        className="w-full max-w-[460px] md:max-w-[780px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-5"
+        className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-5 md:space-y-6"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.6rem)' }}
       >
         {!isSearching ? (
-          <div className="space-y-5">
-            {/* Official Accounts Bento Pair */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[18px] font-bold text-[#1e293b]">บัญชีทางการ</h2>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  {
-                    acct: data.officialSchool,
-                    fallbackHandle: 'benchamarachuthit',
-                    title: 'โรงเรียนเบญจมฯ',
-                    sub: '@benchamarachuthit',
-                    bg: 'from-[#eff6ff] to-[#dbeafe]',
-                  },
-                  {
-                    acct: data.officialCouncil,
-                    fallbackHandle: 'studentcouncil',
-                    title: 'สภานักเรียนฯ',
-                    sub: '@studentcouncil',
-                    bg: 'from-[#fefce8] to-[#fef08a]',
-                  },
-                ].map((item) => (
+          <div className="space-y-5 md:space-y-6">
+            {/* Top Bento: Mobile natural order (Official -> News -> Learning); iPad Left 5-col Official+Learning & Right 7-col News */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start">
+              {/* Official Accounts Bento */}
+              <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-1 space-y-2.5">
+                <div className="h-9 flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">บัญชีทางการ</h2>
                   <button
-                    key={item.fallbackHandle}
                     type="button"
-                    onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
-                    className={`rounded-[26px] bg-gradient-to-br ${item.bg} p-4 text-left shadow-[0_6px_18px_rgba(15,23,42,0.06)] active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[112px]`}
+                    onClick={() => setShowAllOfficialModal(true)}
+                    className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
                   >
-                    <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-xs">
-                      {item.acct?.profile.avatarDataUrl ? (
+                    ดูทั้งหมด
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      acct: data.officialSchool,
+                      fallbackHandle: 'benchamarachuthit',
+                      title: 'โรงเรียนเบญจมฯ',
+                      sub: '@benchamarachuthit',
+                      bg: 'from-[#eff6ff] to-[#dbeafe]',
+                    },
+                    {
+                      acct: data.officialCouncil,
+                      fallbackHandle: 'studentcouncil',
+                      title: 'สภานักเรียนฯ',
+                      sub: '@studentcouncil',
+                      bg: 'from-[#fefce8] to-[#fef08a]',
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.fallbackHandle}
+                      type="button"
+                      onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
+                      className={`rounded-[24px] bg-gradient-to-br ${item.bg} p-3.5 text-left shadow-[0_1px_3px_rgba(15,23,42,0.03),0_8px_20px_-4px_rgba(15,23,42,0.06)] benchama-press transition cursor-pointer flex flex-col justify-between min-h-[106px]`}
+                    >
+                      <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
+                        {item.acct?.profile.avatarDataUrl ? (
+                          <img
+                            src={item.acct.profile.avatarDataUrl}
+                            alt={item.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-5 h-5 text-[var(--app-accent)]" />
+                        )}
+                      </div>
+                      <div className="mt-2 min-w-0">
+                        <p className="text-[14px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                          <span className="truncate">{item.title}</span>
+                          <VerifiedBadge
+                            account={item.acct}
+                            handle={item.fallbackHandle}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
+                        </p>
+                        <p className="text-[11px] text-[#475569] truncate">{item.sub}</p>
+                      </div>
+                    </button>
+                  ))}
+
+                  {/* @publicrelations */}
+                  <button
+                    type="button"
+                    onClick={() => openProfile(data.officialPr ?? 'publicrelations')}
+                    className="col-span-2 rounded-[22px] bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] px-4 py-3 text-left shadow-[0_1px_3px_rgba(15,23,42,0.03),0_8px_20px_-4px_rgba(15,23,42,0.06)] benchama-press transition cursor-pointer flex items-center gap-3"
+                  >
+                    <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)] shrink-0">
+                      {data.officialPr?.profile.avatarDataUrl ? (
                         <img
-                          src={item.acct.profile.avatarDataUrl}
-                          alt={item.title}
+                          src={data.officialPr.profile.avatarDataUrl}
+                          alt={data.officialPr.profile.displayName || 'ประชาสัมพันธ์ฯ'}
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <User className="w-5 h-5 text-[var(--app-accent)]" />
+                        <User className="w-5 h-5 text-[#059669]" />
                       )}
                     </div>
-                    <div className="mt-2.5 min-w-0">
-                      <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                        <span className="truncate">{item.title}</span>
-                        <VerifiedBadge handle={item.fallbackHandle} className="w-3.5 h-3.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                        <span className="truncate">
+                          {data.officialPr?.profile.displayName || 'ประชาสัมพันธ์ฯ'}
+                        </span>
+                        <VerifiedBadge
+                          account={data.officialPr}
+                          handle="publicrelations"
+                          className="w-3.5 h-3.5 shrink-0"
+                        />
                       </p>
-                      <p className="text-[11.5px] text-[#475569] truncate">{item.sub}</p>
+                      <p className="text-[11.5px] text-[#475569] truncate">@publicrelations</p>
                     </div>
+                    <ChevronRight className="w-4 h-4 text-[#64748b] shrink-0" />
                   </button>
-                ))}
-              </div>
-            </section>
+                </div>
+              </section>
 
-            {/* Large Featured News Preview Carousel */}
-            <FeaturedNewsPreviewCard onOpenSource={(s) => setOpenNewsSource(s)} />
+              {/* Featured News Carousel + Desktop/iPad News Channel Quick Links */}
+              <div className="w-full min-w-0 md:col-start-6 md:col-span-7 md:row-start-1 md:row-span-2 flex flex-col gap-3">
+                <FeaturedNewsPreviewCard onOpenSource={(s) => setOpenNewsSource(s)} />
 
-            {/* Learning Shortcuts: คลังค่าย & คลังข้อสอบ */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[18px] font-bold text-[#1e293b]">แหล่งเรียนรู้</h2>
+                <div className="hidden md:grid md:grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenNewsSource('pr')}
+                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-4 h-4" />
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
+                      ประชาสัมพันธ์
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenNewsSource('school')}
+                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#fef9c3] text-[#b45309] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-4 h-4" />
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
+                      ข่าวสารเบญจม
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenNewsSource('council')}
+                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-4 h-4" />
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
+                      สภานักเรียนฯ
+                    </span>
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setOpenLearningTab('camp')}
-                  className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
-                >
-                  <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>คลังค่าย</span>
-                  </p>
-                  <p className="text-[15.5px] font-bold text-[#1e293b]">
-                    {data.camps.length} รายการ
-                  </p>
-                  <p className="text-[11.5px] text-[#64748b] truncate">
-                    ค่ายวิชาการ &amp; เก็บพอร์ต
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpenLearningTab('exam')}
-                  className="benchama-card p-4 text-left hover:bg-[#f8fbff] active:scale-[0.98] transition cursor-pointer space-y-1"
-                >
-                  <p className="text-[11.5px] font-bold text-[#7c3aed] flex items-center gap-1">
-                    <Bookmark className="w-3.5 h-3.5" />
-                    <span>คลังข้อสอบ</span>
-                  </p>
-                  <p className="text-[15.5px] font-bold text-[#1e293b]">
-                    {data.exams.length} รายการ
-                  </p>
-                  <p className="text-[11.5px] text-[#64748b] truncate">
-                    แนวข้อสอบ &amp; สนามสอบ
-                  </p>
-                </button>
-              </div>
-            </section>
+
+              {/* Learning Shortcuts: คลังค่าย, คลังข้อสอบ & จากชุมชน */}
+              <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-2 space-y-2.5">
+                <div className="h-9 flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">แหล่งเรียนรู้</h2>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenLearningTab('camp')}
+                    className="benchama-card p-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer space-y-1"
+                  >
+                    <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>คลังค่าย</span>
+                    </p>
+                    <p className="text-[15.5px] font-bold text-[#1e293b]">
+                      {data.camps.length} รายการ
+                    </p>
+                    <p className="text-[11px] text-[#64748b] truncate">
+                      ค่ายวิชาการ &amp; เก็บพอร์ต
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenLearningTab('exam')}
+                    className="benchama-card p-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer space-y-1"
+                  >
+                    <p className="text-[11.5px] font-bold text-[#7c3aed] flex items-center gap-1">
+                      <Bookmark className="w-3.5 h-3.5" />
+                      <span>คลังข้อสอบ</span>
+                    </p>
+                    <p className="text-[15.5px] font-bold text-[#1e293b]">
+                      {data.exams.length} รายการ
+                    </p>
+                    <p className="text-[11px] text-[#64748b] truncate">
+                      แนวข้อสอบ &amp; สนามสอบ
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenLearningTab('community')}
+                    className="col-span-2 benchama-card px-4 py-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
+                        <Users className="w-4.5 h-4.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-bold text-[#1e293b] flex items-center gap-1.5">
+                          <span>จากชุมชน</span>
+                          <span className="text-[11.5px] font-bold text-[#059669]">
+                            · {data.community.length} รายการ
+                          </span>
+                        </p>
+                        <p className="text-[11.5px] text-[#64748b] truncate">
+                          แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#94a3b8] shrink-0" />
+                  </button>
+                </div>
+              </section>
+            </div>
 
             {/* Suggested Accounts Horizontal Strip */}
             {data.suggestedUsers.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[18px] font-bold text-[#1e293b]">
+              <section className="space-y-2">
+                <div className="h-9 flex items-center justify-between gap-2 px-1">
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
                     แนะนำให้ติดตาม
                   </h2>
                   <button
                     type="button"
                     onClick={() => setCategory('profile')}
-                    className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer"
+                    className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
                   >
                     ดูทั้งหมด
                   </button>
                 </div>
                 <div
-                  className="-mx-5 sm:-mx-6 md:-mx-8 overflow-x-auto benchama-no-scrollbar py-4 px-5 sm:px-6 md:px-8"
+                  className="-mx-5 sm:-mx-6 md:-mx-8 overflow-x-auto benchama-no-scrollbar pt-2 pb-4 -mt-0.5 -mb-2.5 px-5 sm:px-6 md:px-8"
                   style={{
                     WebkitMaskImage:
                       'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.28) 12px, rgba(0,0,0,0.72) 26px, #000 42px, #000 calc(100% - 42px), rgba(0,0,0,0.72) calc(100% - 26px), rgba(0,0,0,0.28) calc(100% - 12px), transparent 100%)',
@@ -609,14 +878,14 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   }}
                 >
                   <div className="flex items-stretch gap-3 w-max">
-                  {data.suggestedUsers.slice(0, 10).map((u) => {
+                  {data.suggestedUsers.slice(0, 14).map((u) => {
                     const displayName = u.profile.displayName || u.handle;
                     const following = isFollowing(account.id, u.id);
                     const online = canSeeOnlineDot(account.id, u, false);
                     return (
                       <div
                         key={u.id}
-                        className="rounded-[24px] bg-white shadow-[0_4px_14px_rgba(15,23,42,0.06)] p-3.5 w-[150px] shrink-0 flex flex-col items-center text-center justify-between gap-2.5"
+                        className="benchama-pill-card p-3.5 w-[150px] md:w-[164px] shrink-0 flex flex-col items-center text-center justify-between gap-2.5"
                       >
                         <button
                           type="button"
@@ -671,11 +940,11 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
 
             {/* Infinite Discovery Feed */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[18px] font-bold text-[#1e293b]">
+              <div className="h-9 flex items-center justify-between gap-2 px-1">
+                <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
                   ฟีดค้นพบสำหรับคุณ
                 </h2>
-                <span className="text-[11.5px] font-semibold text-[#64748b]">
+                <span className="text-[11.5px] font-semibold text-[#64748b] tabular-nums shrink-0">
                   {visibleStream.length}/{discoveryStream.length} รายการ
                 </span>
               </div>
@@ -686,183 +955,140 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   <p className="text-[14.5px] font-semibold">ยังไม่มีคอนเทนต์ใหม่ในขณะนี้</p>
                 </div>
               ) : (
-                <div className="space-y-3 benchama-stagger">
-                  {visibleStream.map((entry) => {
-                    if (entry.kind === 'news') {
-                      const n = entry.item;
-                      const fallbackUrl = SOCIAL_LINKS[n.source].facebook;
-                      const targetUrl = safeExternalNewsUrl(n.url, fallbackUrl);
-                      return (
-                        <article key={entry.key} className="benchama-card benchama-cv overflow-hidden">
-                          {n.imageUrl && (
-                            <a
-                              href={targetUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="block"
+                <div className="space-y-2">
+                  <MasonryGrid
+                    items={visibleStream}
+                    columnCount={2}
+                    getKey={(entry) => entry.key}
+                    renderItem={(entry) => {
+                      if (entry.kind === 'news') {
+                        return (
+                          <NewsMasonryPinCard
+                            item={entry.item}
+                            onOpenDetail={(item) => setOpenedNewsItem(item)}
+                          />
+                        );
+                      }
+
+                      if (entry.kind === 'knowledge') {
+                        const k = entry.item;
+                        const saved = isInCollection(account.id, 'knowledge', k.id);
+                        const liked = k.likedBy.includes(account.id);
+                        return (
+                          <article className="benchama-card !rounded-[22px] p-3.5 sm:p-4 space-y-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setOpenedKnowledge(k)}
+                              className="w-full text-left space-y-1.5 cursor-pointer"
                             >
-                              <NewsImage
-                                src={n.imageUrl}
-                                alt={n.title}
-                                className="w-full max-h-[300px] object-cover bg-slate-100"
-                              />
-                            </a>
-                          )}
-                          <div className="p-4 space-y-2">
-                            <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1.5">
-                              <Newspaper className="w-3.5 h-3.5" />
-                              <span>{NEWS_SOURCE_TITLES[n.source]}</span>
-                            </p>
-                            <h3 className="text-[15.5px] font-bold text-[#1e293b] leading-snug">
-                              {n.title}
-                            </h3>
-                            <p className="text-[13px] text-[#475569] leading-relaxed line-clamp-2">
-                              {n.summary}
-                            </p>
-                            <div className="flex items-center gap-3 pt-0.5">
-                              <a
-                                href={targetUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[12.5px] font-bold text-[var(--app-accent)]"
+                              <p
+                                className={`text-[11px] font-bold flex items-center gap-1 ${
+                                  k.category === 'camp'
+                                    ? 'text-[var(--app-accent)]'
+                                    : k.category === 'exam'
+                                      ? 'text-[#7c3aed]'
+                                      : 'text-[#059669]'
+                                }`}
                               >
-                                <span>เปิดโพสต์ต้นทาง</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {k.category === 'camp'
+                                    ? 'คลังค่าย'
+                                    : k.category === 'exam'
+                                      ? 'คลังข้อสอบ'
+                                      : 'จากชุมชน'}
+                                </span>
+                              </p>
+                              <h3 className="text-[14px] sm:text-[15px] font-bold text-[#1e293b] leading-snug line-clamp-2">
+                                {k.title}
+                              </h3>
+                              <p className="text-[12px] sm:text-[12.5px] text-[#475569] leading-relaxed line-clamp-3">
+                                {k.description}
+                              </p>
+                              {k.tags.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {k.tags.slice(0, 3).map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[10.5px] font-semibold"
+                                    >
+                                      #{tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </button>
+                            <div className="flex items-center gap-1.5 pt-0.5">
                               <button
                                 type="button"
-                                onClick={() => setOpenNewsSource(n.source)}
-                                className="text-[12.5px] font-semibold text-[#64748b] cursor-pointer"
+                                onClick={() => toggleKnowledgeLike(k.id, account.id)}
+                                className={`h-8 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer benchama-press ${
+                                  liked
+                                    ? 'bg-rose-50 text-rose-600'
+                                    : 'bg-[#f1f5f9] text-[#475569]'
+                                }`}
                               >
-                                ดูข่าวทั้งหมด
+                                <Heart className="w-3.5 h-3.5" />
+                                <span>{k.likedBy.length}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleCollection(account.id, 'knowledge', k.id)}
+                                className={`h-8 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer benchama-press ${
+                                  saved
+                                    ? 'bg-[#eef5ff] text-[var(--app-accent)]'
+                                    : 'bg-[#f1f5f9] text-[#475569]'
+                                }`}
+                              >
+                                <Bookmark className="w-3.5 h-3.5" />
+                                <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
                               </button>
                             </div>
-                          </div>
-                        </article>
-                      );
-                    }
+                          </article>
+                        );
+                      }
 
-                    if (entry.kind === 'knowledge') {
-                      const k = entry.item;
-                      const saved = isInCollection(account.id, 'knowledge', k.id);
-                      const liked = k.likedBy.includes(account.id);
-                      return (
-                        <article
-                          key={entry.key}
-                          className="benchama-card p-4 sm:p-5 space-y-2.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setOpenedKnowledge(k)}
-                            className="w-full text-left space-y-1.5 cursor-pointer"
-                          >
-                            <p
-                              className={`text-[11.5px] font-bold flex items-center gap-1 ${
-                                k.category === 'camp'
-                                  ? 'text-[var(--app-accent)]'
-                                  : 'text-[#7c3aed]'
-                              }`}
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>{k.category === 'camp' ? 'คลังค่าย' : 'คลังข้อสอบ'}</span>
-                            </p>
-                            <h3 className="text-[15.5px] font-bold text-[#1e293b] leading-snug">
-                              {k.title}
-                            </h3>
-                            <p className="text-[13px] text-[#475569] leading-relaxed line-clamp-2">
-                              {k.description}
-                            </p>
-                            {k.tags.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                {k.tags.slice(0, 4).map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[11px] font-semibold"
-                                  >
-                                    #{tag}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </button>
-                          <div className="flex items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => toggleKnowledgeLike(k.id, account.id)}
-                              className={`h-8.5 px-3 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                                liked
-                                  ? 'bg-rose-50 text-rose-600'
-                                  : 'bg-[#f1f5f9] text-[#475569]'
-                              }`}
-                            >
-                              <Heart className="w-3.5 h-3.5" />
-                              <span>{k.likedBy.length}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleCollection(account.id, 'knowledge', k.id)}
-                              className={`h-8.5 px-3 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                                saved
-                                  ? 'bg-[#eef5ff] text-[var(--app-accent)]'
-                                  : 'bg-[#f1f5f9] text-[#475569]'
-                              }`}
-                            >
-                              <Bookmark className="w-3.5 h-3.5" />
-                              <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    }
-
-                    if (entry.kind === 'post') {
                       const p = entry.item;
                       const author = entry.author;
                       const authorName =
                         author?.profile.displayName || author?.handle || 'ผู้ใช้ Benchama';
                       const plain = stripRichTextTags(p.text).trim() || 'โพสต์รูปภาพ/ไฟล์';
                       return (
-                        <article
-                          key={entry.key}
-                          className="benchama-card p-4 sm:p-5 space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => author && openProfile(author)}
-                              className="flex items-center gap-2.5 min-w-0 cursor-pointer"
-                            >
-                              <div className="w-9 h-9 rounded-full bg-[#eef5ff] flex items-center justify-center overflow-hidden shrink-0">
-                                {author?.profile.avatarDataUrl ? (
-                                  <img
-                                    src={author.profile.avatarDataUrl}
-                                    alt={authorName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <User className="w-4 h-4 text-[var(--app-accent)]" />
+                        <article className="benchama-card !rounded-[22px] p-3.5 sm:p-4 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => author && openProfile(author)}
+                            className="flex items-center gap-2 min-w-0 w-full cursor-pointer"
+                          >
+                            <div className="w-8 h-8 rounded-full bg-[#eef5ff] flex items-center justify-center overflow-hidden shrink-0">
+                              {author?.profile.avatarDataUrl ? (
+                                <img
+                                  src={author.profile.avatarDataUrl}
+                                  alt={authorName}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-4 h-4 text-[var(--app-accent)]" />
+                              )}
+                            </div>
+                            <div className="min-w-0 text-left">
+                              <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                                <span className="truncate">{authorName}</span>
+                                {author && (
+                                  <VerifiedBadge handle={author.handle} className="w-3.5 h-3.5 shrink-0" />
                                 )}
-                              </div>
-                              <div className="min-w-0 text-left">
-                                <p className="text-[13.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                                  <span className="truncate">{authorName}</span>
-                                  {author && (
-                                    <VerifiedBadge handle={author.handle} className="w-3.5 h-3.5" />
-                                  )}
-                                </p>
-                                <p className="text-[11px] text-[#64748b] truncate">
-                                  {entry.verified ? 'บัญชีที่ได้รับการยืนยัน · ' : ''}
-                                  {formatThaiDateTimeShort(p.createdAt)}
-                                </p>
-                              </div>
-                            </button>
-                          </div>
+                              </p>
+                              <p className="text-[10.5px] text-[#64748b] truncate">
+                                {formatThaiDateTimeShort(p.createdAt)}
+                              </p>
+                            </div>
+                          </button>
                           <button
                             type="button"
                             onClick={() => setDetailTarget({ kind: 'post', id: p.id })}
                             className="w-full text-left space-y-2 cursor-pointer"
                           >
-                            <p className="text-[14px] text-[#1e293b] leading-relaxed line-clamp-3">
+                            <p className="text-[13px] text-[#1e293b] leading-relaxed line-clamp-3">
                               {plain}
                             </p>
                             {p.imageDataUrl && (
@@ -870,10 +1096,10 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                                 src={p.imageDataUrl}
                                 alt="ภาพประกอบโพสต์"
                                 loading="lazy"
-                                className="w-full max-h-[280px] rounded-2xl object-cover bg-slate-100"
+                                className="w-full h-auto max-h-[260px] rounded-2xl object-cover bg-slate-100"
                               />
                             )}
-                            <div className="flex items-center gap-4 text-[12px] text-[#64748b] pt-0.5">
+                            <div className="flex items-center gap-3 text-[11.5px] text-[#64748b] pt-0.5">
                               <span className="inline-flex items-center gap-1">
                                 <Heart className="w-3.5 h-3.5" />
                                 {(p.reactions ?? []).length}
@@ -886,69 +1112,8 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                           </button>
                         </article>
                       );
-                    }
-
-                    // Inline suggested account card
-                    const u = entry.account;
-                    const displayName = u.profile.displayName || u.handle;
-                    const following = isFollowing(account.id, u.id);
-                    const online = canSeeOnlineDot(account.id, u, false);
-                    return (
-                      <div
-                        key={entry.key}
-                        className="benchama-card px-4 py-3.5 flex items-center justify-between gap-3"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openProfile(u)}
-                          className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                        >
-                          <div className="relative w-11 h-11 shrink-0">
-                            <div className="w-11 h-11 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden">
-                              {u.profile.avatarDataUrl ? (
-                                <img
-                                  src={u.profile.avatarDataUrl}
-                                  alt={displayName}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <User className="w-5 h-5 text-[#5a9fff]" />
-                              )}
-                            </div>
-                            {online && (
-                              <span className="absolute right-0 bottom-0 w-3 h-3 rounded-full bg-[#22c55e] ring-2 ring-white" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[11px] font-bold text-[var(--app-accent)]">
-                              แนะนำให้ติดตาม
-                            </p>
-                            <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                              <span className="truncate">{displayName}</span>
-                              <VerifiedBadge handle={u.handle} className="w-3.5 h-3.5" />
-                            </p>
-                            <p className="text-[12px] text-[#64748b] truncate">
-                              @{u.handle}
-                            </p>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (following) unfollowUser(account.id, u.id);
-                            else followUser(account.id, u.id);
-                          }}
-                          className={`h-8.5 px-4 rounded-full text-[12.5px] font-bold shrink-0 cursor-pointer transition ${
-                            following
-                              ? 'bg-[#f1f5f9] text-[#475569]'
-                              : 'bg-[var(--app-accent)] text-white'
-                          }`}
-                        >
-                          {following ? 'กำลังติดตาม' : 'ติดตาม'}
-                        </button>
-                      </div>
-                    );
-                  })}
+                    }}
+                  />
 
                   <div ref={sentinelRef} className="py-5 text-center">
                     {loadingMoreNews || hasLocalFeedMore ? (
@@ -975,10 +1140,11 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
         ) : (
           <div className="space-y-5">
             {results.accounts.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[13px] font-bold text-[#5f7690] px-1">
                   โปรไฟล์ ({results.accounts.length})
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {results.accounts.map((u) => {
                   const displayName = u.profile.displayName || u.handle;
                   const online = canSeeOnlineDot(account.id, u, false);
@@ -1020,14 +1186,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     </button>
                   );
                 })}
+                </div>
               </div>
             )}
 
             {results.camps.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[13px] font-bold text-[#5f7690] px-1">
                   คลังค่าย ({results.camps.length})
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {results.camps.map((c) => (
                   <button
                     key={c.id}
@@ -1039,14 +1207,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     <p className="text-[12.5px] text-[#64748b] line-clamp-2 mt-0.5">{c.description}</p>
                   </button>
                 ))}
+                </div>
               </div>
             )}
 
             {results.exams.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[13px] font-bold text-[#5f7690] px-1">
                   คลังข้อสอบ ({results.exams.length})
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {results.exams.map((c) => (
                   <button
                     key={c.id}
@@ -1058,14 +1228,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     <p className="text-[12.5px] text-[#64748b] line-clamp-2 mt-0.5">{c.description}</p>
                   </button>
                 ))}
+                </div>
               </div>
             )}
 
             {results.posts.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[13px] font-bold text-[#5f7690] px-1">
                   โพสต์ ({results.posts.length})
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {results.posts.map((p) => (
                   <button
                     key={p.id}
@@ -1078,14 +1250,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     </p>
                   </button>
                 ))}
+                </div>
               </div>
             )}
 
             {results.tasks.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <p className="text-[13px] font-bold text-[#5f7690] px-1">
                   งานที่แชร์ร่วมกัน ({results.tasks.length})
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {results.tasks.map((tk) => (
                   <button
                     key={tk.id}
@@ -1099,37 +1273,45 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     )}
                   </button>
                 ))}
+                </div>
               </div>
             )}
 
             {results.news.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-[13px] font-bold text-[#5f7690] px-1">
-                  ข่าวสาร ({results.news.length})
-                </p>
-                {results.news.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => setOpenNewsSource(n.source)}
-                    className="w-full benchama-card overflow-hidden text-left hover:bg-[#f8fbff] cursor-pointer"
-                  >
-                    {n.imageUrl && (
-                      <NewsImage
-                        src={n.imageUrl}
-                        alt={n.title}
-                        className="w-full max-h-[200px] object-cover bg-slate-100"
-                      />
-                    )}
-                    <div className="p-4 flex items-start gap-2.5">
-                      <Newspaper className="w-4 h-4 text-[var(--app-accent)] shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-bold text-[#1e293b] truncate">{n.title}</p>
-                        <p className="text-[12px] text-[#64748b] line-clamp-2">{n.summary}</p>
-                      </div>
-                    </div>
-                  </button>
-                ))}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <p className="text-[16px] sm:text-[18px] font-bold text-[#1e293b]">
+                    ข่าวสาร ({results.news.length})
+                  </p>
+                  {category === 'news' && hasRemoteNewsMore && (
+                    <button
+                      type="button"
+                      disabled={loadingMoreNews}
+                      onClick={() => {
+                        setLoadingMoreNews(true);
+                        void Promise.all([
+                          fetchMoreFacebookNews('pr'),
+                          fetchMoreFacebookNews('school'),
+                          fetchMoreFacebookNews('council'),
+                        ]).finally(() => setLoadingMoreNews(false));
+                      }}
+                      className="text-[12.5px] font-bold text-[var(--app-accent)] disabled:opacity-50 cursor-pointer"
+                    >
+                      {loadingMoreNews ? 'กำลังโหลด…' : 'โหลดข่าวเพิ่ม'}
+                    </button>
+                  )}
+                </div>
+                <MasonryGrid
+                  items={results.news}
+                  columnCount={masonryColumns}
+                  getKey={(n) => n.id}
+                  renderItem={(n) => (
+                    <NewsMasonryPinCard
+                      item={n}
+                      onOpenDetail={(item) => setOpenedNewsItem(item)}
+                    />
+                  )}
+                />
               </div>
             )}
           </div>
@@ -1145,6 +1327,156 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       )}
       {openNewsSource && (
         <NewsModal source={openNewsSource} onClose={() => setOpenNewsSource(null)} />
+      )}
+      {openedNewsItem && (
+        <ViewportPortal lockScroll>
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setOpenedNewsItem(null)}
+            className="fixed inset-0 z-[106] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="benchama-card animate-benchama-modal w-full max-w-[440px] p-5 space-y-3 max-h-[85dvh] overflow-y-auto"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-bold text-[var(--app-accent)] mb-0.5">
+                    {NEWS_SOURCE_TITLES[openedNewsItem.source]}
+                  </p>
+                  <h3 className="text-[16.5px] font-bold text-[#1e293b] leading-snug">
+                    {openedNewsItem.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpenedNewsItem(null)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4.5 h-4.5" />
+                </button>
+              </div>
+              {openedNewsItem.imageUrl && (
+                <NewsImage
+                  src={openedNewsItem.imageUrl}
+                  alt={openedNewsItem.title}
+                  className="w-full max-h-[340px] rounded-2xl object-cover bg-slate-100"
+                />
+              )}
+              {!openedNewsItem.isPhotoOnly && (
+                <p className="text-[12px] text-[#64748b]">
+                  เผยแพร่เมื่อ {formatThaiDateTimeShort(openedNewsItem.dateIso)}
+                </p>
+              )}
+              <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
+                {openedNewsItem.summary}
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <a
+                  href={safeExternalNewsUrl(
+                    openedNewsItem.url,
+                    SOCIAL_LINKS[openedNewsItem.source].facebook
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="benchama-primary-btn flex-1 h-10 px-4 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
+                >
+                  <span>เปิดโพสต์ต้นทางบน Facebook</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const src = openedNewsItem.source;
+                    setOpenedNewsItem(null);
+                    setOpenNewsSource(src);
+                  }}
+                  className="h-10 px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[var(--app-accent)] text-[13px] font-bold cursor-pointer benchama-press shrink-0"
+                >
+                  ดูข่าวเพจนี้ทั้งหมด
+                </button>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+      {showAllOfficialModal && (
+        <ViewportPortal lockScroll>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="all-official-title"
+            onClick={() => setShowAllOfficialModal(false)}
+            className="fixed inset-0 z-[106] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="benchama-card animate-benchama-modal w-full max-w-[440px] p-5 space-y-3.5 max-h-[82dvh] flex flex-col"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 id="all-official-title" className="text-[17.5px] font-bold text-[#1e293b]">
+                    บัญชีทางการทั้งหมด
+                  </h3>
+                  <p className="text-[12px] text-[#64748b]">
+                    ทั้งหมด {data.officialAccounts.length} บัญชีที่ได้รับการรับรอง
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllOfficialModal(false)}
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4.5 h-4.5" />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto space-y-2 pr-0.5 flex-1">
+                {data.officialAccounts.map((u) => {
+                  const displayName = u.profile.displayName || u.handle;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => {
+                        setShowAllOfficialModal(false);
+                        openProfile(u);
+                      }}
+                      className="w-full rounded-[20px] bg-[#f8fafc] hover:bg-[#eef5ff] p-3 flex items-center justify-between gap-3 text-left transition-colors benchama-press cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-full bg-white border border-[#dbeafe] flex items-center justify-center overflow-hidden shrink-0">
+                          {u.profile.avatarDataUrl ? (
+                            <img
+                              src={u.profile.avatarDataUrl}
+                              alt={displayName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <User className="w-5 h-5 text-[var(--app-accent)]" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                            <span className="truncate">{displayName}</span>
+                            <VerifiedBadge account={u} handle={u.handle} className="w-4 h-4 shrink-0" />
+                          </p>
+                          <p className="text-[12px] text-[#64748b] truncate">
+                            @{u.handle}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#94a3b8] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
       )}
       {detailTarget && (
         <SharedContentDetailView

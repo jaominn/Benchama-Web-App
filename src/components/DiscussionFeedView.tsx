@@ -252,12 +252,12 @@ export function DiscussionFeedView({
   const displayName = account.profile.displayName || account.handle;
 
   return (
-    <div className="space-y-4 benchama-stagger">
+    <div className="space-y-4">
       {/* Quick compose card */}
       <button
         type="button"
         onClick={onOpenCompose}
-        className="w-full benchama-card animate-benchama-card px-5 py-4 flex items-center gap-3 text-left hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+        className="w-full md:max-w-[560px] md:mx-auto benchama-card animate-benchama-card px-5 py-4 flex items-center gap-3 text-left hover:bg-[#fafcff] benchama-press transition-all cursor-pointer"
       >
         <div className="w-10 h-10 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
           {account.profile.avatarDataUrl ? (
@@ -297,7 +297,8 @@ export function DiscussionFeedView({
           </button>
         </section>
       ) : (
-        posts.map((post) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start benchama-stagger">
+          {posts.map((post) => {
           const author = accountsMap.get(post.createdByAccountId);
           const authorName =
             author?.profile.displayName || author?.handle || 'ผู้ใช้';
@@ -583,7 +584,8 @@ export function DiscussionFeedView({
               </div>
             </article>
           );
-        })
+        })}
+        </div>
       )}
 
       {/* Compose / Edit Post Modal */}

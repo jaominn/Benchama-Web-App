@@ -271,7 +271,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           {/* Smooth theme-matched fade scrim shown as content scrolls under fixed bar */}
           <FixedHeaderFadeScrim height="10.75rem" />
 
-          <div className="relative z-10 w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto">
+          <div className="relative z-10 w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
             <div className="flex items-center justify-between gap-4 mb-3">
               <div className="min-w-0 [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
                 <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831]">
@@ -296,7 +296,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
                   }
                 }}
                 aria-label={subTab === 'discussion' ? 'โพสต์ชุมชนใหม่' : 'เพิ่มงานใหม่'}
-                className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+                className="pointer-events-auto benchama-primary-btn w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <Plus className="w-6 h-6" strokeWidth={2.5} />
               </button>
@@ -306,7 +306,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             <div
               role="tablist"
               aria-label="สลับมุมมองงาน ปฏิทิน และชุมชน"
-              className="pointer-events-auto relative grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_8px_24px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] select-none"
+              className="pointer-events-auto relative md:max-w-[520px] md:mx-auto grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(34,102,184,0.09)] select-none"
             >
               <span
                 aria-hidden="true"
@@ -357,7 +357,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       </ViewportPortal>
 
       <div
-        className="w-full max-w-[460px] md:max-w-[700px] lg:max-w-[780px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 9.75rem)' }}
       >
 
@@ -405,7 +405,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           </button>
         </section>
       ) : (
-        <div className="space-y-4 benchama-stagger">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start benchama-stagger">
           {visibleTasks.map((task) => {
             const creator = accountsMap.get(task.createdByAccountId);
             const creatorName =

@@ -196,8 +196,8 @@ export function FeaturedNewsPreviewCard({
     if (loading) {
       return (
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-[18px] font-bold text-[#1e293b]">{title}</h2>
+          <div className="h-9 flex items-center justify-between gap-2 px-1">
+            <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
           </div>
           <div className="benchama-card overflow-hidden">
             <div className="h-[175px] bg-gradient-to-br from-[#eff6ff] to-[#e0ecff] animate-pulse flex items-center justify-center">
@@ -213,8 +213,8 @@ export function FeaturedNewsPreviewCard({
     }
     return (
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-[18px] font-bold text-[#1e293b]">{title}</h2>
+        <div className="h-9 flex items-center justify-between gap-2 px-1">
+          <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
           <button
             type="button"
             onClick={refresh}
@@ -281,10 +281,10 @@ export function FeaturedNewsPreviewCard({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="text-[18px] font-bold text-[#1e293b]">{title}</h2>
+      <div className="h-9 flex items-center justify-between gap-2 px-1">
+        <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
         {items.length > 1 && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -292,9 +292,9 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev - 1 + items.length) % items.length);
               }}
               aria-label="ข่าวก่อนหน้า"
-              className="w-10 h-10 rounded-full bg-white/85 backdrop-blur-md shadow-[0_4px_14px_rgba(15,23,42,0.1)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
+              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_20px_-3px_rgba(15,23,42,0.08)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-[18px] h-[18px]" />
             </button>
             <button
               type="button"
@@ -303,9 +303,9 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev + 1) % items.length);
               }}
               aria-label="ข่าวถัดไป"
-              className="w-10 h-10 rounded-full bg-white/85 backdrop-blur-md shadow-[0_4px_14px_rgba(15,23,42,0.1)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
+              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_20px_-3px_rgba(15,23,42,0.08)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-[18px] h-[18px]" />
             </button>
           </div>
         )}
@@ -342,7 +342,7 @@ export function FeaturedNewsPreviewCard({
                 didSwipeRef.current = false;
               }
             }}
-            className="block relative w-full h-[185px] sm:h-[215px] bg-gradient-to-br from-[#e0efff] to-[#f8fafc] overflow-hidden"
+            className="block relative w-full h-[185px] sm:h-[215px] md:h-[235px] lg:h-[250px] bg-gradient-to-br from-[#e0efff] to-[#f8fafc] overflow-hidden"
           >
             {current.imageUrl ? (
               <NewsImage
@@ -388,7 +388,7 @@ export function FeaturedNewsPreviewCard({
                 type="button"
                 onClick={() => setDetailItem(current)}
                 aria-label="ดูรายละเอียดข่าว"
-                className="w-10 h-10 rounded-full bg-[#f1f5f9] text-[#475569] flex items-center justify-center cursor-pointer active:scale-95 shrink-0 transition"
+                className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569] shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex items-center justify-center cursor-pointer benchama-press shrink-0"
               >
                 <AlertCircle className="w-4.5 h-4.5" />
               </button>
@@ -396,7 +396,7 @@ export function FeaturedNewsPreviewCard({
                 <button
                   type="button"
                   onClick={() => onOpenSource(current.source)}
-                  className="h-10 px-4 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13.5px] font-bold cursor-pointer shrink-0 active:scale-95 transition"
+                  className="h-10 px-4 rounded-full bg-[#eef5ff] hover:bg-[#e1eeff] text-[var(--app-accent)] shadow-[0_1px_3px_rgba(20,119,255,0.06)] text-[13.5px] font-bold cursor-pointer shrink-0 benchama-press"
                 >
                   ดูทั้งหมด
                 </button>
@@ -492,41 +492,41 @@ export function HomeNewsSection({
     <section className="space-y-3">
       <FeaturedNewsPreviewCard onOpenSource={onOpenSource} />
 
-      <div className="benchama-edge-fade-x -mx-5 sm:-mx-6 px-5 sm:px-6 overflow-x-auto benchama-no-scrollbar">
-        <div className="flex items-stretch gap-2.5 min-w-max py-1">
+      <div className="benchama-edge-fade-x-mobile -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 pt-2 pb-4 -mt-1 -mb-2 md:p-0 md:m-0 overflow-x-auto md:overflow-visible benchama-no-scrollbar">
+        <div className="flex md:grid md:grid-cols-3 items-stretch gap-2.5 min-w-max md:min-w-0">
           <button
             type="button"
             onClick={() => onOpenSource('pr')}
-            className="benchama-card px-4 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0"
+            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
           >
             <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
               <Newspaper className="w-4.5 h-4.5" />
             </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap">
+            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
               ข่าวประชาสัมพันธ์
             </span>
           </button>
           <button
             type="button"
             onClick={() => onOpenSource('school')}
-            className="benchama-card px-4 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0"
+            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
           >
             <span className="w-9 h-9 rounded-full bg-[#fef9c3] text-[#b45309] flex items-center justify-center shrink-0">
               <Newspaper className="w-4.5 h-4.5" />
             </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap">
+            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
               ข่าวสารเบญจม
             </span>
           </button>
           <button
             type="button"
             onClick={() => onOpenSource('council')}
-            className="benchama-card px-4 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0"
+            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
           >
             <span className="w-9 h-9 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
               <Newspaper className="w-4.5 h-4.5" />
             </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap">
+            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
               ข่าวสารจากสภานักเรียน
             </span>
           </button>

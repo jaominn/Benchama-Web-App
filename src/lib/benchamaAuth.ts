@@ -163,6 +163,7 @@ const VERIFIED_HANDLES = new Set([
   'report',
   'feedback',
   'benchamarachuthit',
+  'publicrelations',
 ]);
 
 const BADGE_MANAGER_HANDLES = new Set(['benchamarachuthit', 'studentcouncil']);

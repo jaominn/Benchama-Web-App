@@ -1095,7 +1095,7 @@ export function NotificationBellButton({ className = '' }: { className?: string 
       type="button"
       onClick={openNotifications}
       aria-label={hasUnseen ? 'การแจ้งเตือนใหม่' : 'การแจ้งเตือน'}
-      className={`relative w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_6px_18px_rgba(15,23,42,0.12)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.9] transition-all duration-200 flex items-center justify-center shrink-0 cursor-pointer ${className}`}
+      className={`relative w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.9] transition-all duration-200 flex items-center justify-center shrink-0 cursor-pointer ${className}`}
     >
       <Bell className="w-[22px] h-[22px]" strokeWidth={2.2} />
       {hasUnseen && (

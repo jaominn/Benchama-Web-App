@@ -125,9 +125,9 @@ export function TaskCalendarView({
     viewMonth === new Date().getMonth();
 
   return (
-    <div className="space-y-4">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5 lg:gap-6 items-start">
       {/* Calendar Card */}
-      <section className="benchama-card animate-benchama-card px-4 py-5 sm:px-5 sm:py-6">
+      <section className="md:col-span-7 benchama-card animate-benchama-card px-4 py-5 sm:px-5 sm:py-6">
         <div className="flex items-center justify-between gap-2 mb-4 px-1">
           <button
             type="button"
@@ -245,7 +245,7 @@ export function TaskCalendarView({
       </section>
 
       {/* Selected Day Agenda */}
-      <section className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 sm:py-5">
+      <section className="md:col-span-5 benchama-card animate-benchama-card px-5 py-5 sm:px-6 sm:py-5">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h3 className="text-[16px] sm:text-[17px] font-bold text-[#2b3036] min-w-0 truncate">
             {formatThaiDateFromKey(selectedDateKey, 'full')}

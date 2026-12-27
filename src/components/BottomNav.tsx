@@ -37,7 +37,7 @@ export const BottomNav = memo(function BottomNav({
 
   return (
     <div
-      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-[392px]"
+      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 w-full max-w-[392px] md:max-w-[432px]"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <nav

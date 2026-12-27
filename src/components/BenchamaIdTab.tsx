@@ -868,7 +868,7 @@ export function BenchamaIdTab({
         key={`account-${accountSubView}`}
         className={`${
           accountSubView === 'menu' ? 'animate-benchama-page' : 'animate-benchama-slide-right'
-        } w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28`}
+        } w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28`}
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
       >
         {/* Hidden cover file inputs shared across account sub-views */}
@@ -894,14 +894,14 @@ export function BenchamaIdTab({
             style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
           >
             <FixedHeaderFadeScrim height="6.25rem" />
-            <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
+            <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={
                   accountSubView === 'menu' ? handleBackToCard : handleBackFromSubView
                 }
                 aria-label={t('ย้อนกลับ', 'Back')}
-                className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] flex items-center justify-center text-[#2b3036] active:scale-[0.94] transition-all shrink-0 cursor-pointer"
+                className="pointer-events-auto w-[48px] h-[48px] rounded-full bg-white/92 hover:bg-white shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] flex items-center justify-center text-[#2b3036] benchama-press transition-all shrink-0 cursor-pointer"
               >
                 <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
               </button>
@@ -2988,7 +2988,7 @@ export function BenchamaIdTab({
   return (
     <div
       key="card"
-      className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+      className="animate-benchama-page w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
       style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.75rem)' }}
     >
       <ViewportPortal>
@@ -2997,7 +2997,7 @@ export function BenchamaIdTab({
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
           <FixedHeaderFadeScrim height="6.25rem" />
-          <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto min-h-[56px] flex items-center justify-between gap-3">
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-3">
             <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               BenchamaID
             </h1>
@@ -3051,7 +3051,7 @@ export function BenchamaIdTab({
 
           {/* Clickable Followers & Following counts on own BenchamaID */}
           <div className="mt-2.5 flex items-center justify-center">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] text-[13.5px] font-semibold text-[#334155]">
+            <div className="benchama-pill-card inline-flex items-center gap-2 px-4 py-2 text-[13.5px] font-semibold text-[#334155]">
               <button
                 type="button"
                 onClick={() => setFollowListMode('followers')}
@@ -3077,7 +3077,7 @@ export function BenchamaIdTab({
             <button
               type="button"
               onClick={openAccountCenter}
-              className="h-[50px] px-4 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] active:scale-[0.97] transition-all duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              className="benchama-pill-card h-[50px] px-4 hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium benchama-press inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <User className="w-[17px] h-[17px] text-[#313538] shrink-0" strokeWidth={2.2} />
               <span>{t('ศูนย์บัญชี', 'Account Center')}</span>
@@ -3086,7 +3086,7 @@ export function BenchamaIdTab({
             <button
               type="button"
               onClick={() => setShowShareCard(true)}
-              className="h-[50px] px-4 rounded-full bg-white hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] active:scale-[0.97] transition-all duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+              className="benchama-pill-card h-[50px] px-4 hover:bg-[#f2f7ff] text-[#2b3036] text-[15px] font-medium benchama-press inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Share2 className="w-[17px] h-[17px] text-[#313538] shrink-0" strokeWidth={2.2} />
               <span>{t('แชร์โปรไฟล์', 'Share Profile')}</span>

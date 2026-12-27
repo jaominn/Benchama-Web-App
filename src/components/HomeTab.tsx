@@ -291,7 +291,6 @@ export function HomeTab({
     [now, account.profile, account.handle, holidays]
   );
   const showAttendanceCard = attendanceVisibility.show;
-  const hasLeftColumn = showAttendanceCard || isOfficialHolidayAdmin;
 
   const { t } = useAppLanguage();
   const handlePullRefresh = () => {
@@ -309,7 +308,7 @@ export function HomeTab({
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
           <FixedHeaderFadeScrim height="11rem" />
-          <div className="relative z-10 w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto">
+          <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
             <div className="flex items-start justify-between gap-3">
               <BenchamaEmblem className="h-[60px] sm:h-[68px] w-auto mb-1.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
               <NotificationBellButton className="pointer-events-auto mt-1" />
@@ -334,92 +333,109 @@ export function HomeTab({
       </ViewportPortal>
 
       <div
-        className="w-full max-w-[440px] md:max-w-[880px] lg:max-w-[1000px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.5rem)' }}
+        className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.25rem)' }}
       >
+        <div className="flex flex-col gap-4 md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start">
+          {/* Left column on iPad: News carousel + channels (order-1 mobile) & Learning hub (order-4 mobile) */}
+          <div className="contents md:col-span-7 md:flex md:flex-col md:gap-5 md:min-w-0">
+            <div className="order-1 w-full min-w-0">
+              <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
+            </div>
 
-      <div className="mb-5 md:mb-6">
-        <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
-      </div>
-
-      <div
-        className={
-          hasLeftColumn
-            ? 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start'
-            : 'max-w-[540px] mx-auto'
-        }
-      >
-        {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
-        {showAttendanceCard ? (
-        <section className="benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
-        <div className="flex items-baseline justify-between gap-3 mb-4">
-          <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
-            {t('วันนี้มาเรียนไหม?', 'Attending today?')}
-          </h2>
-          <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
-            {formatThaiDate(now)}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap gap-2.5">
-          {ATTENDANCE_ORDER.map((status) => {
-            const meta = ATTENDANCE_META[status];
-            const isSelected = activeStatus === status;
-            const isConfirmed =
-              todayRecord?.status === status && pendingStatus === null;
-
-            const pastelStyles: Record<
-              AttendanceStatus,
-              { base: string; selected: string }
-            > = {
-              present: {
-                base: 'bg-[#dcfce7] hover:bg-[#c8f7d8] text-[#166534] focus-visible:ring-[#4ade80]/55',
-                selected:
-                  'bg-[#bbf7d0] text-[#14532d] ring-2 ring-[#4ade80] ring-offset-2 shadow-[0_4px_12px_rgba(74,222,128,0.28)]',
-              },
-              absent: {
-                base: 'bg-[#ffe4e6] hover:bg-[#ffd2d7] text-[#9f1239] focus-visible:ring-[#fb7185]/55',
-                selected:
-                  'bg-[#fecdd3] text-[#881337] ring-2 ring-[#fb7185] ring-offset-2 shadow-[0_4px_12px_rgba(251,113,133,0.26)]',
-              },
-              late: {
-                base: 'bg-[#fef3c7] hover:bg-[#fde89f] text-[#92400e] focus-visible:ring-[#fbbf24]/55',
-                selected:
-                  'bg-[#fde68a] text-[#78350f] ring-2 ring-[#fbbf24] ring-offset-2 shadow-[0_4px_12px_rgba(251,191,36,0.28)]',
-              },
-              holiday: {
-                base: 'bg-[#e0f2fe] hover:bg-[#cae9fd] text-[#075985] focus-visible:ring-[#38bdf8]/55',
-                selected:
-                  'bg-[#bae6fd] text-[#0c4a6e] ring-2 ring-[#38bdf8] ring-offset-2 shadow-[0_4px_12px_rgba(56,189,248,0.28)]',
-              },
-              other: {
-                base: 'bg-[#ede9fe] hover:bg-[#e1d9fe] text-[#5b21b6] focus-visible:ring-[#a78bfa]/55',
-                selected:
-                  'bg-[#ddd6fe] text-[#4c1d95] ring-2 ring-[#a78bfa] ring-offset-2 shadow-[0_4px_12px_rgba(167,139,250,0.28)]',
-              },
-            };
-
-            const baseClasses =
-              'h-[42px] px-5 rounded-full text-[15px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 cursor-pointer';
-
-            return (
+            <div className="order-4 w-full min-w-0">
               <button
-                key={status}
                 type="button"
-                aria-pressed={isSelected}
-                onClick={() => handleSelectStatus(status)}
-                className={`${baseClasses} ${
-                  isSelected
-                    ? pastelStyles[status].selected
-                    : pastelStyles[status].base
-                }`}
+                onClick={() => setShowLearningView(true)}
+                className="group w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 flex items-center gap-3.5 hover:bg-[#fafcff] benchama-press cursor-pointer"
               >
-                {isConfirmed && <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />}
-                <span>{meta.buttonLabel}</span>
+                <span className="w-11 h-11 rounded-full bg-gradient-to-br from-[#eef5ff] to-[#dbeafe] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" strokeWidth={2.2} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[16px] font-bold text-[#1e293b]">การเรียนรู้</p>
+                  <p className="text-[12.5px] text-[#5f7690] truncate">
+                    ค่ายเก็บผลงาน · คลังข้อสอบ · จากชุมชน
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
               </button>
-            );
-          })}
-        </div>
+            </div>
+          </div>
+
+          {/* Right column on iPad: Attendance (order-2 mobile) & Next Class/Exam (order-3 mobile) */}
+          <div className="contents md:col-span-5 md:flex md:flex-col md:gap-5 md:min-w-0">
+            {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
+            {showAttendanceCard ? (
+            <section className="order-2 w-full min-w-0 benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
+            <div className="flex items-baseline justify-between gap-3 mb-4">
+              <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
+                {t('วันนี้มาเรียนไหม?', 'Attending today?')}
+              </h2>
+              <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
+                {formatThaiDate(now)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5">
+              {ATTENDANCE_ORDER.map((status) => {
+                const meta = ATTENDANCE_META[status];
+                const isSelected = activeStatus === status;
+                const isConfirmed =
+                  todayRecord?.status === status && pendingStatus === null;
+
+                const pastelStyles: Record<
+                  AttendanceStatus,
+                  { base: string; selected: string }
+                > = {
+                  present: {
+                    base: 'bg-[#dcfce7] hover:bg-[#c8f7d8] text-[#166534] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_3px_8px_-2px_rgba(22,163,74,0.1)] focus-visible:ring-[#4ade80]/55',
+                    selected:
+                      'bg-[#bbf7d0] text-[#14532d] ring-2 ring-[#4ade80]/80 ring-offset-2 ring-offset-white shadow-[0_2px_6px_rgba(22,163,74,0.14),0_8px_18px_-4px_rgba(74,222,128,0.28)]',
+                  },
+                  absent: {
+                    base: 'bg-[#ffe4e6] hover:bg-[#ffd2d7] text-[#9f1239] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_3px_8px_-2px_rgba(225,29,72,0.1)] focus-visible:ring-[#fb7185]/55',
+                    selected:
+                      'bg-[#fecdd3] text-[#881337] ring-2 ring-[#fb7185]/80 ring-offset-2 ring-offset-white shadow-[0_2px_6px_rgba(225,29,72,0.14),0_8px_18px_-4px_rgba(251,113,133,0.26)]',
+                  },
+                  late: {
+                    base: 'bg-[#fef3c7] hover:bg-[#fde89f] text-[#92400e] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_3px_8px_-2px_rgba(217,119,6,0.1)] focus-visible:ring-[#fbbf24]/55',
+                    selected:
+                      'bg-[#fde68a] text-[#78350f] ring-2 ring-[#fbbf24]/85 ring-offset-2 ring-offset-white shadow-[0_2px_6px_rgba(217,119,6,0.14),0_8px_18px_-4px_rgba(251,191,36,0.28)]',
+                  },
+                  holiday: {
+                    base: 'bg-[#e0f2fe] hover:bg-[#cae9fd] text-[#075985] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_3px_8px_-2px_rgba(2,132,199,0.1)] focus-visible:ring-[#38bdf8]/55',
+                    selected:
+                      'bg-[#bae6fd] text-[#0c4a6e] ring-2 ring-[#38bdf8]/80 ring-offset-2 ring-offset-white shadow-[0_2px_6px_rgba(2,132,199,0.14),0_8px_18px_-4px_rgba(56,189,248,0.28)]',
+                  },
+                  other: {
+                    base: 'bg-[#ede9fe] hover:bg-[#e1d9fe] text-[#5b21b6] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_3px_8px_-2px_rgba(124,58,237,0.1)] focus-visible:ring-[#a78bfa]/55',
+                    selected:
+                      'bg-[#ddd6fe] text-[#4c1d95] ring-2 ring-[#a78bfa]/80 ring-offset-2 ring-offset-white shadow-[0_2px_6px_rgba(124,58,237,0.14),0_8px_18px_-4px_rgba(167,139,250,0.28)]',
+                  },
+                };
+
+                const baseClasses =
+                  'h-[42px] px-5 rounded-full text-[15px] font-medium inline-flex items-center justify-center gap-1.5 transition-all duration-200 whitespace-nowrap shrink-0 benchama-press focus-visible:outline-none focus-visible:ring-2 cursor-pointer';
+
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectStatus(status)}
+                    className={`${baseClasses} ${
+                      isSelected
+                        ? pastelStyles[status].selected
+                        : pastelStyles[status].base
+                    }`}
+                  >
+                    {isConfirmed && <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />}
+                    <span>{meta.buttonLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
 
         {/* Reason input box when selecting ขาด/ลา, มาสาย/บ่าย, or อื่นๆ */}
         {pendingStatus && ATTENDANCE_META[pendingStatus].requiresReason && (
@@ -528,7 +544,7 @@ export function HomeTab({
             <button
               type="button"
               onClick={() => setShowHistoryModal(true)}
-              className="w-full h-[40px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[13.5px] font-medium text-[#2b3036] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+              className="w-full h-[40px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_10px_-2px_rgba(15,23,42,0.04)] text-[13.5px] font-medium text-[#2b3036] inline-flex items-center justify-center gap-2 transition-all benchama-press cursor-pointer"
             >
               <History className="w-4 h-4 text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
               <span>แก้ไขข้อมูลเกี่ยวกับการมาเรียน</span>
@@ -537,7 +553,7 @@ export function HomeTab({
               <button
                 type="button"
                 onClick={() => setShowHolidayManager(true)}
-                className="w-full h-[40px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[13.5px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+                className="w-full h-[40px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] shadow-[0_1px_2px_rgba(29,78,216,0.04),0_4px_10px_-2px_rgba(29,78,216,0.06)] text-[13.5px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-all benchama-press cursor-pointer"
               >
                 <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={2.2} />
                 <span>จัดการวันหยุด / วันที่แสดงคำถาม</span>
@@ -547,7 +563,7 @@ export function HomeTab({
         )}
       </section>
         ) : isOfficialHolidayAdmin ? (
-          <section className="benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6">
+          <section className="order-2 w-full min-w-0 benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1d4ed8]">
@@ -572,7 +588,7 @@ export function HomeTab({
             <button
               type="button"
               onClick={() => setShowHolidayManager(true)}
-              className="mt-4 w-full h-[42px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[14px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer"
+              className="mt-4 w-full h-[42px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] shadow-[0_1px_2px_rgba(29,78,216,0.04),0_4px_10px_-2px_rgba(29,78,216,0.06)] text-[14px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-all benchama-press cursor-pointer"
             >
               <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>จัดการวันหยุด / วันที่แสดงคำถาม</span>
@@ -581,7 +597,7 @@ export function HomeTab({
         ) : null}
 
       {/* Exam-day view (filtered to student's class from BenchamaID) OR Regular class-day view */}
-      <section className="space-y-3" aria-label="คาบเรียนและสอบถัดไป">
+      <section className="order-3 w-full min-w-0 space-y-3" aria-label="คาบเรียนและสอบถัดไป">
         {isExamDay ? (
           (() => {
             const activeOrNext =
@@ -717,27 +733,8 @@ export function HomeTab({
           </>
         )}
       </section>
-      </div>
-
-      {/* Beta 7: Learning hub entry & Official News carousel */}
-      <div className="mt-4 md:mt-6 space-y-4">
-        <button
-          type="button"
-          onClick={() => setShowLearningView(true)}
-          className="group w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-        >
-          <span className="w-11 h-11 rounded-full bg-gradient-to-br from-[#eef5ff] to-[#dbeafe] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5" strokeWidth={2.2} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-bold text-[#1e293b]">การเรียนรู้</p>
-            <p className="text-[12.5px] text-[#5f7690] truncate">
-              ค่ายเก็บผลงาน · คลังข้อสอบ · จากชุมชน
-            </p>
           </div>
-          <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
-        </button>
-      </div>
+        </div>
 
       {/* Full Class Detail & Quick Edit Modal */}
       {showClassDetailModal && (
