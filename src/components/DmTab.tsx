@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type TouchEvent as ReactTouchEvent,
 } from 'react';
 import {
   AlertCircle,
@@ -1835,7 +1836,7 @@ function DmChatOverlay({
 
         {/* Messages stream */}
         <div
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-6 pb-12 benchama-edge-fade-y"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 pt-6 pb-12 benchama-edge-fade-y"
           onClick={() => {
             if (showAttachSheet) setShowAttachSheet(false);
           }}
@@ -1906,6 +1907,7 @@ function DmChatOverlay({
                         onQuickReply={startReply}
                         onStartEdit={startEdit}
                         onJumpToMessage={scrollToMessage}
+                        canReply={!isBlockedEitherWay}
                       />
                     )}
                   </div>
@@ -2754,6 +2756,7 @@ function DmMessageBubble({
   onQuickReply,
   onStartEdit,
   onJumpToMessage,
+  canReply = true,
 }: {
   msg: DirectMessage;
   currentAccountId: string;
@@ -2776,10 +2779,25 @@ function DmMessageBubble({
   onQuickReply: (msg: DirectMessage) => void;
   onStartEdit: (msg: DirectMessage) => void;
   onJumpToMessage: (messageId: string) => void;
+  canReply?: boolean;
 }) {
   const longPressTimerRef = useRef<number | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressedRef = useRef(false);
+
+  const SWIPE_TRIGGER_PX = 50;
+  const SWIPE_MAX_PX = 74;
+  const [swipeOffset, setSwipeOffset] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
+  const [swipeReady, setSwipeReady] = useState(false);
+  const swipedRef = useRef(false);
+  const swipeTimerRef = useRef<number | null>(null);
+  const swipeRef = useRef<{
+    startX: number;
+    startY: number;
+    axis: 'pending' | 'horizontal' | 'vertical';
+    ready: boolean;
+  } | null>(null);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -2789,7 +2807,103 @@ function DmMessageBubble({
     pressStartRef.current = null;
   };
 
-  useEffect(() => clearLongPress, []);
+  useEffect(() => {
+    return () => {
+      clearLongPress();
+      if (swipeTimerRef.current !== null) {
+        window.clearTimeout(swipeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerHaptic = (ms = 12) => {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(ms);
+      } catch {
+        // Ignore haptics errors
+      }
+    }
+  };
+
+  const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    if (!canReply || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    swipeRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      axis: 'pending',
+      ready: false,
+    };
+  };
+
+  const handleTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const st = swipeRef.current;
+    if (!st || !canReply || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - st.startX;
+    const dy = touch.clientY - st.startY;
+
+    if (st.axis === 'pending') {
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        st.axis = 'vertical';
+        return;
+      }
+      // Incoming messages swipe right (dx > 0); outgoing messages swipe left (dx < 0)
+      const isRightDirection = isMine ? dx < -10 : dx > 10;
+      if (isRightDirection && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        st.axis = 'horizontal';
+        clearLongPress();
+        setIsSwiping(true);
+      } else if (Math.abs(dx) > 14 && !isRightDirection) {
+        st.axis = 'vertical';
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (st.axis !== 'horizontal') return;
+
+    const rawPull = Math.max(0, isMine ? -dx : dx);
+    const damped =
+      rawPull <= SWIPE_TRIGGER_PX
+        ? rawPull
+        : SWIPE_TRIGGER_PX + (rawPull - SWIPE_TRIGGER_PX) * 0.32;
+    const clamped = Math.min(SWIPE_MAX_PX, damped);
+    setSwipeOffset(isMine ? -clamped : clamped);
+
+    const nextReady = rawPull >= SWIPE_TRIGGER_PX;
+    if (nextReady !== st.ready) {
+      st.ready = nextReady;
+      setSwipeReady(nextReady);
+      if (nextReady) triggerHaptic(12);
+    }
+  };
+
+  const finishSwipe = (shouldTrigger: boolean) => {
+    const st = swipeRef.current;
+    swipeRef.current = null;
+    const didSwipe = Boolean(st && st.axis === 'horizontal');
+    const reachedThreshold = Boolean(shouldTrigger && st?.ready);
+
+    if (didSwipe) {
+      swipedRef.current = true;
+      if (swipeTimerRef.current !== null) window.clearTimeout(swipeTimerRef.current);
+      swipeTimerRef.current = window.setTimeout(() => {
+        swipedRef.current = false;
+        swipeTimerRef.current = null;
+      }, 220);
+    }
+
+    setIsSwiping(false);
+    setSwipeOffset(0);
+    setSwipeReady(false);
+
+    if (reachedThreshold && canReply) {
+      onQuickReply(msg);
+    }
+  };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -2798,13 +2912,7 @@ function DmMessageBubble({
     longPressTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
       longPressTimerRef.current = null;
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try {
-          navigator.vibrate(14);
-        } catch {
-          // Ignore haptics errors
-        }
-      }
+      triggerHaptic(14);
       onLongPressReact(msg);
     }, 420);
   };
@@ -2817,6 +2925,8 @@ function DmMessageBubble({
     );
     if (dist > 10) clearLongPress();
   };
+
+  const swipeProgress = Math.min(1, Math.abs(swipeOffset) / SWIPE_TRIGGER_PX);
 
   const reactions = Array.isArray(msg.reactions) ? msg.reactions : [];
   const groupedReactions = useMemo(() => {
@@ -2849,14 +2959,62 @@ function DmMessageBubble({
   return (
     <div
       data-dm-msg-id={msg.id}
-      className={`group flex flex-col transition-all duration-300 ${
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={() => finishSwipe(true)}
+      onTouchCancel={() => finishSwipe(false)}
+      onClickCapture={(e) => {
+        if (swipedRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      className={`group relative touch-pan-y flex flex-col transition-all duration-300 ${
         isMine ? 'items-end' : 'items-start'
       } ${isHighlighted ? 'scale-[1.015]' : ''}`}
     >
+      {/* Floating Swipe-to-Reply indicator behind the sliding message */}
+      {canReply && swipeProgress > 0.04 && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-0 flex items-center justify-center ${
+            isMine ? 'right-1' : 'left-1'
+          }`}
+          style={{
+            opacity: Math.min(1, swipeProgress * 1.15),
+            transform: `translate3d(0, -50%, 0) scale(${
+              swipeReady ? 1.12 : 0.48 + swipeProgress * 0.52
+            })`,
+            transition: isSwiping
+              ? 'background-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          <span
+            className={`w-9 h-9 rounded-full flex items-center justify-center shadow-[0_6px_16px_-4px_rgba(15,23,42,0.22)] transition-colors duration-150 ${
+              swipeReady
+                ? 'bg-[var(--app-accent)] text-white ring-2 ring-white/80'
+                : isDarkTheme
+                  ? 'bg-white/22 text-white backdrop-blur-md ring-1 ring-white/25'
+                  : 'bg-white/95 text-[#475569] ring-1 ring-black/[0.06]'
+            }`}
+          >
+            <Reply className="w-4 h-4" strokeWidth={2.5} />
+          </span>
+        </div>
+      )}
+
       <div
-        className={`flex items-center gap-1.5 max-w-full ${
+        className={`relative z-10 flex items-center gap-1.5 max-w-full ${
           isMine ? 'flex-row' : 'flex-row-reverse'
         }`}
+        style={{
+          transform:
+            swipeOffset !== 0 ? `translate3d(${swipeOffset}px, 0, 0)` : undefined,
+          transition: isSwiping
+            ? 'none'
+            : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
       >
         {/* Subtle desktop hover quick-action pill (Reply / Edit / React) */}
         <div className="hidden sm:flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 items-center gap-0.5 rounded-full bg-white/92 backdrop-blur-md shadow-[0_6px_18px_-4px_rgba(15,23,42,0.16)] ring-1 ring-black/[0.04] p-0.5 transition-all shrink-0">

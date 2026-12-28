@@ -392,6 +392,20 @@ function sanitizeComments(list: PostComment[] | undefined): PostComment[] {
         c.attachedCard === 'profile' || c.attachedCard === 'stars'
           ? c.attachedCard
           : null;
+      const replyTo =
+        c.replyTo &&
+        typeof c.replyTo === 'object' &&
+        typeof c.replyTo.commentId === 'string' &&
+        VALID_ID_RE.test(c.replyTo.commentId) &&
+        typeof c.replyTo.accountId === 'string' &&
+        VALID_ID_RE.test(c.replyTo.accountId)
+          ? {
+              commentId: safeStr(c.replyTo.commentId, 128),
+              accountId: safeStr(c.replyTo.accountId, 128),
+              authorName: safeStr(c.replyTo.authorName, 60),
+              text: safeStr(c.replyTo.text, 240),
+            }
+          : null;
       return {
         id: safeStr(c.id, 128),
         accountId: safeStr(c.accountId, 128),
@@ -400,6 +414,7 @@ function sanitizeComments(list: PostComment[] | undefined): PostComment[] {
         ...(fileAttachment ? { fileAttachment } : {}),
         ...(attachedTaskId ? { attachedTaskId } : {}),
         ...(attachedCard ? { attachedCard } : {}),
+        ...(replyTo ? { replyTo } : {}),
         createdAt: safeIso(c.createdAt),
         ...(c.editedAt ? { editedAt: safeIso(c.editedAt) } : {}),
         ...(c.hidden !== undefined ? { hidden: Boolean(c.hidden) } : {}),

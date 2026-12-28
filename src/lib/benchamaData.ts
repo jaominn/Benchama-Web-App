@@ -14,6 +14,7 @@ import {
 import type {
   PostAttachedCard,
   PostComment,
+  PostCommentReplyRef,
   PostFileAttachment,
 } from './benchamaDiscussion';
 import {
@@ -511,6 +512,18 @@ function normalizeTask(raw: TaskItem): TaskItem {
             c.attachedCard === 'profile' || c.attachedCard === 'stars'
               ? c.attachedCard
               : null,
+          replyTo:
+            c.replyTo &&
+            typeof c.replyTo === 'object' &&
+            typeof c.replyTo.commentId === 'string' &&
+            typeof c.replyTo.accountId === 'string'
+              ? {
+                  commentId: c.replyTo.commentId,
+                  accountId: c.replyTo.accountId,
+                  authorName: String(c.replyTo.authorName ?? '').slice(0, 60),
+                  text: String(c.replyTo.text ?? '').slice(0, 240),
+                }
+              : null,
           reactions: Array.isArray(c.reactions) ? c.reactions : [],
         }))
       : [],
@@ -703,12 +716,22 @@ export function addTaskComment(params: {
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  replyTo?: PostCommentReplyRef | null;
 }): { ok: true; tasks: TaskItem[]; comment: PostComment } | { ok: false; error: string } {
   const clean = params.text.trim();
   const imageDataUrl = params.imageDataUrl ?? null;
   const fileAttachment = params.fileAttachment ?? null;
   const attachedTaskId = params.attachedTaskId ?? null;
   const attachedCard = params.attachedCard ?? null;
+  const replyTo: PostCommentReplyRef | null =
+    params.replyTo && params.replyTo.commentId && params.replyTo.accountId
+      ? {
+          commentId: params.replyTo.commentId,
+          accountId: params.replyTo.accountId,
+          authorName: params.replyTo.authorName.trim().slice(0, 60) || 'ผู้ใช้',
+          text: params.replyTo.text.trim().slice(0, 240),
+        }
+      : null;
   if (!clean && !imageDataUrl && !fileAttachment && !attachedTaskId && !attachedCard) {
     return { ok: false, error: 'กรุณากรอกความคิดเห็นหรือแนบสิ่งที่ต้องการ' };
   }
@@ -726,6 +749,7 @@ export function addTaskComment(params: {
     fileAttachment,
     attachedTaskId,
     attachedCard,
+    replyTo,
     createdAt: new Date().toISOString(),
     reactions: [],
   };

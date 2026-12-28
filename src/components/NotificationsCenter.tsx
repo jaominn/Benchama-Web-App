@@ -319,10 +319,11 @@ export function NotificationsProvider({
       for (const c of post.comments) {
         if (c.hidden || c.accountId === account.id) continue;
         const mentionsMe = c.text.toLowerCase().includes(mentionNeedle);
+        const isReplyToMe = c.replyTo?.accountId === account.id;
         const isOnMyPost = post.createdByAccountId === account.id;
         if (mentionsMe) {
           if (!prefs.mentions) continue;
-        } else if (isOnMyPost) {
+        } else if (isReplyToMe || isOnMyPost) {
           if (!prefs.comments) continue;
         } else {
           continue;
@@ -338,7 +339,9 @@ export function NotificationsProvider({
           kind: mentionsMe ? 'mention' : 'comment',
           title: mentionsMe
             ? `${name} แท็กคุณในความคิดเห็น`
-            : `${name} แสดงความคิดเห็นในโพสต์ของคุณ`,
+            : isReplyToMe
+              ? `${name} ตอบกลับความคิดเห็นของคุณ`
+              : `${name} แสดงความคิดเห็นในโพสต์ของคุณ`,
           body:
             cleanComment.slice(0, 120) ||
             (c.imageDataUrl
@@ -434,10 +437,11 @@ export function NotificationsProvider({
       for (const c of task.comments ?? []) {
         if (c.hidden || c.accountId === account.id) continue;
         const mentionsMe = c.text.toLowerCase().includes(mentionNeedle);
+        const isReplyToMe = c.replyTo?.accountId === account.id;
         const isOnMyTask = task.createdByAccountId === account.id;
         if (mentionsMe) {
           if (!prefs.mentions) continue;
-        } else if (isOnMyTask) {
+        } else if (isReplyToMe || isOnMyTask) {
           if (!prefs.comments) continue;
         } else {
           continue;
@@ -453,7 +457,9 @@ export function NotificationsProvider({
           kind: mentionsMe ? 'mention' : 'comment',
           title: mentionsMe
             ? `${name} แท็กคุณในความคิดเห็นงาน`
-            : `${name} คอมเมนต์ในงาน ${task.title}`,
+            : isReplyToMe
+              ? `${name} ตอบกลับความคิดเห็นของคุณในงาน ${task.title}`
+              : `${name} คอมเมนต์ในงาน ${task.title}`,
           body:
             cleanComment.slice(0, 120) ||
             (c.imageDataUrl

@@ -1,4 +1,11 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertCircle,
   ClipboardList,
@@ -12,6 +19,7 @@ import {
   MoreHorizontal,
   Paperclip,
   Pencil,
+  Reply,
   Send,
   Star,
   Trash2,
@@ -33,6 +41,7 @@ import {
   formatFileSize,
   type PostAttachedCard,
   type PostComment,
+  type PostCommentReplyRef,
   type PostFileAttachment,
 } from '../lib/benchamaDiscussion';
 import { buildProfileDmCard, buildStarsDmCard } from '../lib/benchamaDm';
@@ -40,7 +49,11 @@ import { DmSharedCardBubble } from './DmSharedCardView';
 import { HeartLikeControl } from './EmojiReactionBar';
 import { sendMentionNotifications } from './MentionTools';
 import { useProfilePreview } from './ProfilePreviewContext';
-import { RichTextContent, RichTextEditor } from './RichTextTools';
+import {
+  RichTextContent,
+  RichTextEditor,
+  stripRichTextTags,
+} from './RichTextTools';
 import { VerifiedBadge } from './VerifiedBadge';
 
 export interface CommentPayload {
@@ -49,6 +62,7 @@ export interface CommentPayload {
   fileAttachment: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  replyTo?: PostCommentReplyRef | null;
 }
 
 interface RichCommentsSectionProps {
@@ -65,6 +79,8 @@ interface RichCommentsSectionProps {
   onDeleteComment: (commentId: string) => void;
   onToggleHideComment: (commentId: string) => void;
   onReactComment: (commentId: string) => void;
+  onReplyComment?: (target: PostCommentReplyRef) => void;
+  activeReplyCommentId?: string | null;
   onOpenImage?: (imageDataUrl: string) => void;
   onOpenProfile?: (accountOrId: BenchamaAccount | string) => void;
   onOpenTask?: (taskId: string) => void;
@@ -85,6 +101,8 @@ export function RichCommentsSection({
   onDeleteComment,
   onToggleHideComment,
   onReactComment,
+  onReplyComment,
+  activeReplyCommentId = null,
   onOpenImage,
   onOpenProfile,
   onOpenTask,
@@ -106,8 +124,14 @@ export function RichCommentsSection({
   const [draftImage, setDraftImage] = useState<string | null>(null);
   const [draftFile, setDraftFile] = useState<PostFileAttachment | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [internalReplyingTo, setInternalReplyingTo] =
+    useState<PostCommentReplyRef | null>(null);
+  const [highlightedCommentId, setHighlightedCommentId] = useState<string | null>(
+    null
+  );
   const imgInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   // Edit existing comment state
   const [menuCommentId, setMenuCommentId] = useState<string | null>(null);
@@ -127,12 +151,104 @@ export function RichCommentsSection({
   const canModDelete = Boolean(
     viewerAccount && isModeratorDeleteAccount(viewerAccount.handle)
   );
-  const visibleComments = comments.filter(
-    (c) =>
-      !c.hidden ||
-      isSourceOwner ||
-      Boolean(viewerAccount && c.accountId === viewerAccount.id)
+  const visibleComments = useMemo(
+    () =>
+      comments.filter(
+        (c) =>
+          !c.hidden ||
+          isSourceOwner ||
+          Boolean(viewerAccount && c.accountId === viewerAccount.id)
+      ),
+    [comments, isSourceOwner, viewerAccount]
   );
+
+  const { rootComments, repliesByRootId } = useMemo(() => {
+    const visibleById = new Map<string, PostComment>();
+    for (const c of visibleComments) visibleById.set(c.id, c);
+
+    const resolveRootId = (comment: PostComment): string | null => {
+      let parentId = comment.replyTo?.commentId ?? null;
+      if (!parentId || !visibleById.has(parentId)) return null;
+      const seen = new Set<string>([comment.id]);
+      while (parentId) {
+        if (seen.has(parentId)) return null;
+        seen.add(parentId);
+        const parent = visibleById.get(parentId);
+        if (!parent) return null;
+        const nextParentId = parent.replyTo?.commentId ?? null;
+        if (!nextParentId || !visibleById.has(nextParentId)) {
+          return parent.id;
+        }
+        parentId = nextParentId;
+      }
+      return null;
+    };
+
+    const roots: PostComment[] = [];
+    const repliesMap = new Map<string, PostComment[]>();
+    for (const c of visibleComments) {
+      const rootId = resolveRootId(c);
+      if (rootId) {
+        const arr = repliesMap.get(rootId) ?? [];
+        arr.push(c);
+        repliesMap.set(rootId, arr);
+      } else {
+        roots.push(c);
+      }
+    }
+    return { rootComments: roots, repliesByRootId: repliesMap };
+  }, [visibleComments]);
+
+  const triggerReply = (comment: PostComment, authorName: string) => {
+    const plain = stripRichTextTags(comment.text).trim();
+    const fallbackLabel = comment.imageDataUrl
+      ? 'รูปภาพ'
+      : comment.fileAttachment
+        ? `ไฟล์ ${comment.fileAttachment.name}`
+        : comment.attachedTaskId
+          ? 'งานที่แนบ'
+          : comment.attachedCard === 'stars'
+            ? 'การ์ดดาว'
+            : comment.attachedCard === 'profile'
+              ? 'การ์ด BenchamaID'
+              : '';
+    const ref: PostCommentReplyRef = {
+      commentId: comment.id,
+      accountId: comment.accountId,
+      authorName: authorName.slice(0, 60),
+      text: (plain || fallbackLabel).slice(0, 200),
+    };
+    if (onReplyComment) {
+      onReplyComment(ref);
+    } else {
+      setInternalReplyingTo(ref);
+      setComposerExpanded(true);
+    }
+  };
+
+  const jumpToComment = (commentId: string) => {
+    const el = document.querySelector<HTMLElement>(
+      `[data-comment-id="${CSS.escape(commentId)}"]`
+    );
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedCommentId(commentId);
+    if (highlightTimerRef.current) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedCommentId(null);
+      highlightTimerRef.current = null;
+    }, 1500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   const pickImage = async (
     e: ChangeEvent<HTMLInputElement>,
@@ -184,6 +300,7 @@ export function RichCommentsSection({
       text: cleanText,
       imageDataUrl: draftImage,
       fileAttachment: draftFile,
+      replyTo: internalReplyingTo,
     });
     if (cleanText) {
       sendMentionNotifications({
@@ -199,6 +316,7 @@ export function RichCommentsSection({
     setDraftImage(null);
     setDraftFile(null);
     setDraftError(null);
+    setInternalReplyingTo(null);
     setComposerExpanded(false);
   };
 
@@ -294,6 +412,7 @@ export function RichCommentsSection({
               type="button"
               onClick={() => {
                 setComposerExpanded(false);
+                setInternalReplyingTo(null);
                 setDraftError(null);
               }}
               aria-label="ย่อช่องเขียนความคิดเห็น"
@@ -303,13 +422,43 @@ export function RichCommentsSection({
             </button>
           </div>
 
+          {internalReplyingTo && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-white border border-[#dce7f5] px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[12px] font-bold text-[var(--app-accent)] inline-flex items-center gap-1 leading-tight">
+                  <Reply className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
+                  <span className="truncate">
+                    กำลังตอบกลับ {internalReplyingTo.authorName}
+                  </span>
+                </p>
+                {internalReplyingTo.text && (
+                  <p className="text-[11.5px] text-[#64748b] truncate mt-0.5">
+                    {internalReplyingTo.text}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setInternalReplyingTo(null)}
+                aria-label="ยกเลิกการตอบกลับ"
+                className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           <RichTextEditor
             value={draftText}
             onChange={(next) => {
               setDraftText(next);
               if (draftError) setDraftError(null);
             }}
-            placeholder="เขียนความคิดเห็น ปรับแต่งตัวอักษร หรือพิมพ์ @ เพื่อแท็กเพื่อน..."
+            placeholder={
+              internalReplyingTo
+                ? `ตอบกลับ ${internalReplyingTo.authorName}...`
+                : 'เขียนความคิดเห็น ปรับแต่งตัวอักษร หรือพิมพ์ @ เพื่อแท็กเพื่อน...'
+            }
             minHeightClass="min-h-[82px]"
             autoFocus
             ariaLabel="เขียนความคิดเห็น"
@@ -444,432 +593,503 @@ export function RichCommentsSection({
         </div>
       ) : (
         <ul className="space-y-3.5 pt-1">
-          {visibleComments.map((c) => {
-            const author = accountsMap.get(c.accountId);
-            const name = author?.profile.displayName || author?.handle || 'ผู้ใช้';
-            const isMine = Boolean(viewerAccount && c.accountId === viewerAccount.id);
-            const canManage = Boolean(
-              viewerAccount && (isMine || isSourceOwner || canModDelete)
-            );
-            const isEditing = editingCommentId === c.id;
-            const menuOpen = menuCommentId === c.id;
-            const commentTask =
-              c.attachedTaskId && tasksMap ? tasksMap.get(c.attachedTaskId) ?? null : null;
+          {rootComments.map((rootComment) => {
+            const replies = repliesByRootId.get(rootComment.id) ?? [];
 
-            return (
-              <li
-                key={c.id}
-                className={`flex items-start gap-2.5 ${c.hidden ? 'opacity-65' : ''}`}
-              >
-                <button
-                  type="button"
-                  disabled={!viewerAccount}
-                  onClick={() => handleProfileClick(author ?? c.accountId)}
-                  aria-label={`ดูโปรไฟล์ ${name}`}
-                  className={`w-9 h-9 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0 mt-0.5 ${
-                    viewerAccount
-                      ? 'cursor-pointer hover:ring-2 hover:ring-[var(--app-accent-soft)] transition-all'
-                      : 'cursor-default'
-                  }`}
+            const renderCommentRow = (c: PostComment, isReply: boolean) => {
+              const author = accountsMap.get(c.accountId);
+              const name = author?.profile.displayName || author?.handle || 'ผู้ใช้';
+              const isMine = Boolean(viewerAccount && c.accountId === viewerAccount.id);
+              const canManage = Boolean(
+                viewerAccount && (isMine || isSourceOwner || canModDelete)
+              );
+              const isEditing = editingCommentId === c.id;
+              const menuOpen = menuCommentId === c.id;
+              const isHighlighted = highlightedCommentId === c.id;
+              const isActiveReplyTarget =
+                activeReplyCommentId === c.id ||
+                internalReplyingTo?.commentId === c.id;
+              const commentTask =
+                c.attachedTaskId && tasksMap ? tasksMap.get(c.attachedTaskId) ?? null : null;
+              const replyAuthorName = c.replyTo
+                ? accountsMap.get(c.replyTo.accountId)?.profile.displayName ||
+                  c.replyTo.authorName ||
+                  'ผู้ใช้'
+                : '';
+
+              return (
+                <div
+                  data-comment-id={c.id}
+                  className={`flex items-start gap-2.5 ${c.hidden ? 'opacity-65' : ''}`}
                 >
-                  {author?.profile.avatarDataUrl ? (
-                    <img
-                      src={author.profile.avatarDataUrl}
-                      alt={name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-4 h-4 text-[#5a9fff]" />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    disabled={!viewerAccount}
+                    onClick={() => handleProfileClick(author ?? c.accountId)}
+                    aria-label={`ดูโปรไฟล์ ${name}`}
+                    className={`${
+                      isReply ? 'w-7 h-7' : 'w-9 h-9'
+                    } rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0 mt-0.5 ${
+                      viewerAccount
+                        ? 'cursor-pointer hover:ring-2 hover:ring-[var(--app-accent-soft)] transition-all'
+                        : 'cursor-default'
+                    }`}
+                  >
+                    {author?.profile.avatarDataUrl ? (
+                      <img
+                        src={author.profile.avatarDataUrl}
+                        alt={name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <User
+                        className={`${
+                          isReply ? 'w-3.5 h-3.5' : 'w-4 h-4'
+                        } text-[#5a9fff]`}
+                      />
+                    )}
+                  </button>
 
-                <div className="flex-1 min-w-0">
-                  <div className="rounded-[20px] bg-[#f4f7fb] px-4 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <button
-                          type="button"
-                          disabled={!viewerAccount}
-                          onClick={() => handleProfileClick(author ?? c.accountId)}
-                          className={`text-[13.5px] font-bold text-[#1e293b] inline-flex items-center gap-1 max-w-full min-w-0 text-left ${
-                            viewerAccount
-                              ? 'hover:text-[var(--app-accent)] hover:underline underline-offset-2 cursor-pointer'
-                              : 'cursor-default'
-                          }`}
-                        >
-                          <span className="truncate">{name}</span>
-                          <VerifiedBadge
-                            handle={author?.handle}
-                            className="w-[14px] h-[14px]"
-                          />
-                        </button>
-                        <p className="text-[11.5px] text-[#6d7e91] tabular-nums leading-tight">
-                          {author?.handle ? `@${author.handle} · ` : ''}
-                          {formatThaiDateTimeShort(c.createdAt)}
-                          {c.editedAt ? ' · แก้ไขแล้ว' : ''}
-                        </p>
-                      </div>
-
-                      {canManage && !isEditing && (
-                        <div className="relative shrink-0">
+                  <div className="flex-1 min-w-0">
+                    <div
+                      className={`${
+                        isReply ? 'rounded-[18px] px-3.5 py-2.5' : 'rounded-[20px] px-4 py-3'
+                      } transition-all duration-300 ${
+                        isHighlighted
+                          ? 'bg-[#e8f2ff] ring-2 ring-[var(--app-accent)]/45'
+                          : 'bg-[#f4f7fb]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMenuCommentId((prev) =>
-                                prev === c.id ? null : c.id
-                              );
-                            }}
-                            aria-label="จัดการความคิดเห็น"
-                            className="w-8 h-8 -mr-1.5 -mt-1 rounded-full hover:bg-white/90 text-[#64748b] hover:text-[#1e293b] flex items-center justify-center cursor-pointer transition-colors"
+                            disabled={!viewerAccount}
+                            onClick={() => handleProfileClick(author ?? c.accountId)}
+                            className="text-[13.5px] font-bold text-[#1e293b] inline-flex items-center gap-1 max-w-full min-w-0 text-left hover:text-[var(--app-accent)] hover:underline underline-offset-2 disabled:hover:no-underline disabled:hover:text-[#1e293b] cursor-pointer disabled:cursor-default"
                           >
-                            <MoreHorizontal className="w-4 h-4" />
+                            <span className="truncate">{name}</span>
+                            <VerifiedBadge
+                              handle={author?.handle}
+                              className="w-[14px] h-[14px]"
+                            />
                           </button>
+                          <p className="text-[11.5px] text-[#6d7e91] tabular-nums leading-tight">
+                            {author?.handle ? `@${author.handle} · ` : ''}
+                            {formatThaiDateTimeShort(c.createdAt)}
+                            {c.editedAt ? ' · แก้ไขแล้ว' : ''}
+                          </p>
+                        </div>
 
-                          {menuOpen && (
-                            <div
-                              role="menu"
-                              className="animate-benchama-modal absolute right-0 top-8 z-30 min-w-[164px] rounded-[22px] bg-white shadow-[0_14px_34px_rgba(15,23,42,0.16)] border border-slate-100 p-1.5 space-y-0.5"
-                              onClick={(e) => e.stopPropagation()}
+                        {canManage && !isEditing && (
+                          <div className="relative shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMenuCommentId((prev) =>
+                                  prev === c.id ? null : c.id
+                                );
+                              }}
+                              aria-label="จัดการความคิดเห็น"
+                              className="w-8 h-8 -mr-1.5 -mt-1 rounded-full hover:bg-white/90 text-[#64748b] hover:text-[#1e293b] flex items-center justify-center cursor-pointer transition-colors"
                             >
-                              {isMine && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => startEdit(c)}
-                                  className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#334155] hover:bg-[#f2f7ff] flex items-center gap-2 cursor-pointer transition-colors"
-                                >
-                                  <Pencil className="w-3.5 h-3.5 text-[#5f7690]" />
-                                  <span>แก้ไข</span>
-                                </button>
-                              )}
-                              {isSourceOwner && !isMine && (
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+
+                            {menuOpen && (
+                              <div
+                                role="menu"
+                                className="animate-benchama-modal absolute right-0 top-8 z-30 min-w-[164px] rounded-[22px] bg-white shadow-[0_14px_34px_rgba(15,23,42,0.16)] border border-slate-100 p-1.5 space-y-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {isMine && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => startEdit(c)}
+                                    className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#334155] hover:bg-[#f2f7ff] flex items-center gap-2 cursor-pointer transition-colors"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-[#5f7690]" />
+                                    <span>แก้ไข</span>
+                                  </button>
+                                )}
+                                {isSourceOwner && !isMine && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setMenuCommentId(null);
+                                      onToggleHideComment(c.id);
+                                    }}
+                                    className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#334155] hover:bg-[#f2f7ff] flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                                  >
+                                    {c.hidden ? (
+                                      <>
+                                        <Eye className="w-3.5 h-3.5 text-[#5f7690]" />
+                                        <span>แสดงความคิดเห็น</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <EyeOff className="w-3.5 h-3.5 text-[#5f7690]" />
+                                        <span>ซ่อนความคิดเห็น</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   role="menuitem"
                                   onClick={() => {
                                     setMenuCommentId(null);
-                                    onToggleHideComment(c.id);
+                                    onDeleteComment(c.id);
                                   }}
-                                  className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#334155] hover:bg-[#f2f7ff] flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                                  className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#b42318] hover:bg-[#fff1f2] flex items-center gap-2 cursor-pointer transition-colors"
                                 >
-                                  {c.hidden ? (
-                                    <>
-                                      <Eye className="w-3.5 h-3.5 text-[#5f7690]" />
-                                      <span>แสดงความคิดเห็น</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <EyeOff className="w-3.5 h-3.5 text-[#5f7690]" />
-                                      <span>ซ่อนความคิดเห็น</span>
-                                    </>
-                                  )}
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>ลบ</span>
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setMenuCommentId(null);
-                                  onDeleteComment(c.id);
-                                }}
-                                className="w-full h-9 px-3 rounded-full text-left text-[13px] font-medium text-[#b42318] hover:bg-[#fff1f2] flex items-center gap-2 cursor-pointer transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span>ลบ</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {c.hidden && (
-                      <p className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
-                        <EyeOff className="w-3 h-3" />
-                        <span>ซ่อนอยู่ (เห็นเฉพาะเจ้าของและผู้เขียน)</span>
-                      </p>
-                    )}
-
-                    {isEditing ? (
-                      <div className="mt-2.5 space-y-2.5">
-                        <RichTextEditor
-                          value={editText}
-                          onChange={(next) => {
-                            setEditText(next);
-                            if (editError) setEditError(null);
-                          }}
-                          placeholder="แก้ไขความคิดเห็น..."
-                          minHeightClass="min-h-[76px]"
-                          autoFocus
-                          ariaLabel="แก้ไขความคิดเห็น"
-                          accounts={accountsList}
-                          excludeAccountId={viewerAccount?.id}
-                        />
-
-                        {editImage && (
-                          <div className="relative rounded-2xl overflow-hidden bg-white border border-[#dce6f2] inline-block max-w-full">
-                            <img
-                              src={editImage}
-                              alt="รูปภาพที่แนบ"
-                              className="max-h-[160px] w-auto object-cover block"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditImage(null)}
-                              aria-label="ลบรูปที่แนบ"
-                              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/65 hover:bg-slate-900/85 text-white flex items-center justify-center cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-
-                        {editFile && (
-                          <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#dce6f2] pl-3 pr-1.5 py-1">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <FileText className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                              <span className="text-[12.5px] font-medium text-[#1e293b] truncate">
-                                {editFile.name}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setEditFile(null)}
-                              aria-label="ลบไฟล์ที่แนบ"
-                              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-
-                        {editTaskId && (
-                          <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#dce9fb] pl-3 pr-1.5 py-1">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <ClipboardList className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                              <span className="text-[12.5px] font-medium text-[#1e293b] truncate">
-                                {tasksMap?.get(editTaskId)?.title ?? 'งานที่แนบไว้'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setEditTaskId(null)}
-                              aria-label="ลบงานที่แนบ"
-                              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-
-                        {editCard && (
-                          <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#ddd6fe] pl-3 pr-1.5 py-1">
-                            <div className="flex items-center gap-2 min-w-0">
-                              {editCard === 'stars' ? (
-                                <Star className="w-4 h-4 text-[#eab308] shrink-0" fill="#facc15" />
-                              ) : (
-                                <IdCard className="w-4 h-4 text-[#7c3aed] shrink-0" />
-                              )}
-                              <span className="text-[12.5px] font-medium text-[#312e81] truncate">
-                                {editCard === 'stars' ? 'การ์ดดาวของคุณ' : 'การ์ด BenchamaID'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setEditCard(null)}
-                              aria-label="ลบการ์ดที่แนบ"
-                              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-
-                        {editError && (
-                          <p className="text-[12px] text-[#b42318]">{editError}</p>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              ref={editImgInputRef}
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) =>
-                                void pickImage(e, setEditImage, setEditError)
-                              }
-                            />
-                            <input
-                              ref={editFileInputRef}
-                              type="file"
-                              className="hidden"
-                              onChange={(e) =>
-                                void pickFile(e, setEditFile, setEditError)
-                              }
-                            />
-                            <button
-                              type="button"
-                              onClick={() => editImgInputRef.current?.click()}
-                              className="h-9 px-3 rounded-full bg-white border border-[#dbe5f0] text-[#334155] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <ImagePlus className="w-3.5 h-3.5" />
-                              <span>รูปภาพ</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => editFileInputRef.current?.click()}
-                              className="h-9 px-3 rounded-full bg-white border border-[#dbe5f0] text-[#334155] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Paperclip className="w-3.5 h-3.5" />
-                              <span>ไฟล์</span>
-                            </button>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCommentId(null);
-                                setEditError(null);
-                              }}
-                              className="h-9 px-3.5 rounded-full bg-white border border-slate-200 text-[12.5px] font-medium text-[#475569] cursor-pointer"
-                            >
-                              ยกเลิก
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSaveEdit(c.id)}
-                              className="h-9 px-4 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[12.5px] font-semibold cursor-pointer"
-                            >
-                              บันทึก
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {c.text && (
-                          <RichTextContent
-                            text={c.text}
-                            accountsMap={accountsMap}
-                            className="mt-2 text-[14px] text-[#24292f]"
-                          />
-                        )}
-
-                        {c.imageDataUrl && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenImage?.(c.imageDataUrl!)}
-                            className="mt-2.5 block overflow-hidden rounded-2xl bg-white border border-slate-200/70 cursor-zoom-in"
-                          >
-                            <img
-                              src={c.imageDataUrl}
-                              alt="รูปภาพในความคิดเห็น"
-                              className="max-h-[260px] w-auto object-cover block"
-                            />
-                          </button>
-                        )}
-
-                        {c.fileAttachment &&
-                          c.fileAttachment.dataUrl.startsWith('data:') && (
-                            <a
-                              href={c.fileAttachment.dataUrl}
-                              download={c.fileAttachment.name}
-                              rel="noopener noreferrer"
-                              className="mt-2.5 flex items-center justify-between gap-2.5 rounded-2xl bg-white hover:bg-[#eff5ff] border border-[#dce6f2] px-3.5 py-2.5 transition-colors"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-8 h-8 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                                  <FileText className="w-4 h-4" />
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="text-[13px] font-semibold text-[#1e293b] truncate">
-                                    {c.fileAttachment.name}
-                                  </p>
-                                  <p className="text-[11px] text-[#64748b]">
-                                    {formatFileSize(c.fileAttachment.size)}
-                                  </p>
-                                </div>
-                              </div>
-                              <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
-                            </a>
-                          )}
-
-                        {c.attachedTaskId && (
-                          <div className="mt-2.5">
-                            {commentTask ? (
-                              <button
-                                type="button"
-                                onClick={() => onOpenTask?.(commentTask.id)}
-                                className={`w-full text-left rounded-2xl bg-white hover:bg-[#ebf3ff] border border-[#dce9fb] px-3.5 py-2.5 flex items-start gap-2.5 transition-colors ${
-                                  onOpenTask ? 'cursor-pointer' : 'cursor-default'
-                                }`}
-                              >
-                                <span className="w-7 h-7 rounded-full bg-[#f5f9ff] text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5">
-                                  <ClipboardList className="w-3.5 h-3.5" />
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-[11px] font-medium text-[var(--app-accent)]">
-                                    งานที่แนบ
-                                    {commentTask.subject.trim()
-                                      ? ` · ${commentTask.subject}`
-                                      : ''}
-                                  </p>
-                                  <p className="text-[13.5px] font-bold text-[#2b3036] break-words">
-                                    {commentTask.title}
-                                  </p>
-                                  <p className="text-[11.5px] text-[#5f7690] tabular-nums">
-                                    {commentTask.dueDate
-                                      ? `กำหนดส่ง ${formatThaiDateFromKey(commentTask.dueDate)}`
-                                      : `สั่งงาน ${formatThaiDateFromKey(commentTask.assignedDate)}`}
-                                  </p>
-                                </div>
-                              </button>
-                            ) : (
-                              <div className="rounded-2xl bg-white border border-[#dce9fb] px-3.5 py-2">
-                                <p className="text-[12.5px] text-[#6d7e91]">
-                                  งานที่แนบไว้ถูกลบแล้ว
-                                </p>
                               </div>
                             )}
                           </div>
                         )}
+                      </div>
 
-                        {c.attachedCard && author && (
-                          <div className="mt-2.5 flex justify-start">
-                            <DmSharedCardBubble
-                              card={
-                                c.attachedCard === 'stars'
-                                  ? buildStarsDmCard(author)
-                                  : buildProfileDmCard(author)
-                              }
-                              accountsById={accountsMap}
-                              isMine={false}
-                              onOpenProfile={
-                                viewerAccount ? (target) => handleProfileClick(target) : undefined
-                              }
-                            />
+                      {c.hidden && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                          <EyeOff className="w-3 h-3" />
+                          <span>ซ่อนอยู่ (เห็นเฉพาะเจ้าของและผู้เขียน)</span>
+                        </p>
+                      )}
+
+                      {isEditing ? (
+                        <div className="mt-2.5 space-y-2.5">
+                          <RichTextEditor
+                            value={editText}
+                            onChange={(next) => {
+                              setEditText(next);
+                              if (editError) setEditError(null);
+                            }}
+                            placeholder="แก้ไขความคิดเห็น..."
+                            minHeightClass="min-h-[76px]"
+                            autoFocus
+                            ariaLabel="แก้ไขความคิดเห็น"
+                            accounts={accountsList}
+                            excludeAccountId={viewerAccount?.id}
+                          />
+
+                          {editImage && (
+                            <div className="relative rounded-2xl overflow-hidden bg-white border border-[#dce6f2] inline-block max-w-full">
+                              <img
+                                src={editImage}
+                                alt="รูปภาพที่แนบ"
+                                className="max-h-[160px] w-auto object-cover block"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setEditImage(null)}
+                                aria-label="ลบรูปที่แนบ"
+                                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-slate-900/65 hover:bg-slate-900/85 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {editFile && (
+                            <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#dce6f2] pl-3 pr-1.5 py-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <FileText className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                <span className="text-[12.5px] font-medium text-[#1e293b] truncate">
+                                  {editFile.name}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEditFile(null)}
+                                aria-label="ลบไฟล์ที่แนบ"
+                                className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {editTaskId && (
+                            <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#dce9fb] pl-3 pr-1.5 py-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ClipboardList className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                <span className="text-[12.5px] font-medium text-[#1e293b] truncate">
+                                  {tasksMap?.get(editTaskId)?.title ?? 'งานที่แนบไว้'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEditTaskId(null)}
+                                aria-label="ลบงานที่แนบ"
+                                className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {editCard && (
+                            <div className="flex items-center justify-between gap-2 rounded-full bg-white border border-[#ddd6fe] pl-3 pr-1.5 py-1">
+                              <div className="flex items-center gap-2 min-w-0">
+                                {editCard === 'stars' ? (
+                                  <Star className="w-4 h-4 text-[#eab308] shrink-0" fill="#facc15" />
+                                ) : (
+                                  <IdCard className="w-4 h-4 text-[#7c3aed] shrink-0" />
+                                )}
+                                <span className="text-[12.5px] font-medium text-[#312e81] truncate">
+                                  {editCard === 'stars' ? 'การ์ดดาวของคุณ' : 'การ์ด BenchamaID'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEditCard(null)}
+                                aria-label="ลบการ์ดที่แนบ"
+                                className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {editError && (
+                            <p className="text-[12px] text-[#b42318]">{editError}</p>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                ref={editImgInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) =>
+                                  void pickImage(e, setEditImage, setEditError)
+                                }
+                              />
+                              <input
+                                ref={editFileInputRef}
+                                type="file"
+                                className="hidden"
+                                onChange={(e) =>
+                                  void pickFile(e, setEditFile, setEditError)
+                                }
+                              />
+                              <button
+                                type="button"
+                                onClick={() => editImgInputRef.current?.click()}
+                                className="h-9 px-3 rounded-full bg-white border border-[#dbe5f0] text-[#334155] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <ImagePlus className="w-3.5 h-3.5" />
+                                <span>รูปภาพ</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => editFileInputRef.current?.click()}
+                                className="h-9 px-3 rounded-full bg-white border border-[#dbe5f0] text-[#334155] text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Paperclip className="w-3.5 h-3.5" />
+                                <span>ไฟล์</span>
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCommentId(null);
+                                  setEditError(null);
+                                }}
+                                className="h-9 px-3.5 rounded-full bg-white border border-slate-200 text-[12.5px] font-medium text-[#475569] cursor-pointer"
+                              >
+                                ยกเลิก
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveEdit(c.id)}
+                                className="h-9 px-4 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-[12.5px] font-semibold cursor-pointer"
+                              >
+                                บันทึก
+                              </button>
+                            </div>
                           </div>
-                        )}
-                      </>
+                        </div>
+                      ) : (
+                        <>
+                          {c.replyTo && (
+                            <button
+                              type="button"
+                              onClick={() => jumpToComment(c.replyTo!.commentId)}
+                              className="mt-2 mb-0.5 w-full text-left flex items-center gap-2 rounded-xl bg-white/85 hover:bg-white border border-[#dde7f4] px-2.5 py-1.5 transition-colors cursor-pointer"
+                            >
+                              <span className="w-[3px] self-stretch rounded-full bg-[var(--app-accent)] shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[11.5px] font-bold text-[var(--app-accent)] inline-flex items-center gap-1 leading-tight max-w-full">
+                                  <Reply className="w-3 h-3 shrink-0" strokeWidth={2.4} />
+                                  <span className="truncate">
+                                    ตอบกลับ {replyAuthorName}
+                                  </span>
+                                </p>
+                                {c.replyTo.text && (
+                                  <p className="text-[11.5px] text-[#64748b] truncate leading-tight mt-0.5">
+                                    {c.replyTo.text}
+                                  </p>
+                                )}
+                              </div>
+                            </button>
+                          )}
+
+                          {c.text && (
+                            <RichTextContent
+                              text={c.text}
+                              accountsMap={accountsMap}
+                              className="mt-2 text-[14px] text-[#24292f]"
+                            />
+                          )}
+
+                          {c.imageDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenImage?.(c.imageDataUrl!)}
+                              className="mt-2.5 block overflow-hidden rounded-2xl bg-white border border-slate-200/70 cursor-zoom-in"
+                            >
+                              <img
+                                src={c.imageDataUrl}
+                                alt="รูปภาพในความคิดเห็น"
+                                className="max-h-[260px] w-auto object-cover block"
+                              />
+                            </button>
+                          )}
+
+                          {c.fileAttachment &&
+                            c.fileAttachment.dataUrl.startsWith('data:') && (
+                              <a
+                                href={c.fileAttachment.dataUrl}
+                                download={c.fileAttachment.name}
+                                rel="noopener noreferrer"
+                                className="mt-2.5 flex items-center justify-between gap-2.5 rounded-2xl bg-white hover:bg-[#eff5ff] border border-[#dce6f2] px-3.5 py-2.5 transition-colors"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-8 h-8 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                                    <FileText className="w-4 h-4" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className="text-[13px] font-semibold text-[#1e293b] truncate">
+                                      {c.fileAttachment.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#64748b]">
+                                      {formatFileSize(c.fileAttachment.size)}
+                                    </p>
+                                  </div>
+                                </div>
+                                <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
+                              </a>
+                            )}
+
+                          {c.attachedTaskId && (
+                            <div className="mt-2.5">
+                              {commentTask ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTask?.(commentTask.id)}
+                                  className={`w-full text-left rounded-2xl bg-white hover:bg-[#ebf3ff] border border-[#dce9fb] px-3.5 py-2.5 flex items-start gap-2.5 transition-colors ${
+                                    onOpenTask ? 'cursor-pointer' : 'cursor-default'
+                                  }`}
+                                >
+                                  <span className="w-7 h-7 rounded-full bg-[#f5f9ff] text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5">
+                                    <ClipboardList className="w-3.5 h-3.5" />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[11px] font-medium text-[var(--app-accent)]">
+                                      งานที่แนบ
+                                      {commentTask.subject.trim()
+                                        ? ` · ${commentTask.subject}`
+                                        : ''}
+                                    </p>
+                                    <p className="text-[13.5px] font-bold text-[#2b3036] break-words">
+                                      {commentTask.title}
+                                    </p>
+                                    <p className="text-[11.5px] text-[#5f7690] tabular-nums">
+                                      {commentTask.dueDate
+                                        ? `กำหนดส่ง ${formatThaiDateFromKey(commentTask.dueDate)}`
+                                        : `สั่งงาน ${formatThaiDateFromKey(commentTask.assignedDate)}`}
+                                    </p>
+                                  </div>
+                                </button>
+                              ) : (
+                                <div className="rounded-2xl bg-white border border-[#dce9fb] px-3.5 py-2">
+                                  <p className="text-[12.5px] text-[#6d7e91]">
+                                    งานที่แนบไว้ถูกลบแล้ว
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {c.attachedCard && author && (
+                            <div className="mt-2.5 flex justify-start">
+                              <DmSharedCardBubble
+                                card={
+                                  c.attachedCard === 'stars'
+                                    ? buildStarsDmCard(author)
+                                    : buildProfileDmCard(author)
+                                }
+                                accountsById={accountsMap}
+                                isMine={false}
+                                onOpenProfile={
+                                  viewerAccount ? (target) => handleProfileClick(target) : undefined
+                                }
+                              />
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {!isEditing && viewerAccount && (
+                      <div className="mt-1.5 pl-1.5 flex items-center gap-2 flex-wrap">
+                        <HeartLikeControl
+                          currentAccountId={viewerAccount.id}
+                          reactions={c.reactions}
+                          accountsMap={accountsMap}
+                          onToggleLike={() => onReactComment(c.id)}
+                          allowInspect={false}
+                          size="sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => triggerReply(c, name)}
+                          className={`h-[30px] px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold transition-all active:scale-95 cursor-pointer ${
+                            isActiveReplyTarget
+                              ? 'bg-[var(--app-accent-tint)] text-[var(--app-accent)]'
+                              : 'text-[#607286] hover:text-[var(--app-accent)] hover:bg-[#eff5ff]'
+                          }`}
+                        >
+                          <Reply className="w-3.5 h-3.5 shrink-0" strokeWidth={2.3} />
+                          <span>ตอบกลับ</span>
+                        </button>
+                      </div>
                     )}
                   </div>
-
-                  {!isEditing && viewerAccount && (
-                    <div className="mt-1.5 pl-1.5">
-                      <HeartLikeControl
-                        currentAccountId={viewerAccount.id}
-                        reactions={c.reactions}
-                        accountsMap={accountsMap}
-                        onToggleLike={() => onReactComment(c.id)}
-                        allowInspect={false}
-                        size="sm"
-                      />
-                    </div>
-                  )}
                 </div>
+              );
+            };
+
+            return (
+              <li key={rootComment.id}>
+                {renderCommentRow(rootComment, false)}
+                {replies.length > 0 && (
+                  <ul className="mt-2.5 ml-5 sm:ml-6 pl-3 sm:pl-3.5 border-l-2 border-[#dce7f5] space-y-2.5">
+                    {replies.map((reply) => (
+                      <li key={reply.id}>{renderCommentRow(reply, true)}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             );
           })}

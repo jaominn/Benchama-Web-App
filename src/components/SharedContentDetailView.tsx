@@ -24,6 +24,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Reply,
   Send,
   Share2,
   Star,
@@ -74,6 +75,7 @@ import {
   upsertPostFromCloud,
   type DiscussionPost,
   type PostAttachedCard,
+  type PostCommentReplyRef,
   type PostFileAttachment,
 } from '../lib/benchamaDiscussion';
 import {
@@ -162,6 +164,7 @@ export function SharedContentDetailView({
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showCommentTaskPicker, setShowCommentTaskPicker] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<PostCommentReplyRef | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
   const imgInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -219,6 +222,10 @@ export function SharedContentDetailView({
   }, [notice]);
 
   useEffect(() => {
+    setReplyingTo(null);
+  }, [kind, contentId]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
@@ -229,6 +236,10 @@ export function SharedContentDetailView({
         !showCommentTaskPicker &&
         !fallbackDetailTarget
       ) {
+        if (replyingTo) {
+          setReplyingTo(null);
+          return;
+        }
         onClose();
       }
     };
@@ -236,6 +247,7 @@ export function SharedContentDetailView({
     return () => window.removeEventListener('keydown', onKey);
   }, [
     onClose,
+    replyingTo,
     showShareModal,
     lightboxImage,
     isEditPostOpen,
@@ -396,6 +408,7 @@ export function SharedContentDetailView({
     if (e) e.preventDefault();
     if (!viewerAccount || !canSendComment) return;
     const cleanText = draftText.trim();
+    const activeReply = replyingTo;
 
     if (kind === 'post' && post) {
       const res = addPostComment({
@@ -406,6 +419,7 @@ export function SharedContentDetailView({
         fileAttachment: draftFile,
         attachedTaskId: draftTaskId,
         attachedCard: draftCard,
+        replyTo: activeReply,
       });
       if (res.ok) setPosts(res.posts);
     } else if (kind === 'task' && task) {
@@ -417,6 +431,7 @@ export function SharedContentDetailView({
         fileAttachment: draftFile,
         attachedTaskId: draftTaskId,
         attachedCard: draftCard,
+        replyTo: activeReply,
       });
       if (res.ok) setTasks(res.tasks);
     } else {
@@ -440,11 +455,14 @@ export function SharedContentDetailView({
     setDraftFile(null);
     setDraftTaskId(null);
     setDraftCard(null);
+    setReplyingTo(null);
     setShowAttachMenu(false);
     setDraftError(null);
-    window.setTimeout(() => {
-      commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 80);
+    if (!activeReply) {
+      window.setTimeout(() => {
+        commentsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }, 80);
+    }
   };
 
   const handleComposerKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -867,25 +885,25 @@ export function SharedContentDetailView({
                       )}
 
                       <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                        {viewerAccount ? (
-                          <HeartLikeControl
-                            currentAccountId={viewerAccount.id}
-                            reactions={post.reactions}
-                            accountsMap={accountsMap}
-                            ownerAccountId={post.createdByAccountId}
-                            onToggleLike={() =>
-                              setPosts(togglePostReaction(post.id, viewerAccount.id))
-                            }
-                            onOpenProfile={handleOpenProfile}
-                          />
-                        ) : (
-                          <span className="h-[36px] px-3 rounded-full bg-[#f4f7fb] inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] tabular-nums">
-                            <Heart weight="fill" className="w-[16px] h-[16px] text-[#ef4444]" />
-                            <span>{likeCount}</span>
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {viewerAccount ? (
+                            <HeartLikeControl
+                              currentAccountId={viewerAccount.id}
+                              reactions={post.reactions}
+                              accountsMap={accountsMap}
+                              ownerAccountId={post.createdByAccountId}
+                              onToggleLike={() =>
+                                setPosts(togglePostReaction(post.id, viewerAccount.id))
+                              }
+                              onOpenProfile={handleOpenProfile}
+                            />
+                          ) : (
+                            <span className="h-[36px] px-3 rounded-full bg-[#f4f7fb] inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] tabular-nums">
+                              <Heart weight="fill" className="w-[16px] h-[16px] text-[#ef4444]" />
+                              <span>{likeCount}</span>
+                            </span>
+                          )}
 
-                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={scrollToComments}
@@ -899,6 +917,7 @@ export function SharedContentDetailView({
                             <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
                             {post.comments.length > 0 && <span>{post.comments.length}</span>}
                           </button>
+
                           {viewerAccount && (
                             <button
                               type="button"
@@ -931,6 +950,13 @@ export function SharedContentDetailView({
                         accountsMap={accountsMap}
                         tasksMap={tasksMap}
                         hideComposer
+                        activeReplyCommentId={replyingTo?.commentId ?? null}
+                        onReplyComment={(target) => {
+                          setReplyingTo(target);
+                          window.requestAnimationFrame(() => {
+                            commentInputRef.current?.focus();
+                          });
+                        }}
                         onAddComment={(payload) => {
                           if (!viewerAccount) return;
                           const res = addPostComment({
@@ -941,6 +967,7 @@ export function SharedContentDetailView({
                             fileAttachment: payload.fileAttachment,
                             attachedTaskId: payload.attachedTaskId,
                             attachedCard: payload.attachedCard,
+                            replyTo: payload.replyTo,
                           });
                           if (res.ok) setPosts(res.posts);
                         }}
@@ -1337,6 +1364,13 @@ export function SharedContentDetailView({
                         accountsMap={accountsMap}
                         tasksMap={tasksMap}
                         hideComposer
+                        activeReplyCommentId={replyingTo?.commentId ?? null}
+                        onReplyComment={(target) => {
+                          setReplyingTo(target);
+                          window.requestAnimationFrame(() => {
+                            commentInputRef.current?.focus();
+                          });
+                        }}
                         onAddComment={(payload) => {
                           if (!viewerAccount) return;
                           const res = addTaskComment({
@@ -1347,6 +1381,7 @@ export function SharedContentDetailView({
                             fileAttachment: payload.fileAttachment,
                             attachedTaskId: payload.attachedTaskId,
                             attachedCard: payload.attachedCard,
+                            replyTo: payload.replyTo,
                           });
                           if (res.ok) setTasks(res.tasks);
                         }}
@@ -1550,6 +1585,35 @@ export function SharedContentDetailView({
               </>
             )}
 
+            {/* Active Reply context bar floating above capsule */}
+            {replyingTo && (
+              <div className="mb-2 flex items-center justify-between gap-2.5 rounded-[20px] bg-white/88 backdrop-blur-2xl border border-white/90 shadow-[0_8px_24px_rgba(15,23,42,0.1)] px-3.5 py-2 animate-benchama-card">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="w-7 h-7 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                    <Reply className="w-3.5 h-3.5" strokeWidth={2.4} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-bold text-[var(--app-accent)] truncate leading-tight">
+                      กำลังตอบกลับ {replyingTo.authorName}
+                    </p>
+                    {replyingTo.text && (
+                      <p className="text-[12px] text-[#5f7690] truncate leading-tight mt-0.5">
+                        {replyingTo.text}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyingTo(null)}
+                  aria-label="ยกเลิกการตอบกลับ"
+                  className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {/* Error or Pending attachments floating cleanly above capsule */}
             {(draftError || draftImage || draftFile || selectedDraftTask || draftCard) && (
               <div className="mb-2 flex items-center gap-2 flex-wrap px-1">
@@ -1667,7 +1731,11 @@ export function SharedContentDetailView({
                 }
                 onKeyDown={handleComposerKeyDown}
                 rows={1}
-                placeholder="เพิ่มความคิดเห็น... (พิมพ์ @ แท็กเพื่อน)"
+                placeholder={
+                  replyingTo
+                    ? `ตอบกลับ ${replyingTo.authorName}...`
+                    : 'เพิ่มความคิดเห็น... (พิมพ์ @ แท็กเพื่อน)'
+                }
                 maxLength={1000}
                 className="flex-1 min-w-0 max-h-[104px] py-[7px] px-1.5 bg-transparent text-[14.5px] text-[#1e293b] placeholder:text-[#64748b]/80 resize-none focus:outline-none leading-snug"
               />
