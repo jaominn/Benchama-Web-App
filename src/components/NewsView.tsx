@@ -745,12 +745,22 @@ export function FeaturedNewsPreviewCard({
       ? `${parsedDate.getFullYear()}.${String(parsedDate.getMonth() + 1).padStart(2, '0')}.${String(parsedDate.getDate()).padStart(2, '0')}`
       : null;
 
+  const trimmedSummary = current.summary?.trim() || '';
+  const showSummary = trimmedSummary.length > 0 && trimmedSummary !== current.title.trim();
+
   const sourceBadgeClass =
     current.source === 'pr'
       ? 'text-[#059669]'
       : current.source === 'council'
         ? 'text-[#b45309]'
         : 'text-[var(--app-accent)]';
+
+  const noImageToneGradient =
+    current.source === 'pr'
+      ? 'from-[#ecfdf5] via-[#f4fbf8] to-white'
+      : current.source === 'council'
+        ? 'from-[#fefce8] via-[#fffdf2] to-white'
+        : 'from-[#eef5ff] via-[#f6faff] to-white';
 
   return (
     <div className={`space-y-2.5 ${fillHeight ? 'md:h-full md:flex md:flex-col md:min-h-0' : ''}`}>
@@ -792,8 +802,10 @@ export function FeaturedNewsPreviewCard({
           }
           setDetailItem(current);
         }}
-        className={`benchama-card overflow-hidden select-none touch-pan-y cursor-pointer flex flex-col ${
-          fillHeight ? 'md:flex-1 md:min-h-0' : ''
+        className={`relative benchama-card overflow-hidden select-none touch-pan-y cursor-pointer flex flex-col ${
+          fillHeight
+            ? 'h-[352px] sm:h-[376px] md:h-auto md:flex-1 md:min-h-[344px]'
+            : 'h-[352px] sm:h-[376px] md:h-[396px] lg:h-[412px]'
         }`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -806,69 +818,76 @@ export function FeaturedNewsPreviewCard({
             : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-        {/* Animated slide body with standardized fixed dimensions */}
+        {/* Animated slide body with full-bleed image and bottom-up white gradient */}
         <div
           key={current.id}
-          className={`flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''} ${
+          className={`relative flex-1 min-h-0 flex flex-col justify-end overflow-hidden ${
             direction === 'prev'
               ? 'animate-benchama-news-prev'
               : 'animate-benchama-news-next'
           }`}
         >
-          {/* Standardized photo frame (flexes cleanly on md+ when fillHeight is enabled) */}
-          <div
-            className={`relative w-full ${
-              fillHeight
-                ? 'h-[208px] sm:h-[232px] md:h-auto md:flex-1 md:min-h-[160px]'
-                : 'h-[208px] sm:h-[232px] md:h-[258px] lg:h-[276px] shrink-0'
-            } bg-[#eef2f6] overflow-hidden`}
-          >
+          {/* Full-bleed background photo layer */}
+          <div className="absolute inset-0 bg-[#eef2f6]">
             {currentImages[0] ? (
-              <div className="absolute inset-0">
-                <NewsImage
-                  src={currentImages[0]}
-                  alt={current.title}
-                  className="w-full h-full object-cover object-center block"
-                />
-              </div>
+              <NewsImage
+                src={currentImages[0]}
+                alt={current.title}
+                className="w-full h-full object-cover object-center block"
+              />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-[#94a3b8]">
-                <Newspaper className="w-10 h-10" />
+              <div
+                className={`w-full h-full bg-gradient-to-br ${noImageToneGradient} flex items-center justify-center pb-28 text-[#94a3b8]/70`}
+              >
+                <Newspaper className="w-11 h-11" />
               </div>
             )}
 
-            {/* Floating capsule source badge (replaces top white strip) */}
-            <span
-              className={`absolute top-3 left-3 px-3 py-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.14)] text-[11.5px] font-bold leading-none inline-flex items-center max-w-[calc(100%-1.5rem)] truncate ${sourceBadgeClass}`}
-            >
-              {sourceLabel}
-            </span>
-
             {currentIsVideo && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
-                <span className="w-12 h-12 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center">
+              <div className="absolute inset-0 pb-24 flex items-center justify-center bg-black/12 pointer-events-none">
+                <span className="w-12 h-12 rounded-full bg-black/52 backdrop-blur-md text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] flex items-center justify-center">
                   <Play className="w-5 h-5 ml-0.5" />
                 </span>
               </div>
             )}
           </div>
 
-          {/* Standardized fixed-height text container so card never resizes */}
-          <div className="h-[130px] sm:h-[136px] px-5 pt-3 pb-2.5 flex flex-col gap-1.5 overflow-hidden shrink-0">
-            <p className="text-[12px] font-medium text-[#64748b] truncate shrink-0 h-[18px] leading-[18px]">
-              <span className="font-semibold text-[#313538]">{sourceLabel}</span>
-              {dateLabel && <span> · {dateLabel}</span>}
-              {currentIsVideo && <span> · วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}</span>}
-              {currentIsAlbum && <span> · {currentPhotoCount} รูป</span>}
-            </p>
+          {/* Floating capsule source badge */}
+          <span
+            className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.14)] text-[11px] font-bold leading-none inline-flex items-center max-w-[calc(100%-1.5rem)] truncate ${sourceBadgeClass}`}
+          >
+            {sourceLabel}
+          </span>
 
-            <h3 className="text-[16.5px] sm:text-[17.5px] font-bold text-[#14202c] leading-[1.35] line-clamp-2 shrink-0">
-              {current.title}
-            </h3>
+          {/* Silk-smooth optical white gradient + progressive frosted glass fade */}
+          <div className="relative z-10 pt-24 px-5 pb-2.5 benchama-smooth-white-fade">
+            <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-1 overflow-hidden">
+              {(dateLabel || currentIsVideo || currentIsAlbum) && (
+                <p className="text-[11.5px] font-medium text-[#64748b] truncate shrink-0 leading-[1.35]">
+                  {dateLabel && <span>{dateLabel}</span>}
+                  {currentIsVideo && (
+                    <span>
+                      {dateLabel ? ' · ' : ''}วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}
+                    </span>
+                  )}
+                  {currentIsAlbum && (
+                    <span>
+                      {dateLabel || currentIsVideo ? ' · ' : ''}{currentPhotoCount} รูป
+                    </span>
+                  )}
+                </p>
+              )}
 
-            <p className="text-[13.5px] sm:text-[14px] text-[#55697e] leading-[1.45] line-clamp-2">
-              {current.summary || ''}
-            </p>
+              <h3 className="text-[15.5px] sm:text-[16.5px] font-bold text-[#14202c] leading-[1.35] line-clamp-2 shrink-0">
+                {current.title}
+              </h3>
+
+              {showSummary && (
+                <p className="text-[13px] sm:text-[13.5px] text-[#475569] leading-[1.42] line-clamp-2">
+                  {trimmedSummary}
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
@@ -876,7 +895,7 @@ export function FeaturedNewsPreviewCard({
         {items.length > 1 && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
+            className="relative z-10 bg-white px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
           >
             {items.map((it, dotIdx) => (
               <button

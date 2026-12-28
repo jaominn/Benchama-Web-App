@@ -81,6 +81,7 @@ import {
   CARD_FOILS,
   CARD_STYLES,
   CARD_TEXTURES,
+  isBadgeOnlyCardFoil,
   resolveAppBgTexture,
   resolveAppLanguage,
   resolveAppTheme,
@@ -654,7 +655,10 @@ export function BenchamaIdTab({
       appTheme,
       appBgTexture,
       appLanguage,
-      cardFoil,
+      cardFoil:
+        isBadgeOnlyCardFoil(cardFoil) && !hasVerifiedCheckmarkBadge(activeAccount)
+          ? resolveCardFoil(activeAccount.profile.cardFoil)
+          : cardFoil,
       cardTexture,
       cardStyle,
       teacherRoleTitle,
@@ -2191,41 +2195,119 @@ export function BenchamaIdTab({
                   </div>
 
                   {/* 3. สีแวววาว BenchamaID */}
-                  <div className="pt-5 border-t border-slate-100">
-                    <p className="text-[15px] font-bold text-[#222831] mb-3 pl-0.5">
-                      สีบัตรแวววาว
-                    </p>
-                    <div className="flex flex-wrap gap-2.5">
-                      {CARD_FOILS.map((foil) => {
-                        const active = cardFoil === foil.id;
-                        return (
-                          <button
-                            key={foil.id}
-                            type="button"
-                            onClick={() => {
-                              setCardFoil(foil.id);
-                              setSavedNotice(null);
-                            }}
-                            aria-label={`สีแวววาว ${foil.label}`}
-                            aria-pressed={active}
-                            title={foil.label}
-                            className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] active:scale-[0.92] cursor-pointer hover:scale-105 ${
-                              active
-                                ? 'ring-2 ring-offset-2 ring-[#313538] scale-105'
-                                : ''
-                            }`}
-                            style={{ background: foil.swatchCss }}
-                          >
-                            {active ? (
-                              <Check
-                                className="w-4 h-4 text-[#24292f]"
-                                strokeWidth={3}
-                              />
-                            ) : null}
-                          </button>
-                        );
-                      })}
+                  <div className="pt-5 border-t border-slate-100 space-y-3.5">
+                    <div>
+                      <p className="text-[15px] font-bold text-[#222831] mb-3 pl-0.5">
+                        สีบัตรแวววาว
+                      </p>
+                      <div className="flex flex-wrap gap-2.5">
+                        {CARD_FOILS.filter((f) => !f.badgeOnly).map((foil) => {
+                          const active = cardFoil === foil.id;
+                          return (
+                            <button
+                              key={foil.id}
+                              type="button"
+                              onClick={() => {
+                                setCardFoil(foil.id);
+                                setSavedNotice(null);
+                              }}
+                              aria-label={`สีแวววาว ${foil.label}`}
+                              aria-pressed={active}
+                              title={foil.label}
+                              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] active:scale-[0.92] cursor-pointer hover:scale-105 ${
+                                active
+                                  ? 'ring-2 ring-offset-2 ring-[#313538] scale-105'
+                                  : ''
+                              }`}
+                              style={{ background: foil.swatchCss }}
+                            >
+                              {active ? (
+                                <Check
+                                  className="w-4 h-4 text-[#24292f]"
+                                  strokeWidth={3}
+                                />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+
+                    {/* Exclusive card foils for verified checkmark accounts */}
+                    {(() => {
+                      const exclusiveFoils = CARD_FOILS.filter((f) => f.badgeOnly);
+                      if (exclusiveFoils.length === 0) return null;
+                      const unlocked = hasVerifiedCheckmarkBadge(account);
+                      return (
+                        <div className="rounded-[20px] bg-[#f4f8ff] border border-[#dbeafe] p-3.5">
+                          <div className="flex items-center justify-between gap-2 mb-2.5">
+                            <p className="text-[13px] font-bold text-[#1e3a8a] flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 text-[#2563eb] shrink-0" />
+                              <span>
+                                {t(
+                                  'ธีมการ์ดเฉพาะบัญชีที่มีติ๊กถูก',
+                                  'Verified Account Exclusive'
+                                )}
+                              </span>
+                            </p>
+                            {!unlocked && (
+                              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#64748b] shrink-0">
+                                <Lock className="w-3 h-3" />
+                                <span>{t('เฉพาะบัญชีติ๊กถูก', 'Verified only')}</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2.5">
+                            {exclusiveFoils.map((foil) => {
+                              const active = cardFoil === foil.id;
+                              return (
+                                <button
+                                  key={foil.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    if (!unlocked) return;
+                                    setCardFoil(foil.id);
+                                    setSavedNotice(null);
+                                  }}
+                                  aria-label={`สีแวววาวพิเศษ ${foil.label}`}
+                                  aria-pressed={active}
+                                  title={
+                                    unlocked
+                                      ? foil.label
+                                      : 'เฉพาะบัญชีที่มีเครื่องหมายติ๊กถูกยืนยัน'
+                                  }
+                                  className={`group flex items-center gap-2.5 pr-3.5 pl-1.5 py-1.5 rounded-full border-2 transition-all ${
+                                    unlocked
+                                      ? active
+                                        ? 'border-[#2563eb] bg-white shadow-[0_4px_12px_rgba(37,99,235,0.16)] cursor-pointer active:scale-[0.97]'
+                                        : 'border-white/90 bg-white/80 hover:bg-white cursor-pointer active:scale-[0.97]'
+                                      : 'border-transparent bg-white/55 opacity-60 cursor-not-allowed'
+                                  }`}
+                                >
+                                  <span
+                                    className="relative w-8 h-8 rounded-full flex items-center justify-center shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] shrink-0"
+                                    style={{ background: foil.swatchCss }}
+                                  >
+                                    {active ? (
+                                      <Check
+                                        className="w-3.5 h-3.5 text-[#1e293b]"
+                                        strokeWidth={3}
+                                      />
+                                    ) : !unlocked ? (
+                                      <Lock className="w-3.5 h-3.5 text-[#1e293b]/80" />
+                                    ) : null}
+                                  </span>
+                                  <span className="text-[12.5px] font-semibold text-[#1e293b] whitespace-nowrap">
+                                    {foil.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* 4. ภาพพื้นหลัง BenchamaID (ปกหน้า / ปกหลัง) */}

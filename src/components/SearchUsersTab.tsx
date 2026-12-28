@@ -430,7 +430,7 @@ function NewsMasonryPinCard({
             )}
 
             <span
-              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-[10.5px] font-bold shadow-[0_1px_6px_rgba(15,23,42,0.1)] truncate ${
+              className={`absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-md text-[11px] font-bold leading-none shadow-[0_1px_6px_rgba(15,23,42,0.1)] truncate ${
                 isVideo || isAlbum ? 'max-w-[calc(100%-5.75rem)]' : 'max-w-[calc(100%-1.25rem)]'
               } ${badgeColor}`}
             >
@@ -450,21 +450,21 @@ function NewsMasonryPinCard({
               </span>
             )}
 
-            {/* Soft white gradient fade rising from the bottom with caption inside */}
-            <div className="absolute inset-x-0 bottom-0 pt-14 pb-3 px-3.5 bg-gradient-to-t from-white via-white/92 via-55% to-transparent flex items-end justify-between gap-2 pointer-events-none">
+            {/* Silk-smooth optical white gradient + progressive frosted glass melt */}
+            <div className="absolute inset-x-0 bottom-0 pt-20 pb-3 px-3.5 benchama-smooth-white-fade--compact flex items-end justify-between gap-2 pointer-events-none">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1e293b] leading-snug line-clamp-2">
+                <p className="text-[13.5px] sm:text-[14px] font-bold text-[#14202c] leading-[1.35] line-clamp-2">
                   {item.title}
                 </p>
                 {showSummary && (
-                  <p className="text-[11px] sm:text-[11.5px] text-[#475569] leading-snug line-clamp-1">
+                  <p className="text-[12px] text-[#475569] leading-[1.4] line-clamp-1">
                     {trimmedSummary}
                   </p>
                 )}
               </div>
               <span
                 aria-hidden="true"
-                className="w-7 h-7 -mr-1 rounded-full bg-white/75 text-[#475569] flex items-center justify-center shrink-0"
+                className="w-7 h-7 -mr-1 rounded-full bg-white/80 text-[#475569] flex items-center justify-center shrink-0"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </span>
@@ -1108,9 +1108,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   className="-mx-5 sm:-mx-6 md:-mx-8 overflow-x-auto benchama-no-scrollbar pt-2 pb-4 -mt-0.5 -mb-2.5 px-5 sm:px-6 md:px-8"
                   style={{
                     WebkitMaskImage:
-                      'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.28) 12px, rgba(0,0,0,0.72) 26px, #000 42px, #000 calc(100% - 42px), rgba(0,0,0,0.72) calc(100% - 26px), rgba(0,0,0,0.28) calc(100% - 12px), transparent 100%)',
+                      'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.08) 7px, rgba(0,0,0,0.28) 16px, rgba(0,0,0,0.62) 26px, rgba(0,0,0,0.9) 36px, #000 46px, #000 calc(100% - 46px), rgba(0,0,0,0.9) calc(100% - 36px), rgba(0,0,0,0.62) calc(100% - 26px), rgba(0,0,0,0.28) calc(100% - 16px), rgba(0,0,0,0.08) calc(100% - 7px), transparent 100%)',
                     maskImage:
-                      'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.28) 12px, rgba(0,0,0,0.72) 26px, #000 42px, #000 calc(100% - 42px), rgba(0,0,0,0.72) calc(100% - 26px), rgba(0,0,0,0.28) calc(100% - 12px), transparent 100%)',
+                      'linear-gradient(to right, transparent 0px, rgba(0,0,0,0.08) 7px, rgba(0,0,0,0.28) 16px, rgba(0,0,0,0.62) 26px, rgba(0,0,0,0.9) 36px, #000 46px, #000 calc(100% - 46px), rgba(0,0,0,0.9) calc(100% - 36px), rgba(0,0,0,0.62) calc(100% - 26px), rgba(0,0,0,0.28) calc(100% - 16px), rgba(0,0,0,0.08) calc(100% - 7px), transparent 100%)',
                   }}
                 >
                   <div className="flex items-stretch gap-3 w-max">

@@ -177,7 +177,7 @@
         "cardBgDataUrl": { "type": "string", "maxLength": 320000 },
         "cardBackBgDataUrl": { "type": "string", "maxLength": 320000 },
         "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter", "benchamagold", "royal", "benchamaroyal", "obsidian", "nebula", "white"] },
-        "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral", "hologram", "velvet", "prism"] },
+        "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral", "hologram", "velvet", "prism", "benchamabluegold"] },
         "cardTexture": { "type": "string", "enum": ["dots", "smooth", "grid", "waves", "hologram", "linen", "diamond"] },
         "cardStyle": { "type": "string", "enum": ["classic", "ticket", "receipt", "minimal", "frame"] },
         "shareBgMode": { "type": "string", "enum": ["gradient", "pastel", "dark", "transparent", "custom"] },

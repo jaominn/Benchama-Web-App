@@ -515,7 +515,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
       : isReceipt
         ? 'px-6 pt-6 pb-9'
         : isStub
-          ? 'px-7 py-6'
+          ? 'px-7 pt-5 pb-6'
           : isStamp
             ? 'px-7 py-7'
             : 'p-6';
@@ -573,14 +573,6 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
       />
       <div className="student-id-beam absolute inset-y-0 -left-1/3 w-1/2 opacity-75" />
 
-      {/* Dashed tear-off perforation line aligned with side notches on Stub Pass */}
-      {isStub && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-[18px] right-[18px] top-[68%] border-t-[1.5px] border-dashed border-[#334155]/30 z-[6]"
-        />
-      )}
-
       {/* Subtle delicate inner postage frame on Stamp card */}
       {isStamp && (
         <div
@@ -621,7 +613,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
             : ''
         }`}
       >
-        <div className={`${depthSmClass} flex items-center justify-between gap-3 mb-5`}>
+        <div className={`${depthSmClass} flex items-center justify-between gap-3 ${isStub ? 'mb-3.5' : 'mb-5'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <BenchamaEmblem className="h-10 w-auto shrink-0 drop-shadow-[0_4px_10px_rgba(255,193,7,0.24)]" />
             <div className="min-w-0">
@@ -670,10 +662,12 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
         </div>
 
         <div
-          className={`${depthSmClass} mt-5 pt-4 ${
-            isReceipt
-              ? 'border-t-2 border-dashed border-black/30'
-              : 'border-t border-black/30'
+          className={`${depthSmClass} ${
+            isStub
+              ? 'mt-4 pt-3.5 border-t-[1.5px] border-dashed border-[#334155]/35'
+              : isReceipt
+                ? 'mt-5 pt-4 border-t-2 border-dashed border-black/30'
+                : 'mt-5 pt-4 border-t border-black/30'
           }`}
         >
           <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
@@ -739,13 +733,6 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
       <div className={`student-id-sheen absolute inset-0 ${backOverlayRadiusClass}`} />
       <div className="student-id-beam absolute inset-y-0 -left-1/3 w-1/2" />
 
-      {isStub && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-[18px] right-[18px] top-[68%] border-t-[1.5px] border-dashed border-[#334155]/30 z-[6]"
-        />
-      )}
-
       {isStamp && (
         <div
           aria-hidden="true"
@@ -763,7 +750,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
         </p>
         <div
           className={`mt-4 w-24 ${
-            isReceipt
+            isReceipt || isStub
               ? 'border-t-2 border-dashed border-black/30'
               : 'h-[1px] bg-black/30'
           }`}

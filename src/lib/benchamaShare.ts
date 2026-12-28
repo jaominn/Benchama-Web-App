@@ -192,6 +192,14 @@ export const FOIL_PALETTES: Record<CardFoilId, FoilPalette> = {
     rimStops: ['#b45309', '#f59e0b', '#fef08a', '#f97316'],
     accent: '#b45309',
   },
+  benchamabluegold: {
+    baseA: '#bae6fd',
+    baseB: '#f8fbff',
+    baseC: '#fef08a',
+    bgStops: ['#2563eb', '#38bdf8', '#fde047', '#f59e0b'],
+    rimStops: ['#2563eb', '#38bdf8', '#fde047', '#f59e0b'],
+    accent: '#1d4ed8',
+  },
 };
 
 export function buildPublicCardSnapshot(
@@ -724,7 +732,8 @@ function buildCardShapePath(
   y: number,
   w: number,
   h: number,
-  style: CardStyleId
+  style: CardStyleId,
+  stubNotchY?: number
 ): void {
   if (style === 'ticket') {
     const toothDepth = 16;
@@ -778,10 +787,10 @@ function buildCardShapePath(
   }
 
   if (style === 'minimal') {
-    // Stub Pass: rounded rectangle with semicircular tear notches on left & right at 68% height
+    // Stub Pass: rounded rectangle with semicircular tear notches on left & right aligned with divider
     const r = 52;
     const nr = 30;
-    const ny = y + h * 0.68;
+    const ny = stubNotchY ?? y + h * 0.7;
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.lineTo(x + w - r, y);
@@ -954,88 +963,32 @@ function drawCardTexture(
       ctx.stroke();
     }
   } else if (texture === 'hologram') {
-    const holo = ctx.createLinearGradient(x, y, x + w, y + h);
-    holo.addColorStop(0, 'rgba(125, 211, 252, 0.2)');
-    holo.addColorStop(0.24, 'rgba(196, 181, 253, 0.22)');
-    holo.addColorStop(0.48, 'rgba(253, 186, 212, 0.2)');
-    holo.addColorStop(0.72, 'rgba(254, 240, 138, 0.18)');
-    holo.addColorStop(1, 'rgba(153, 246, 228, 0.2)');
-    ctx.fillStyle = holo;
+    // Soft, faint translucent brushed sheen
+    const veil = ctx.createLinearGradient(x, y, x + w, y + h);
+    veil.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
+    veil.addColorStop(0.28, 'rgba(224, 242, 254, 0.11)');
+    veil.addColorStop(0.54, 'rgba(255, 255, 255, 0.14)');
+    veil.addColorStop(0.78, 'rgba(254, 249, 195, 0.09)');
+    veil.addColorStop(1, 'rgba(255, 255, 255, 0.04)');
+    ctx.fillStyle = veil;
     ctx.fillRect(x, y, w, h);
-    const sheen = ctx.createLinearGradient(x + w * 0.15, y, x + w * 0.75, y + h);
-    sheen.addColorStop(0, 'rgba(255,255,255,0)');
-    sheen.addColorStop(0.46, 'rgba(255,255,255,0.34)');
-    sheen.addColorStop(0.54, 'rgba(224,242,254,0.16)');
-    sheen.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 1;
-    for (let i = -h; i < w + h; i += 10) {
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+    ctx.lineWidth = 1.1;
+    for (let i = -h; i < w + h; i += 9) {
       ctx.beginPath();
       ctx.moveTo(x + i, y);
-      ctx.lineTo(x + i + h, y + h);
+      ctx.lineTo(x + i + h * 0.55, y + h);
       ctx.stroke();
     }
-  } else if (texture === 'linen') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.lineWidth = 1;
-    for (let lx = x; lx < x + w; lx += 8) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 2;
+    for (let i = -h; i < w + h; i += 23) {
       ctx.beginPath();
-      ctx.moveTo(lx, y);
-      ctx.lineTo(lx, y + h);
+      ctx.moveTo(x + i, y);
+      ctx.lineTo(x + i + h * 0.55, y + h);
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(30,41,59,0.035)';
-    for (let ly = y; ly < y + h; ly += 8) {
-      ctx.beginPath();
-      ctx.moveTo(x, ly);
-      ctx.lineTo(x + w, ly);
-      ctx.stroke();
-    }
-    const linenGlow = ctx.createLinearGradient(x, y, x + w, y + h);
-    linenGlow.addColorStop(0, 'rgba(255,255,255,0.16)');
-    linenGlow.addColorStop(0.5, 'rgba(255,252,240,0.04)');
-    linenGlow.addColorStop(1, 'rgba(255,255,255,0.2)');
-    ctx.fillStyle = linenGlow;
-    ctx.fillRect(x, y, w, h);
-  } else if (texture === 'diamond') {
-    const size = 44;
-    for (let gy = y - size; gy < y + h + size; gy += size) {
-      for (let gx = x - size; gx < x + w + size; gx += size) {
-        const cx = gx + size / 2;
-        const cy = gy + size / 2;
-        const half = size / 2;
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        ctx.beginPath();
-        ctx.moveTo(cx, gy);
-        ctx.lineTo(cx + half, cy);
-        ctx.lineTo(cx, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(186,230,253,0.1)';
-        ctx.beginPath();
-        ctx.moveTo(cx, gy);
-        ctx.lineTo(gx, cy);
-        ctx.lineTo(cx, cy);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(15,23,42,0.035)';
-        ctx.beginPath();
-        ctx.moveTo(cx, cy + half);
-        ctx.lineTo(cx + half, cy);
-        ctx.lineTo(cx, cy);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    const sparkle = ctx.createLinearGradient(x, y, x + w, y + h);
-    sparkle.addColorStop(0, 'rgba(255,255,255,0.04)');
-    sparkle.addColorStop(0.48, 'rgba(255,255,255,0.28)');
-    sparkle.addColorStop(0.65, 'rgba(224,242,254,0.16)');
-    sparkle.addColorStop(1, 'rgba(255,255,255,0.22)');
-    ctx.fillStyle = sparkle;
-    ctx.fillRect(x, y, w, h);
   }
   ctx.restore();
 }
@@ -1215,10 +1168,13 @@ export async function renderShareCardImage916(
   }
 
   // Card geometry centered cleanly inside 9:16 frame
+  const isStub = style === 'minimal';
   const cardW = 900;
   const padX = isTicket ? 78 : isReceipt ? 64 : 62;
-  const padTop = 62;
+  const padTop = isStub ? 50 : 62;
   const padBottom = isReceipt ? 92 : 66;
+  const headerStep = isStub ? 118 : 136;
+  const avatarDividerGap = isStub ? 40 : 52;
   const syncCode = formatRoomSyncCode(account.profile, account.handle);
   const classroom = formatClassLabel(account.profile, account.handle);
   const bioText = snapshot.bio || 'ยังไม่ได้เพิ่มคำอธิบายโปรไฟล์';
@@ -1233,10 +1189,11 @@ export async function renderShareCardImage916(
 
   const cardH = Math.max(
     640,
-    padTop + 98 + 48 + 206 + 48 + 34 + bioHeight + metaExtraH + padBottom
+    padTop + headerStep + 196 + avatarDividerGap + 36 + bioHeight + metaExtraH + padBottom
   );
   const cardX = (W - cardW) / 2;
   const cardY = (H - cardH) / 2 - 16;
+  const stubDividerY = cardY + padTop + headerStep + 196 + avatarDividerGap;
 
   // Soft 2D ground shadow underneath card (same clean look as 3D view)
   ctx.save();
@@ -1274,7 +1231,7 @@ export async function renderShareCardImage916(
 
   // Clip to card shape
   ctx.save();
-  buildCardShapePath(ctx, cardX, cardY, cardW, cardH, style);
+  buildCardShapePath(ctx, cardX, cardY, cardW, cardH, style, isStub ? stubDividerY : undefined);
   ctx.clip();
 
   // Base pearlescent surface
@@ -1328,20 +1285,6 @@ export async function renderShareCardImage916(
   ctx.fillStyle = beamGrad;
   ctx.fillRect(cardX, cardY, cardW, cardH);
   ctx.restore();
-
-  // Stub Pass dashed tear-off perforation line between the side notches
-  if (style === 'minimal') {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(51,65,85,0.32)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([12, 10]);
-    const ny = cardY + cardH * 0.68;
-    ctx.beginPath();
-    ctx.moveTo(cardX + 38, ny);
-    ctx.lineTo(cardX + cardW - 38, ny);
-    ctx.stroke();
-    ctx.restore();
-  }
 
   // Postage Stamp delicate inner dashed frame
   if (style === 'frame') {
@@ -1405,7 +1348,7 @@ export async function renderShareCardImage916(
     ctx.fillText(classroom, contentX + innerW, cursorY + 46);
   }
 
-  cursorY += 136;
+  cursorY += headerStep;
 
   // Avatar circle
   const avatarR = 98;
@@ -1579,14 +1522,14 @@ export async function renderShareCardImage916(
   ctx.font = `500 32px ${fontStack}`;
   ctx.fillText(`@${snapshot.handle}`, textX, avatarCy + 32);
 
-  cursorY += avatarR * 2 + 52;
+  cursorY += avatarR * 2 + avatarDividerGap;
 
-  // Divider (dashed for receipt, solid soft line otherwise)
+  // Divider (dashed for receipt & stub pass, solid soft line otherwise)
   ctx.save();
   ctx.beginPath();
-  if (isReceipt) {
+  if (isReceipt || isStub) {
     ctx.setLineDash([14, 10]);
-    ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+    ctx.strokeStyle = isStub ? 'rgba(51,65,85,0.34)' : 'rgba(0,0,0,0.30)';
     ctx.lineWidth = 3.5;
   } else {
     ctx.strokeStyle = 'rgba(0,0,0,0.30)';

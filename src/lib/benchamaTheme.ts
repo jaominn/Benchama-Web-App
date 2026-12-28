@@ -31,16 +31,15 @@ export type CardFoilId =
   | 'coral'
   | 'hologram'
   | 'velvet'
-  | 'prism';
+  | 'prism'
+  | 'benchamabluegold';
 
 export type CardTextureId =
   | 'dots'
   | 'smooth'
   | 'grid'
   | 'waves'
-  | 'hologram'
-  | 'linen'
-  | 'diamond';
+  | 'hologram';
 export type CardStyleId = 'classic' | 'ticket' | 'receipt' | 'minimal' | 'frame';
 
 export interface ThemePreferences {
@@ -235,6 +234,13 @@ export const CARD_FOILS: Array<{
     swatchCss:
       'linear-gradient(135deg, #b45309 0%, #f59e0b 32%, #fef08a 58%, #fb7185 84%, #f97316 100%)',
   },
+  {
+    id: 'benchamabluegold',
+    label: 'ฟ้า-เหลือง เบญจมฯ',
+    swatchCss:
+      'linear-gradient(135deg, #2563eb 0%, #38bdf8 34%, #e0f2fe 54%, #fef08a 78%, #facc15 100%)',
+    badgeOnly: true,
+  },
 ];
 
 export const CARD_TEXTURES: Array<{
@@ -246,8 +252,6 @@ export const CARD_TEXTURES: Array<{
   { id: 'grid', label: 'ตารางมินิมอล' },
   { id: 'waves', label: 'คลื่นฟอยล์' },
   { id: 'hologram', label: 'โฮโลแกรม' },
-  { id: 'linen', label: 'ผ้าลินิน' },
-  { id: 'diamond', label: 'เพชรเหลี่ยม' },
 ];
 
 export const CARD_STYLES: Array<{
@@ -291,6 +295,10 @@ export function resolveCardFoil(foil?: string | null): CardFoilId {
   return CARD_FOILS.some((f) => f.id === foil)
     ? (foil as CardFoilId)
     : DEFAULT_THEME_PREFS.cardFoil;
+}
+
+export function isBadgeOnlyCardFoil(foil?: string | null): boolean {
+  return CARD_FOILS.some((f) => f.id === foil && Boolean(f.badgeOnly));
 }
 
 export function resolveCardTexture(texture?: string | null): CardTextureId {

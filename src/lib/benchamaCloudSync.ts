@@ -70,6 +70,7 @@ const VALID_CARD_FOILS = new Set([
   'hologram',
   'velvet',
   'prism',
+  'benchamabluegold',
 ]);
 const VALID_CARD_TEXTURES = new Set([
   'dots',
@@ -77,8 +78,6 @@ const VALID_CARD_TEXTURES = new Set([
   'grid',
   'waves',
   'hologram',
-  'linen',
-  'diamond',
 ]);
 const VALID_CARD_STYLES = new Set(['classic', 'ticket', 'receipt', 'minimal', 'frame']);
 const VALID_ATTENDANCE_STATUSES = new Set([

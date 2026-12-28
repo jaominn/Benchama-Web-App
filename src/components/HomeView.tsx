@@ -438,7 +438,7 @@ export function HomeView({
       const maskEnd = scrollMaskOverride?.end ?? baseMask.end;
       const maskGradient = maskDisabled
         ? undefined
-        : `linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + ${maskStart}), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.42)), #000 calc(env(safe-area-inset-top, 0px) + ${maskEnd}), #000 calc(100% - env(safe-area-inset-bottom, 0px) - 6.0rem), rgba(0, 0, 0, 0.4) calc(100% - env(safe-area-inset-bottom, 0px) - 3.6rem), transparent 100%)`;
+        : `linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + ${maskStart}), rgba(0, 0, 0, 0.08) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.18)), rgba(0, 0, 0, 0.32) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.42)), rgba(0, 0, 0, 0.72) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.70)), rgba(0, 0, 0, 0.94) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.88)), #000 calc(env(safe-area-inset-top, 0px) + ${maskEnd}), #000 calc(100% - env(safe-area-inset-bottom, 0px) - 6.4rem), rgba(0, 0, 0, 0.92) calc(100% - env(safe-area-inset-bottom, 0px) - 5.4rem), rgba(0, 0, 0, 0.68) calc(100% - env(safe-area-inset-bottom, 0px) - 4.2rem), rgba(0, 0, 0, 0.34) calc(100% - env(safe-area-inset-bottom, 0px) - 2.9rem), rgba(0, 0, 0, 0.1) calc(100% - env(safe-area-inset-bottom, 0px) - 1.5rem), transparent 100%)`;
 
       return (
     <div className="relative h-dvh w-full benchama-backdrop flex flex-col overflow-hidden">

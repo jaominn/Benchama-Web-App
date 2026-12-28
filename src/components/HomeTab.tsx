@@ -65,6 +65,7 @@ import {
   type ClassScheduleEntry,
 } from '../lib/benchamaSchedule';
 import { ActivityHistoryModal } from './ActivityOverviewCard';
+import { AddToHomeScreenBanner } from './AddToHomeScreenBanner';
 import { BenchamaEmblem } from './BenchamaHeader';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { NotificationBellButton } from './NotificationsCenter';
@@ -579,6 +580,9 @@ export function HomeTab({
         className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-4 md:space-y-5"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.25rem)' }}
       >
+        {/* Add to Home Screen bar (auto-hidden when already opened from Home Screen) */}
+        <AddToHomeScreenBanner />
+
         {/* Top Priority: Official Announcements (hidden when empty) */}
         {announcements.length > 0 && (
           <section className="space-y-2.5" aria-label={t('ประกาศทางการ', 'Official Announcements')}>

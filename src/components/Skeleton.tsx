@@ -35,27 +35,26 @@ export function SkeletonList({ count = 3 }: { count?: number }) {
 export function NewsHeroSkeleton({ fillHeight = false }: { fillHeight?: boolean }) {
   return (
     <div
-      className={`benchama-card overflow-hidden flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''}`}
+      className={`relative benchama-card overflow-hidden flex flex-col ${
+        fillHeight
+          ? 'h-[352px] sm:h-[376px] md:h-auto md:flex-1 md:min-h-[344px]'
+          : 'h-[352px] sm:h-[376px] md:h-[396px] lg:h-[412px]'
+      }`}
       aria-busy="true"
       aria-label="กำลังโหลดข่าวสาร"
     >
-      <div
-        className={`relative w-full ${
-          fillHeight
-            ? 'h-[208px] sm:h-[232px] md:h-auto md:flex-1 md:min-h-[160px]'
-            : 'h-[208px] sm:h-[232px] md:h-[258px] lg:h-[276px]'
-        } benchama-shimmer`}
-      >
-        <div className="absolute top-3 left-3 h-6 w-24 rounded-full bg-white/75" />
+      <div className="relative flex-1 min-h-0 flex flex-col justify-end benchama-shimmer">
+        <div className="absolute top-3 left-3 h-6 w-24 rounded-full bg-white/80" />
+        <div className="relative z-10 pt-24 px-5 pb-2.5 benchama-smooth-white-fade">
+          <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-2">
+            <SkeletonLine className="h-3 w-24" />
+            <SkeletonLine className="h-4.5 w-4/5" />
+            <SkeletonLine className="h-4.5 w-3/5" />
+            <SkeletonLine className="h-3 w-full" />
+          </div>
+        </div>
       </div>
-      <div className="h-[130px] sm:h-[136px] px-5 pt-3 pb-2.5 flex flex-col gap-2 shrink-0">
-        <SkeletonLine className="h-3 w-32" />
-        <SkeletonLine className="h-4.5 w-4/5" />
-        <SkeletonLine className="h-4.5 w-3/5" />
-        <SkeletonLine className="h-3 w-full mt-1" />
-        <SkeletonLine className="h-3 w-2/3" />
-      </div>
-      <div className="px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0">
+      <div className="bg-white px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0">
         <SkeletonLine className="h-1.5 w-5" />
         <SkeletonLine className="h-1.5 w-1.5" />
         <SkeletonLine className="h-1.5 w-1.5" />

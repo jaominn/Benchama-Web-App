@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isValidCardFoil(val) {
-      return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral', 'hologram', 'velvet', 'prism'];
+      return val in ['aurora', 'ocean', 'sakura', 'gold', 'emerald', 'lavender', 'sunset', 'silver', 'teal', 'coral', 'hologram', 'velvet', 'prism', 'benchamabluegold'];
     }
 
     function isValidCardTexture(val) {

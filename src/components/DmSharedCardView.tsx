@@ -209,9 +209,9 @@ export function DmSharedCardBubble({
       >
         <div
           data-foil={foilId}
-          className={`student-id-surface student-id-surface--front relative overflow-hidden p-4 ${shapeCls} ${
-            isTicket || isReceipt ? 'px-5' : ''
-          }`}
+          className={`student-id-surface student-id-surface--front relative overflow-hidden ${
+            isStub ? 'px-4 pt-3.5 pb-4' : 'p-4'
+          } ${shapeCls} ${isTicket || isReceipt ? 'px-5' : ''}`}
         >
           {bgUrl && (
             <>
@@ -234,7 +234,7 @@ export function DmSharedCardBubble({
 
           <div className="relative z-10">
             {/* Top row */}
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className={`flex items-center justify-between gap-2 ${isStub ? 'mb-2.5' : 'mb-3'}`}>
               <div className="flex items-center gap-1.5 min-w-0">
                 <BenchamaEmblem className="h-6 w-auto shrink-0" />
                 <span className="text-[11.5px] font-bold text-[#1f262e] leading-none truncate">
@@ -275,7 +275,13 @@ export function DmSharedCardBubble({
             </div>
 
             {/* Star count & bio */}
-            <div className="mt-3 pt-2.5 border-t border-[#d4e6ff]/90 flex items-start justify-between gap-2">
+            <div
+              className={`${
+                isStub
+                  ? 'mt-2.5 pt-2.5 border-t-[1.5px] border-dashed border-[#334155]/35'
+                  : 'mt-3 pt-2.5 border-t border-[#d4e6ff]/90'
+              } flex items-start justify-between gap-2`}
+            >
               <p className="text-[12.5px] leading-snug text-[#3d4d5e] line-clamp-2 flex-1 min-w-0">
                 {!isStarsHiddenAccount(liveAccount ?? handle) && (
                   <span className="inline-flex items-center gap-1 align-middle mr-1.5 px-2 py-[2px] -translate-y-[0.5px] rounded-full bg-[#b9d4f7]/65 text-[#173056] font-bold text-[12px] leading-tight tabular-nums">
