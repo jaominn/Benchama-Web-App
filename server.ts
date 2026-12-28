@@ -2018,6 +2018,7 @@ async function startServer() {
         middlewareMode: true,
         hmr: false,
         ws: false,
+        allowedHosts: true,
       },
       appType: 'spa',
     });

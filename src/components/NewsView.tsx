@@ -1007,69 +1007,9 @@ export function HomeNewsSection({
 }: {
   onOpenSource: (source: NewsSource) => void;
 }) {
-  const { t } = useAppLanguage();
   return (
-    <section className="space-y-3 md:h-full md:flex md:flex-col md:min-h-0 md:space-y-0">
+    <section className="md:h-full md:flex md:flex-col md:min-h-0">
       <FeaturedNewsPreviewCard fillHeight onOpenSource={onOpenSource} />
-
-      <div className="md:hidden grid grid-cols-2 gap-3 pt-0.5">
-        <button
-          type="button"
-          onClick={() => onOpenSource('school')}
-          className="benchama-capsule h-[62px] pl-[9px] pr-3.5 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
-        >
-          <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-            <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-bold text-[#2b3036] leading-tight truncate">
-              {t('ข่าวสารเบญจม', 'School News')}
-            </span>
-            <span className="block text-[11px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-              {t('เพจโรงเรียน', 'Official page')}
-            </span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenSource('council')}
-          className="benchama-capsule h-[62px] pl-[9px] pr-3.5 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
-        >
-          <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
-            <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-bold text-[#2b3036] leading-tight truncate">
-              {t('สภานักเรียนฯ', 'Council')}
-            </span>
-            <span className="block text-[11px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-              {t('กิจกรรมนักเรียน', 'Student council')}
-            </span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenSource('pr')}
-          className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
-              <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                {t('ข่าวสารประชาสัมพันธ์', 'Public Relations')}
-              </p>
-              <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-                {t('งานประชาสัมพันธ์ โรงเรียนเบญจมราชูทิศ', 'Benchamarachuthit PR Club')}
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-        </button>
-      </div>
     </section>
   );
 }
