@@ -82,14 +82,24 @@ function formatTeacherLabel(teacher?: string): string {
   return `ครู${clean}`;
 }
 
-function getTimeGreeting(now: Date, lang: 'th' | 'en' = 'th'): string {
+function getTimeGreeting(
+  now: Date,
+  lang: 'th' | 'en' = 'th',
+  isHolidayOrWeekend = false
+): string {
   const minutes = now.getHours() * 60 + now.getMinutes();
   // 05:30 (330) - 08:30 (510)
   if (minutes >= 330 && minutes <= 510)
     return lang === 'en' ? 'Good morning!' : 'สวัสดีตอนเช้าอันสดใส!';
   // 08:31 (511) - 12:00 (720)
-  if (minutes >= 511 && minutes <= 720)
+  if (minutes >= 511 && minutes <= 720) {
+    if (isHolidayOrWeekend) {
+      return lang === 'en'
+        ? 'Happy relaxing holiday!'
+        : 'สวัสดี! วันหยุดที่แสนสุขสบาย';
+    }
     return lang === 'en' ? 'Have a great class!' : 'สวัสดี! เรียนให้สนุกนะ!';
+  }
   // 12:01 (721) - 17:29 (1049)
   if (minutes >= 721 && minutes < 1050)
     return lang === 'en' ? 'Good afternoon!' : 'สวัสดีตอนบ่าย!';
@@ -509,7 +519,11 @@ export function HomeTab({
               </div>
             </div>
             <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
-              {getTimeGreeting(now, lang)}{' '}
+              {getTimeGreeting(
+                now,
+                lang,
+                !attendanceVisibility.show || todayRecord?.status === 'holiday'
+              )}{' '}
               <span className="inline-flex items-center gap-1.5 align-baseline">
                 <span>{displayName}</span>
                 <span className="pointer-events-auto inline-flex items-center">

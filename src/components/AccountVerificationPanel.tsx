@@ -343,6 +343,8 @@ export function AccountVerificationPanel({
           <ul className="text-[12.5px] text-[#334155] space-y-1 list-disc pl-4 leading-relaxed">
             <li>{t('เปลี่ยนข้อความรหัส BJM0R00C ที่แสดงบนบัตรได้อิสระ (ข้อมูลห้องเรียนยังซิงค์ตามรหัสเดิม)', 'Customize BJM0R00C display code on card (syncs using original room code)')}</li>
             <li>{t('กำหนดแสดง/ซ่อนเหรียญตราหลังชื่อ และเปิด/ปิดเมนูดูเหรียญตราบนโปรไฟล์', 'Toggle badge visibility and profile badge showcase')}</li>
+            <li>{t('บัญชีที่มีเครื่องหมายยืนยัน (ติ๊กถูก) สามารถเพิ่มปุ่มลิงก์บนโปรไฟล์และกำหนดข้อความบนปุ่มได้เอง', 'Verified badge holders can add a custom link button on their profile and customize the button label')}</li>
+            <li>{t('เงื่อนไขตราหยักสีทอง (บัญชีทางการ): บัญชีทางการจะไม่มีระบบดาว ไม่แสดงจำนวนดาวบนการ์ด และไม่สามารถรับดาวจากผู้อื่นได้ เพื่อรักษาความเป็นกลางของหน่วยงาน', 'Official badge condition: Official accounts do not have the star system, do not show stars on cards, and cannot receive stars to maintain organizational neutrality')}</li>
           </ul>
         </div>
 

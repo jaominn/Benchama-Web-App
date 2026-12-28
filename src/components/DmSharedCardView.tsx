@@ -18,7 +18,12 @@ import {
   ChevronRight,
   BookOpen,
 } from './AppIcons';
-import { getSpecialSyncCode, isOfficialSystemAccount, type BenchamaAccount } from '../lib/benchamaAuth';
+import {
+  getSpecialSyncCode,
+  isOfficialSystemAccount,
+  isStarsHiddenAccount,
+  type BenchamaAccount,
+} from '../lib/benchamaAuth';
 import {
   ATTENDANCE_META,
   formatThaiDateFromKey,
@@ -267,7 +272,7 @@ export function DmSharedCardBubble({
             {/* Star count & bio */}
             <div className="mt-3 pt-2.5 border-t border-[#d4e6ff]/90 flex items-start justify-between gap-2">
               <p className="text-[12.5px] leading-snug text-[#3d4d5e] line-clamp-2 flex-1 min-w-0">
-                {!isOfficialSystemAccount(handle) && (
+                {!isStarsHiddenAccount(liveAccount ?? handle) && (
                   <span className="inline-flex items-center gap-1 align-middle mr-1.5 px-2 py-[2px] -translate-y-[0.5px] rounded-full bg-[#b9d4f7]/65 text-[#173056] font-bold text-[12px] leading-tight tabular-nums">
                     <Star
                       className="w-[12.5px] h-[12.5px] shrink-0"

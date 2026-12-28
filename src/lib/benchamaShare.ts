@@ -53,6 +53,8 @@ export interface PublicCardSnapshot {
   shareBgMode?: ShareBgMode;
   shareBgDataUrl?: string | null;
   customSyncCode?: string;
+  customButtonLabel?: string;
+  customButtonUrl?: string;
   badgeType?: AccountBadgeType | 'none' | null;
   grantedBadges?: AccountBadgeType[];
   showBadge?: boolean;
@@ -220,6 +222,8 @@ export function buildPublicCardSnapshot(
     shareBgMode: mode,
     shareBgDataUrl: customUrl,
     customSyncCode: account.profile.customSyncCode ?? '',
+    customButtonLabel: account.profile.customButtonLabel ?? '',
+    customButtonUrl: account.profile.customButtonUrl ?? '',
     badgeType: account.profile.badgeType ?? null,
     grantedBadges: getAccountGrantedBadges(account),
     showBadge: account.profile.showBadge ?? true,
@@ -268,6 +272,8 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
       cardTexture: resolveCardTexture(snapshot.cardTexture),
       cardStyle: resolveCardStyle(snapshot.cardStyle),
       customSyncCode: snapshot.customSyncCode ?? '',
+      customButtonLabel: snapshot.customButtonLabel ?? '',
+      customButtonUrl: snapshot.customButtonUrl ?? '',
       badgeType: snapshot.badgeType ?? null,
       grantedBadges: Array.isArray(snapshot.grantedBadges) ? snapshot.grantedBadges : [],
       showBadge: snapshot.showBadge ?? true,

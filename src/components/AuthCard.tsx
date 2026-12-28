@@ -43,7 +43,7 @@ export function AuthCard({
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [usernameStatus, setUsernameStatus] = useState<
-    'idle' | 'checking' | 'available' | 'taken'
+    'idle' | 'checking' | 'available' | 'taken' | 'invalid'
   >('idle');
 
   useEffect(() => {
@@ -51,8 +51,29 @@ export function AuthCard({
       setUsernameStatus('idle');
       return;
     }
-    const trimmed = username.trim();
-    if (!trimmed || trimmed.length < 3) {
+    if (!username) {
+      setUsernameStatus('idle');
+      setError((prev) =>
+        prev === 'มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+          ? null
+          : prev
+      );
+      return;
+    }
+    if (!/^[a-zA-Z0-9_.-]+$/.test(username)) {
+      setUsernameStatus('invalid');
+      setError((prev) =>
+        prev === 'มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+          ? null
+          : prev
+      );
+      return;
+    }
+    if (username.length < 3) {
       setUsernameStatus('idle');
       setError((prev) =>
         prev === 'มีคนใช้แล้ว' ||
@@ -69,7 +90,7 @@ export function AuthCard({
 
     // Fast and snappy check (250ms debounce)
     const timer = window.setTimeout(async () => {
-      const normalized = normalizeUsername(trimmed);
+      const normalized = username.toLowerCase();
       const accounts = listAllAccounts();
       const localExists = accounts.some((a) => a.username === normalized);
 
@@ -379,13 +400,19 @@ export function AuthCard({
                       <CheckCircle2 className="w-4 h-4" />
                     </span>
                   )}
-                  {usernameStatus === 'taken' && (
+                  {(usernameStatus === 'taken' || usernameStatus === 'invalid') && (
                     <span className="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
                       <X className="w-4 h-4" />
                     </span>
                   )}
                 </div>
               </div>
+              {usernameStatus === 'invalid' && (
+                <p className="text-[12.5px] text-[#b42318] mt-1.5 pl-2 font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข _ ขีด - และ . จุด เท่านั้น</span>
+                </p>
+              )}
               {usernameStatus === 'taken' && (
                 <p className="text-[12.5px] text-[#b42318] mt-1.5 pl-2 font-medium flex items-center gap-1">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />

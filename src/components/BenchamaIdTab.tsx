@@ -21,6 +21,7 @@ import {
   Globe,
   Image as ImageIcon,
   KeyRound,
+  Link2,
   Lock,
   LogOut,
   Palette,
@@ -47,6 +48,7 @@ import {
   formatClassLabel,
   getAccountGrantedBadges,
   hasAnyBadge,
+  hasVerifiedCheckmarkBadge,
   isBadgeManagerAccount,
   isOfficialSystemAccount,
   isSpecialNaAccount,
@@ -248,6 +250,8 @@ export function BenchamaIdTab({
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlockChecking, setUnlockChecking] = useState(false);
   const [customSyncCode, setCustomSyncCode] = useState(account.profile.customSyncCode ?? '');
+  const [customButtonLabel, setCustomButtonLabel] = useState(account.profile.customButtonLabel ?? '');
+  const [customButtonUrl, setCustomButtonUrl] = useState(account.profile.customButtonUrl ?? '');
   const [teacherRoleTitle, setTeacherRoleTitle] = useState<'ครูประจำชั้น' | 'ครูที่ปรึกษา'>(
     account.profile.teacherRoleTitle || 'ครูประจำชั้น'
   );
@@ -371,6 +375,8 @@ export function BenchamaIdTab({
       normalizeRoomChoice(account.profile.room || account.profile.classroom, account.handle)
     );
     setCustomSyncCode(account.profile.customSyncCode ?? '');
+    setCustomButtonLabel(account.profile.customButtonLabel ?? '');
+    setCustomButtonUrl(account.profile.customButtonUrl ?? '');
     setTeacherRoleTitle(account.profile.teacherRoleTitle || 'ครูประจำชั้น');
     setBio(account.profile.bio);
     setAvatarDataUrl(account.profile.avatarDataUrl);
@@ -643,6 +649,8 @@ export function BenchamaIdTab({
       cardStyle,
       teacherRoleTitle,
       customSyncCode: hasAnyBadge(activeAccount) ? customSyncCode.trim() : activeAccount.profile.customSyncCode,
+      customButtonLabel: hasVerifiedCheckmarkBadge(activeAccount) ? customButtonLabel.trim() : activeAccount.profile.customButtonLabel,
+      customButtonUrl: hasVerifiedCheckmarkBadge(activeAccount) ? customButtonUrl.trim() : activeAccount.profile.customButtonUrl,
     });
     if (!res.ok) {
       setError(res.error);
@@ -1668,6 +1676,68 @@ export function BenchamaIdTab({
                         className="w-full rounded-[20px] bg-[#e8edf2] px-5 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
                       />
                     </div>
+
+                    {hasVerifiedCheckmarkBadge(account) && (
+                      <div className="pt-2 border-t border-slate-200/70 space-y-3">
+                        <div className="flex items-start gap-2.5">
+                          <span className="w-7 h-7 rounded-full bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shrink-0 mt-0.5">
+                            <Link2 className="w-4 h-4" />
+                          </span>
+                          <div>
+                            <p className="text-[13.5px] font-bold text-[#1e293b]">
+                              ปุ่มลิงก์บนโปรไฟล์ (สิทธิ์บัญชีที่มีติ๊กถูก)
+                            </p>
+                            <p className="text-[12px] text-[#64748b]">
+                              สามารถกำหนดข้อความบนปุ่มและลิงก์ปลายทาง เพื่อแสดงเป็นปุ่มกดบนหน้าโปรไฟล์ของคุณ
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          <div>
+                            <label
+                              htmlFor="center-button-label"
+                              className="block text-[12.5px] font-semibold text-[#313538] mb-1 pl-1"
+                            >
+                              ข้อความบนปุ่ม
+                            </label>
+                            <input
+                              id="center-button-label"
+                              type="text"
+                              maxLength={30}
+                              value={customButtonLabel}
+                              onChange={(e) => {
+                                setCustomButtonLabel(e.target.value);
+                                setSavedNotice(null);
+                              }}
+                              placeholder="เช่น แบบสอบถาม, เยี่ยมชมเว็บไซต์, อ่านต่อ"
+                              className="benchama-input w-full h-[42px] px-4 text-[14px] bg-[#e8edf2] focus:bg-[#eef3f7]"
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="center-button-url"
+                              className="block text-[12.5px] font-semibold text-[#313538] mb-1 pl-1"
+                            >
+                              ลิงก์ปลายทาง (URL)
+                            </label>
+                            <input
+                              id="center-button-url"
+                              type="url"
+                              maxLength={300}
+                              value={customButtonUrl}
+                              onChange={(e) => {
+                                setCustomButtonUrl(e.target.value);
+                                setSavedNotice(null);
+                              }}
+                              placeholder="https://..."
+                              className="benchama-input w-full h-[42px] px-4 text-[14px] bg-[#e8edf2] focus:bg-[#eef3f7]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </form>
                 </section>
 

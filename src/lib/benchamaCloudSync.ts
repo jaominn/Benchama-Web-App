@@ -154,6 +154,8 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
     studentId: safeStr(p.studentId, 32),
     showStudentIdOnCard: Boolean(p.showStudentIdOnCard),
     customSyncCode: safeStr(p.customSyncCode, 32),
+    customButtonLabel: safeStr(p.customButtonLabel, 40),
+    customButtonUrl: safeStr(p.customButtonUrl, 300),
     ...(p.teacherRoleTitle === 'ครูประจำชั้น' || p.teacherRoleTitle === 'ครูที่ปรึกษา'
       ? { teacherRoleTitle: p.teacherRoleTitle }
       : {}),
@@ -902,6 +904,8 @@ export async function pushSharedCardToCloud(
         ? safeImageDataUrl(snapshot.shareBgDataUrl, 320_000)
         : null,
     customSyncCode: safeStr(snapshot.customSyncCode, 32),
+    customButtonLabel: safeStr(snapshot.customButtonLabel, 40),
+    customButtonUrl: safeStr(snapshot.customButtonUrl, 300),
     badgeType:
       snapshot.badgeType === 'none' ||
       (typeof snapshot.badgeType === 'string' && VALID_BADGE_TYPES.has(snapshot.badgeType))

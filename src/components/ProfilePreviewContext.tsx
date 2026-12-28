@@ -12,6 +12,7 @@ import {
   Award,
   Check,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -29,6 +30,7 @@ import {
   BADGE_META,
   clearAllAccountBadges,
   getAccountGrantedBadges,
+  hasVerifiedCheckmarkBadge,
   isBadgeManagerAccount,
   isGoldBadgeType,
   isModeratorAccount,
@@ -319,6 +321,12 @@ export function ProfilePreviewProvider({
         const blockedByThem = !isSelf && isBlockedByTarget(currentAccount.id, selectedUser.id);
         const iFollow = !isSelf && isFollowing(currentAccount.id, selectedUser.id);
         const theyFollowMe = !isSelf && isFollowing(selectedUser.id, currentAccount.id);
+        const customUrl = selectedUser.profile.customButtonUrl?.trim();
+        const normalizedCustomUrl = customUrl
+          ? customUrl.startsWith('http://') || customUrl.startsWith('https://')
+            ? customUrl
+            : `https://${customUrl}`
+          : null;
         const followCounts = getFollowCounts(selectedUser.id);
         const visibility = resolveDataVisibility(selectedUser.profile.dataVisibility);
         const targetHandle = selectedUser.handle.toLowerCase().replace(/^@+/, '');
@@ -475,7 +483,7 @@ export function ProfilePreviewProvider({
                                   <button
                                     type="button"
                                     onClick={() => setShowFaqsModal(true)}
-                                    className="w-full h-[48px] px-5 rounded-full bg-[#e11d48] hover:bg-[#be123c] text-white shadow-[0_8px_22px_rgba(225,29,72,0.3)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
+                                    className="w-full h-[48px] px-5 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#be123c] border border-[#fecdd3]/75 shadow-xs text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                                   >
                                     รายงาน/แจ้งปัญหา
                                   </button>
@@ -494,11 +502,25 @@ export function ProfilePreviewProvider({
                                   <button
                                     type="button"
                                     onClick={() => setBadgeToast('จะเชื่อมต่อลิงก์ Google Forms ข้อเสนอแนะภายหลัง')}
-                                    className="w-full h-[48px] px-5 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-[0_8px_22px_rgba(37,99,235,0.3)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
+                                    className="w-full h-[48px] px-5 rounded-full bg-[#f0f7ff] hover:bg-[#e0f0fe] text-[#1d4ed8] border border-[#bae6fd]/75 shadow-xs text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                                   >
                                     ส่งข้อเสนอแนะ
                                   </button>
                                 </div>
+                              )}
+
+                              {hasVerifiedCheckmarkBadge(selectedUser) && normalizedCustomUrl && (
+                                <a
+                                  href={normalizedCustomUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] border border-slate-200/80 shadow-[0_4px_16px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer no-underline"
+                                >
+                                  <ExternalLink className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                  <span className="truncate">
+                                    {selectedUser.profile.customButtonLabel?.trim() || 'เยี่ยมชมเว็บไซต์'}
+                                  </span>
+                                </a>
                               )}
                             </div>
                           ) : (
@@ -570,6 +592,20 @@ export function ProfilePreviewProvider({
                                 >
                                   อ่านข่าว
                                 </button>
+                              )}
+
+                              {hasVerifiedCheckmarkBadge(selectedUser) && normalizedCustomUrl && (
+                                <a
+                                  href={normalizedCustomUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] border border-slate-200/80 shadow-[0_4px_16px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer no-underline"
+                                >
+                                  <ExternalLink className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                  <span className="truncate">
+                                    {selectedUser.profile.customButtonLabel?.trim() || 'เยี่ยมชมเว็บไซต์'}
+                                  </span>
+                                </a>
                               )}
 
                               {isModeratorAccount(currentAccount.handle) && (
@@ -698,6 +734,19 @@ export function ProfilePreviewProvider({
                               >
                                 อ่านข่าว
                               </button>
+                            )}
+                            {hasVerifiedCheckmarkBadge(selectedUser) && normalizedCustomUrl && (
+                              <a
+                                href={normalizedCustomUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] border border-slate-200/80 shadow-[0_4px_16px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer no-underline"
+                              >
+                                <ExternalLink className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                <span className="truncate">
+                                  {selectedUser.profile.customButtonLabel?.trim() || 'เยี่ยมชมเว็บไซต์'}
+                                </span>
+                              </a>
                             )}
                           </div>
                         )}

@@ -93,6 +93,7 @@
         "fileAttachment": { "type": "object" },
         "attachedTaskId": { "type": "string", "maxLength": 128 },
         "attachedCard": { "type": "string", "enum": ["profile", "stars"] },
+        "poll": { "type": "object" },
         "shareCount": { "type": "number" },
         "verifiedOnly": { "type": "boolean" },
         "reactions": { "type": "array" },

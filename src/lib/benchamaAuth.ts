@@ -112,6 +112,8 @@ export interface BenchamaProfile {
   studentId?: string;
   showStudentIdOnCard?: boolean;
   customSyncCode?: string;
+  customButtonLabel?: string;
+  customButtonUrl?: string;
   teacherRoleTitle?: 'ครูประจำชั้น' | 'ครูที่ปรึกษา';
   badgeType?: AccountBadgeType | 'none' | null;
   grantedBadges?: AccountBadgeType[];
@@ -221,7 +223,7 @@ export const BADGE_META: Record<
   official: {
     label: 'บัญชีทางการ',
     description: 'บัญชีทางการ',
-    detail: 'ตราหยักสีทอง เครื่องหมายติ๊กถูกสีขาว สำหรับบัญชีทางการของโรงเรียนและองค์กร',
+    detail: 'ตราหยักสีทอง เครื่องหมายติ๊กถูกสีขาว สำหรับบัญชีทางการของโรงเรียนและองค์กร (เงื่อนไข: บัญชีทางการจะไม่มีระบบดาว ไม่แสดงจำนวนดาว และไม่สามารถรับดาวจากผู้อื่นได้ พร้อมรับสิทธิ์เพิ่มปุ่มลิงก์บนโปรไฟล์)',
   },
   president: {
     label: 'ประธานนักเรียน',
@@ -440,6 +442,23 @@ export function hasGoldPrivileges(
 
 export function isVerifiedAccount(handle?: string): boolean {
   return VERIFIED_HANDLES.has(normalizeHandleKey(handle));
+}
+
+export function hasVerifiedCheckmarkBadge(
+  accountOrHandle?:
+    | Pick<BenchamaAccount, 'handle' | 'profile'>
+    | string
+    | null,
+  explicitBadge?: AccountBadgeType | 'none' | null
+): boolean {
+  if (!accountOrHandle) return false;
+  const badge = resolveAccountBadge(accountOrHandle, explicitBadge);
+  if (badge) return true;
+  const handle =
+    typeof accountOrHandle === 'string'
+      ? accountOrHandle
+      : accountOrHandle.handle;
+  return isVerifiedAccount(handle);
 }
 
 export function isTestBadgeAccount(handle?: string): boolean {
@@ -1671,17 +1690,21 @@ export async function preparePendingAccount(params: {
   confirmPassword: string;
   resetKey: string;
 }): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
-  const handle = cleanHandle(params.username);
-  const username = normalizeUsername(params.username);
-
-  if (!username) {
+  const rawUsername = params.username;
+  if (!rawUsername) {
     return { ok: false, error: 'กรุณาสร้างชื่อผู้ใช้' };
   }
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawUsername)) {
+    return {
+      ok: false,
+      error: 'ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข _ ขีด - และ . จุด เท่านั้น',
+    };
+  }
+  const handle = rawUsername;
+  const username = rawUsername.toLowerCase();
+
   if (username.length < 3) {
     return { ok: false, error: 'ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร' };
-  }
-  if (!/^[a-z0-9._-]+$/i.test(handle)) {
-    return { ok: false, error: 'ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข จุด ขีดล่าง และขีดกลาง' };
   }
   if (!params.password) {
     return { ok: false, error: 'กรุณาสร้างรหัสผ่าน' };
@@ -2359,6 +2382,14 @@ export function saveBenchamaProfile(
         profile.customSyncCode !== undefined
           ? cleanCustomSyncCode(profile.customSyncCode)
           : cleanCustomSyncCode(existing.customSyncCode),
+      customButtonLabel:
+        profile.customButtonLabel !== undefined
+          ? (profile.customButtonLabel ?? '').trim().slice(0, 40)
+          : (existing.customButtonLabel ?? ''),
+      customButtonUrl:
+        profile.customButtonUrl !== undefined
+          ? (profile.customButtonUrl ?? '').trim().slice(0, 300)
+          : (existing.customButtonUrl ?? ''),
       teacherRoleTitle:
         profile.teacherRoleTitle !== undefined
           ? profile.teacherRoleTitle

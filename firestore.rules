@@ -99,7 +99,7 @@ service cloud.firestore {
           'appTheme', 'appBgTexture', 'appLanguage', 'cardFoil', 'cardTexture', 'cardStyle',
           'studentId', 'showStudentIdOnCard', 'dataVisibility',
           'badgeType', 'grantedBadges', 'showBadge', 'badgeNotifications', 'warnings', 'appeal', 'customSyncCode',
-          'teacherRoleTitle'
+          'teacherRoleTitle', 'customButtonLabel', 'customButtonUrl'
         ])
         && profile.displayName is string && profile.displayName.size() <= 60
         && (!('gradeLevel' in profile) || (profile.gradeLevel is string && profile.gradeLevel.size() <= 20))
@@ -119,6 +119,8 @@ service cloud.firestore {
         && (!('studentId' in profile) || (profile.studentId is string && profile.studentId.size() <= 32))
         && (!('showStudentIdOnCard' in profile) || profile.showStudentIdOnCard is bool)
         && (!('customSyncCode' in profile) || (profile.customSyncCode is string && profile.customSyncCode.size() <= 32))
+        && (!('customButtonLabel' in profile) || (profile.customButtonLabel is string && profile.customButtonLabel.size() <= 40))
+        && (!('customButtonUrl' in profile) || (profile.customButtonUrl is string && profile.customButtonUrl.size() <= 300))
         && (!('teacherRoleTitle' in profile) || profile.teacherRoleTitle in ['ครูประจำชั้น', 'ครูที่ปรึกษา'])
         && (!('showBadge' in profile) || profile.showBadge is bool)
         && (!('badgeType' in profile) || profile.badgeType == null || profile.badgeType is string)
@@ -211,13 +213,24 @@ service cloud.firestore {
       );
     }
 
+    function isValidPoll(poll) {
+      return poll == null || (
+        poll is map
+        && poll.keys().hasAll(['options'])
+        && poll.keys().hasOnly(['id', 'question', 'options', 'expiresAt', 'createdAt'])
+        && (!('question' in poll) || (poll.question is string && poll.question.size() <= 200))
+        && poll.options is list && poll.options.size() >= 2 && poll.options.size() <= 10
+        && (poll.options.size() == 0 || poll.options[0] is map)
+      );
+    }
+
     function isValidPost(data, docId) {
       return data.keys().hasAll([
           'id', 'createdByAccountId', 'text', 'reactions', 'comments', 'createdAt'
         ])
         && data.keys().hasOnly([
           'id', 'createdByAccountId', 'text', 'imageDataUrl', 'fileAttachment',
-          'attachedTaskId', 'attachedCard', 'shareCount', 'verifiedOnly',
+          'attachedTaskId', 'attachedCard', 'shareCount', 'verifiedOnly', 'poll',
           'reactions', 'comments', 'createdAt', 'editedAt'
         ])
         && data.id == docId
@@ -230,6 +243,7 @@ service cloud.firestore {
         && (!('attachedCard' in data) || data.attachedCard == null || (data.attachedCard in ['profile', 'stars']))
         && (!('shareCount' in data) || (data.shareCount is number && data.shareCount >= 0 && data.shareCount <= 1000000))
         && (!('verifiedOnly' in data) || data.verifiedOnly is bool)
+        && (!('poll' in data) || isValidPoll(data.poll))
         && data.reactions is list && data.reactions.size() <= 200
         && (data.reactions.size() == 0 || data.reactions[0] is map)
         && data.comments is list && data.comments.size() <= 200
@@ -288,7 +302,7 @@ service cloud.firestore {
           'appTheme', 'cardFoil', 'cardTexture', 'cardStyle',
           'shareBgMode', 'shareBgDataUrl',
           'customSyncCode', 'badgeType', 'grantedBadges', 'showBadge',
-          'accountId', 'starCount',
+          'accountId', 'starCount', 'customButtonLabel', 'customButtonUrl',
           'todayStatus', 'todayUpdatedAt', 'savedAt'
         ])
         && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40
@@ -308,6 +322,8 @@ service cloud.firestore {
         && (!('shareBgMode' in data) || isValidShareBgMode(data.shareBgMode))
         && (!('shareBgDataUrl' in data) || isOptionalImageDataUrl(data.shareBgDataUrl, 320000))
         && (!('customSyncCode' in data) || (data.customSyncCode is string && data.customSyncCode.size() <= 32))
+        && (!('customButtonLabel' in data) || (data.customButtonLabel is string && data.customButtonLabel.size() <= 40))
+        && (!('customButtonUrl' in data) || (data.customButtonUrl is string && data.customButtonUrl.size() <= 300))
         && (!('badgeType' in data) || data.badgeType == null || data.badgeType in ['none', 'teacher', 'official', 'test', 'council', 'president', 'admin'])
         && (!('grantedBadges' in data) || (data.grantedBadges is list && data.grantedBadges.size() <= 10))
         && (!('showBadge' in data) || data.showBadge is bool)
@@ -598,11 +614,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'text', 'imageDataUrl', 'fileAttachment', 'attachedTaskId', 'attachedCard', 'verifiedOnly', 'editedAt'
+            'text', 'imageDataUrl', 'fileAttachment', 'attachedTaskId', 'attachedCard', 'verifiedOnly', 'poll', 'editedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['shareCount'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['poll'])
         );
       allow delete: if isValidId(postId);
     }

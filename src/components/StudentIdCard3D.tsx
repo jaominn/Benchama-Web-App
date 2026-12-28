@@ -12,6 +12,7 @@ import {
   formatClassLabel,
   formatRoomSyncCode,
   isOfficialSystemAccount,
+  isStarsHiddenAccount,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import {
@@ -640,7 +641,7 @@ export const StudentIdCard3D = memo(function StudentIdCard3D({
           }`}
         >
           <p className="text-[14.5px] leading-relaxed text-[#3d4d5e] break-words">
-            {!isOfficialSystemAccount(account.handle) && (
+            {!isStarsHiddenAccount(account) && (
               <span
                 aria-label={`${displayStarCount} ดาว`}
                 className="inline-flex items-center gap-1.5 align-middle mr-2.5 px-2.5 py-[3px] -translate-y-[1px] rounded-full bg-[#b9d4f7]/60 text-[#173056] font-bold text-[13.5px] leading-tight tabular-nums select-none"
