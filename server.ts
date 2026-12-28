@@ -2089,7 +2089,32 @@ async function startServer() {
     });
   }
 
-  const port = Number(process.env.PORT || 3000);
+  const resolveServerPort = (): number => {
+    for (let i = 2; i < process.argv.length; i++) {
+      const arg = process.argv[i];
+      if (arg === '--port' && process.argv[i + 1]) {
+        const parsed = Number(process.argv[i + 1]);
+        if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) return parsed;
+      } else if (arg.startsWith('--port=')) {
+        const parsed = Number(arg.slice('--port='.length));
+        if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) return parsed;
+      }
+    }
+    const envPort = Number(process.env.PORT);
+    const nginxPort = Number(process.env.NGINX_PORT);
+    if (
+      Number.isInteger(envPort) &&
+      envPort > 0 &&
+      (!Number.isInteger(nginxPort) || envPort !== nginxPort)
+    ) {
+      return envPort;
+    }
+    const defaultPort = Number(process.env.DEFAULT_APP_PORT);
+    if (Number.isInteger(defaultPort) && defaultPort > 0) return defaultPort;
+    return 3000;
+  };
+
+  const port = resolveServerPort();
   app.listen(port, '0.0.0.0', () => {
     console.log(`BenchamaID server running on http://localhost:${port}`);
   });

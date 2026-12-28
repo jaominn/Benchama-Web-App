@@ -733,9 +733,9 @@ export function FeaturedNewsPreviewCard({
           </button>
         </div>
         <div
-          className={`benchama-card bg-white overflow-hidden flex flex-col justify-between px-5 py-5 sm:px-6 sm:py-6 ${
+          className={`benchama-card bg-white overflow-hidden flex flex-col justify-between px-5 py-4 sm:px-6 sm:py-5 ${
             fillHeight
-              ? 'min-h-[352px] sm:min-h-[376px] md:flex-1 md:min-h-[344px]'
+              ? 'min-h-[352px] sm:min-h-[376px] md:flex-1 md:min-h-[320px]'
               : 'min-h-[352px] sm:min-h-[376px] md:min-h-[396px] lg:min-h-[412px]'
           }`}
         >

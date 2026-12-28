@@ -711,7 +711,7 @@ export function HomeTab({
             <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
           </div>
 
-          <div className="min-w-0 flex flex-col justify-between gap-5">
+          <div className="min-w-0 flex flex-col gap-5">
             <section className="space-y-2.5" aria-label={t('ช่องทางข่าวสาร', 'News Channels')}>
               <div className="h-9 md:h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
                 <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
@@ -846,18 +846,14 @@ export function HomeTab({
                 </button>
               </div>
             </section>
+
+            {!pinScheduleTop && renderScheduleSection()}
           </div>
         </div>
 
-        {/* Attendance & Next Class (cleanly placed below the balanced top Bento when not pinned at top) */}
-        {(showAttendanceCard || isOfficialHolidayAdmin || !pinScheduleTop) && (
-          <div
-            className={
-              (showAttendanceCard || isOfficialHolidayAdmin) && !pinScheduleTop
-                ? 'grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 items-start'
-                : 'space-y-4'
-            }
-          >
+        {/* Attendance card (cleanly placed below the balanced top Bento when visible) */}
+        {(showAttendanceCard || isOfficialHolidayAdmin) && (
+          <div className="space-y-4">
             {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
             {showAttendanceCard ? (
             <section className="w-full min-w-0 benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
@@ -1094,8 +1090,6 @@ export function HomeTab({
             </button>
           </section>
         ) : null}
-
-            {!pinScheduleTop && renderScheduleSection()}
           </div>
         )}
 
