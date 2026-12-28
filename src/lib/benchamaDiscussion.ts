@@ -5,6 +5,7 @@ import {
   pushPostToCloud,
   updatePostCommentsInCloud,
   updatePostDetailsInCloud,
+  updatePostPollInCloud,
   updatePostReactionsInCloud,
   updatePostShareCountInCloud,
 } from './benchamaCloudSync';
@@ -49,6 +50,19 @@ export interface PostComment {
   reactions?: EmojiReaction[];
 }
 
+export interface DiscussionPollOption {
+  id: string;
+  text: string;
+  votes: string[];
+  color?: string;
+}
+
+export interface DiscussionPoll {
+  question?: string;
+  options: DiscussionPollOption[];
+  allowMultiple?: boolean;
+}
+
 export interface DiscussionPost {
   id: string;
   createdByAccountId: string;
@@ -57,6 +71,7 @@ export interface DiscussionPost {
   fileAttachment: PostFileAttachment | null;
   attachedTaskId: string | null;
   attachedCard?: PostAttachedCard | null;
+  poll?: DiscussionPoll | null;
   shareCount?: number;
   reactions: PostReaction[];
   comments: PostComment[];
@@ -198,6 +213,17 @@ function normalizePost(raw: DiscussionPost): DiscussionPost {
       raw.attachedCard === 'profile' || raw.attachedCard === 'stars'
         ? raw.attachedCard
         : null,
+    poll: raw.poll
+      ? {
+          ...raw.poll,
+          options: Array.isArray(raw.poll.options)
+            ? raw.poll.options.map((o) => ({
+                ...o,
+                votes: Array.isArray(o.votes) ? o.votes : [],
+              }))
+            : [],
+        }
+      : null,
     shareCount:
       typeof raw.shareCount === 'number' && raw.shareCount > 0
         ? Math.round(raw.shareCount)
@@ -245,6 +271,7 @@ export function createPost(params: {
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  poll?: DiscussionPoll | null;
   verifiedOnly?: boolean;
 }): { ok: true; post: DiscussionPost } | { ok: false; error: string } {
   const text = params.text.trim();
@@ -252,12 +279,13 @@ export function createPost(params: {
     Boolean(params.imageDataUrl) ||
     Boolean(params.fileAttachment) ||
     Boolean(params.attachedTaskId) ||
-    Boolean(params.attachedCard);
+    Boolean(params.attachedCard) ||
+    Boolean(params.poll && params.poll.options.length > 0);
 
   if (!text && !hasAttachment) {
     return {
       ok: false,
-      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด หรือชิ้นงานอย่างน้อย 1 อย่าง',
+      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด ชิ้นงาน หรือโพลอย่างน้อย 1 อย่าง',
     };
   }
 
@@ -269,6 +297,17 @@ export function createPost(params: {
     fileAttachment: params.fileAttachment ?? null,
     attachedTaskId: params.attachedTaskId ?? null,
     attachedCard: params.attachedCard ?? null,
+    poll: params.poll
+      ? {
+          ...params.poll,
+          options: params.poll.options.map((o, idx) => ({
+            id: o.id || `opt_${idx}_${Date.now()}`,
+            text: o.text.trim(),
+            votes: [],
+            color: o.color || '#3b82f6',
+          })).filter((o) => o.text.length > 0),
+        }
+      : null,
     shareCount: 0,
     verifiedOnly: Boolean(params.verifiedOnly),
     reactions: [],
@@ -294,6 +333,40 @@ export function createPost(params: {
     }
   });
   return { ok: true, post };
+}
+
+export function votePostPoll(
+  postId: string,
+  optionId: string,
+  accountId: string
+): DiscussionPost[] {
+  const posts = readPosts();
+  const idx = posts.findIndex((p) => p.id === postId);
+  if (idx === -1) return listPosts();
+  const post = normalizePost(posts[idx]);
+  if (!post.poll) return listPosts();
+
+  const options = post.poll.options.map((opt) => {
+    if (opt.id === optionId) {
+      const hasVoted = opt.votes.includes(accountId);
+      const nextVotes = hasVoted
+        ? opt.votes.filter((id) => id !== accountId)
+        : [...opt.votes, accountId];
+      return { ...opt, votes: nextVotes };
+    } else if (!post.poll?.allowMultiple) {
+      return { ...opt, votes: opt.votes.filter((id) => id !== accountId) };
+    }
+    return opt;
+  });
+
+  const updatedPost: DiscussionPost = {
+    ...post,
+    poll: { ...post.poll, options },
+  };
+  posts[idx] = updatedPost;
+  writePosts(posts);
+  void updatePostPollInCloud(postId, updatedPost.poll ?? null);
+  return listPosts();
 }
 
 export function incrementPostShareCount(postId: string): DiscussionPost[] {
@@ -431,6 +504,7 @@ export function updatePost(params: {
   fileAttachment?: PostFileAttachment | null;
   attachedTaskId?: string | null;
   attachedCard?: PostAttachedCard | null;
+  poll?: DiscussionPoll | null;
   verifiedOnly?: boolean;
 }): { ok: true; posts: DiscussionPost[] } | { ok: false; error: string } {
   const text = params.text.trim();
@@ -450,6 +524,21 @@ export function updatePost(params: {
     params.attachedTaskId !== undefined ? params.attachedTaskId : existing.attachedTaskId;
   const nextCard =
     params.attachedCard !== undefined ? params.attachedCard : existing.attachedCard ?? null;
+  const nextPoll =
+    params.poll !== undefined
+      ? params.poll
+        ? {
+            ...params.poll,
+            options: params.poll.options.map((o, i) => ({
+              id: o.id || `opt_${i}_${Date.now()}`,
+              text: o.text.trim(),
+              votes: existing.poll?.options?.find((ex) => ex.id === o.id)?.votes || [],
+              color: o.color || '#3b82f6',
+            })).filter((o) => o.text.length > 0),
+          }
+        : null
+      : existing.poll ?? null;
+
   const nextVerifiedOnly =
     params.verifiedOnly !== undefined
       ? Boolean(params.verifiedOnly)
@@ -459,25 +548,28 @@ export function updatePost(params: {
     Boolean(nextImage) ||
     Boolean(nextFile) ||
     Boolean(nextTaskId) ||
-    Boolean(nextCard);
+    Boolean(nextCard) ||
+    Boolean(nextPoll && nextPoll.options.length > 0);
   if (!text && !hasAttachment) {
     return {
       ok: false,
-      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด หรือชิ้นงานอย่างน้อย 1 อย่าง',
+      error: 'กรุณาเขียนข้อความหรือแนบรูปภาพ ไฟล์ การ์ด ชิ้นงาน หรือโพลอย่างน้อย 1 อย่าง',
     };
   }
   const nextText = text.slice(0, 4000);
   const editedAt = new Date().toISOString();
-  posts[idx] = {
+  const updatedPost: DiscussionPost = {
     ...existing,
     text: nextText,
     imageDataUrl: nextImage,
     fileAttachment: nextFile,
     attachedTaskId: nextTaskId,
     attachedCard: nextCard,
+    poll: nextPoll,
     verifiedOnly: nextVerifiedOnly,
     editedAt,
   };
+  posts[idx] = updatedPost;
   writePosts(posts);
   void updatePostDetailsInCloud(params.postId, {
     text: nextText,
@@ -485,6 +577,7 @@ export function updatePost(params: {
     fileAttachment: nextFile,
     attachedTaskId: nextTaskId,
     attachedCard: nextCard,
+    poll: nextPoll,
     verifiedOnly: nextVerifiedOnly,
     editedAt,
   });

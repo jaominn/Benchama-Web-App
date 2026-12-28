@@ -193,7 +193,7 @@ export function FollowListModal({
                         }
                         className={`h-10 px-4 rounded-full text-[13px] font-bold shrink-0 cursor-pointer benchama-press ${
                           iFollow
-                            ? 'bg-[#f1f4f8] text-[#313538]'
+                            ? 'bg-white hover:bg-[#f0f7ff] text-[#1e293b] border border-slate-200/80 shadow-xs'
                             : 'bg-[var(--app-accent)] text-white shadow-xs'
                         }`}
                       >

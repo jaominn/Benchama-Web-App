@@ -10,6 +10,7 @@ import {
   resetPasswordWithKey,
   restoreAccount,
 } from '../lib/benchamaAuth';
+import { fetchCloudAccountByUsername } from '../lib/benchamaCloudSync';
 
 export type AuthMode = 'login' | 'register' | 'reset';
 
@@ -53,25 +54,61 @@ export function AuthCard({
     const trimmed = username.trim();
     if (!trimmed || trimmed.length < 3) {
       setUsernameStatus('idle');
+      setError((prev) =>
+        prev === 'มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+          ? null
+          : prev
+      );
       return;
     }
 
     setUsernameStatus('checking');
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+
+    // Fast and snappy check (250ms debounce)
+    const timer = window.setTimeout(async () => {
       const normalized = normalizeUsername(trimmed);
       const accounts = listAllAccounts();
-      const exists = accounts.some((a) => a.username === normalized);
-      if (exists) {
-        setUsernameStatus('taken');
-        setError('มีคนใช้แล้ว');
-      } else {
-        setUsernameStatus('available');
-        if (error === 'มีคนใช้แล้ว') setError(null);
-      }
-    }, 3000);
+      const localExists = accounts.some((a) => a.username === normalized);
 
-    return () => window.clearTimeout(timer);
-  }, [username, mode, error]);
+      if (cancelled) return;
+
+      if (localExists) {
+        setUsernameStatus('taken');
+        setError('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+        return;
+      }
+
+      try {
+        const cloudAccount = await fetchCloudAccountByUsername(normalized);
+        if (cancelled) return;
+        if (cloudAccount) {
+          setUsernameStatus('taken');
+          setError('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+          return;
+        }
+      } catch {
+        // Fallback silently if offline/network error
+      }
+
+      if (cancelled) return;
+      setUsernameStatus('available');
+      setError((prev) =>
+        prev === 'มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+        prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+          ? null
+          : prev
+      );
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, mode]);
 
   const switchMode = (nextMode: AuthMode) => {
     setError(null);
@@ -322,14 +359,20 @@ export function AuthCard({
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
-                    if (error && error !== 'มีคนใช้แล้ว') setError(null);
+                    if (
+                      error === 'มีคนใช้แล้ว' ||
+                      error === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+                      error === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+                    ) {
+                      setError(null);
+                    }
                   }}
                   placeholder="เช่น somchai.b"
                   className="benchama-input w-full h-[50px] pl-5 pr-12 text-[15.5px]"
                 />
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">
                   {usernameStatus === 'checking' && (
-                    <Loader2 className="w-5 h-5 text-amber-500 animate-spin" />
+                    <Loader2 className="w-5 h-5 text-amber-500 animate-spin [animation-duration:0.6s]" />
                   )}
                   {usernameStatus === 'available' && (
                     <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
@@ -343,6 +386,18 @@ export function AuthCard({
                   )}
                 </div>
               </div>
+              {usernameStatus === 'taken' && (
+                <p className="text-[12.5px] text-[#b42318] mt-1.5 pl-2 font-medium flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>ชื่อผู้ใช้นี้มีคนใช้แล้ว</span>
+                </p>
+              )}
+              {usernameStatus === 'available' && (
+                <p className="text-[12.5px] text-emerald-600 mt-1.5 pl-2 font-medium flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>สามารถใช้ชื่อผู้ใช้นี้ได้</span>
+                </p>
+              )}
             </div>
 
             {/* Field 2: สร้างรหัสผ่าน */}

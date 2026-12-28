@@ -149,7 +149,7 @@ export function DiscoverPeoplePage({
             }}
             className={`h-[34px] px-3.5 rounded-full text-[12.5px] font-semibold transition-all active:scale-95 cursor-pointer ${
               following
-                ? 'bg-[#eff2f6] text-[#334155] hover:bg-[#e2e8f0]'
+                ? 'bg-white text-[#1e293b] border border-slate-200/80 shadow-xs hover:bg-[#f8fbff]'
                 : 'bg-[var(--app-accent)] text-white hover:bg-[var(--app-accent-hover)] shadow-[0_3px_10px_var(--app-accent-shadow)]'
             }`}
           >

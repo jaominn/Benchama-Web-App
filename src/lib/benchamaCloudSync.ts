@@ -15,6 +15,7 @@ import {
 import type { BenchamaAccount } from './benchamaAuth';
 import type { AttendanceRecord, TaskCompletion, TaskItem } from './benchamaData';
 import type {
+  DiscussionPoll,
   DiscussionPost,
   PostComment,
   PostFileAttachment,
@@ -404,6 +405,29 @@ function sanitizeComments(list: PostComment[] | undefined): PostComment[] {
     });
 }
 
+function sanitizePoll(poll: DiscussionPoll | null | undefined): DiscussionPoll | null {
+  if (!poll || typeof poll !== 'object' || !Array.isArray(poll.options)) return null;
+  const options = poll.options
+    .filter((o) => o && typeof o.text === 'string' && o.text.trim().length > 0)
+    .slice(0, 10)
+    .map((o, idx) => ({
+      id: safeStr(o.id || `opt_${idx}`, 64),
+      text: safeStr(o.text, 200),
+      votes: Array.isArray(o.votes)
+        ? o.votes.filter((v): v is string => typeof v === 'string').slice(0, 500)
+        : [],
+      color: typeof o.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(o.color) ? o.color : '#3b82f6',
+    }));
+  if (options.length === 0) return null;
+  return {
+    ...(typeof poll.question === 'string' && poll.question.trim()
+      ? { question: safeStr(poll.question, 300) }
+      : {}),
+    options,
+    ...(poll.allowMultiple !== undefined ? { allowMultiple: Boolean(poll.allowMultiple) } : {}),
+  };
+}
+
 function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | null {
   if (!VALID_ID_RE.test(post.id) || !VALID_ID_RE.test(post.createdByAccountId)) {
     return null;
@@ -412,6 +436,7 @@ function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | n
     post.attachedTaskId && VALID_ID_RE.test(post.attachedTaskId)
       ? post.attachedTaskId
       : null;
+  const sanitizedPoll = sanitizePoll(post.poll);
   const payload: Record<string, unknown> = {
     id: post.id,
     createdByAccountId: post.createdByAccountId,
@@ -423,6 +448,7 @@ function sanitizePostForCloud(post: DiscussionPost): Record<string, unknown> | n
       post.attachedCard === 'profile' || post.attachedCard === 'stars'
         ? post.attachedCard
         : null,
+    poll: sanitizedPoll,
     shareCount: Math.min(1_000_000, Math.max(0, Math.round(post.shareCount || 0))),
     verifiedOnly: Boolean(post.verifiedOnly),
     reactions: sanitizeReactions(post.reactions),
@@ -686,6 +712,7 @@ export async function updatePostDetailsInCloud(
     fileAttachment?: PostFileAttachment | null;
     attachedTaskId?: string | null;
     attachedCard?: 'profile' | 'stars' | null;
+    poll?: DiscussionPoll | null;
     verifiedOnly?: boolean;
     editedAt: string;
   }
@@ -714,10 +741,27 @@ export async function updatePostDetailsInCloud(
           ? details.attachedCard
           : null;
     }
+    if (details.poll !== undefined) {
+      patch.poll = sanitizePoll(details.poll);
+    }
     if (details.verifiedOnly !== undefined) {
       patch.verifiedOnly = Boolean(details.verifiedOnly);
     }
     await updateDoc(doc(db, 'posts', postId), patch);
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
+  }
+}
+
+export async function updatePostPollInCloud(
+  postId: string,
+  poll: DiscussionPoll | null
+): Promise<void> {
+  if (!VALID_ID_RE.test(postId)) return;
+  try {
+    await updateDoc(doc(db, 'posts', postId), {
+      poll: sanitizePoll(poll),
+    });
   } catch (err) {
     logFirestoreError(err, OperationType.UPDATE, `posts/${postId}`);
   }

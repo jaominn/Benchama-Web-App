@@ -13,7 +13,7 @@ import {
 import {
   formatClassLabel,
   isAccountActiveNow,
-  isOfficialSystemAccount,
+  isStarsHiddenAccount,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import {
@@ -252,8 +252,8 @@ export function DmEditChatPage({
                   )
                 )}
 
-                {/* Quick primary pills: ดูโปรไฟล์ + ให้ดาว (if not official system account) */}
-                {isOfficialSystemAccount(peer.handle) ? (
+                {/* Quick primary pills: ดูโปรไฟล์ + ให้ดาว (if not gold-badge or official system account) */}
+                {isStarsHiddenAccount(peer) ? (
                   <div className="mt-5">
                     <button
                       type="button"

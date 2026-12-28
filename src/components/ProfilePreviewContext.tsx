@@ -33,6 +33,7 @@ import {
   isGoldBadgeType,
   isModeratorAccount,
   isOfficialSystemAccount,
+  isStarsHiddenAccount,
   listAllAccounts,
   resolveDataVisibility,
   revokeAccountWarning,
@@ -446,7 +447,7 @@ export function ProfilePreviewProvider({
                                   }
                                   className={`w-full h-[48px] px-4 rounded-full font-bold text-[14.5px] active:scale-[0.98] transition-all cursor-pointer ${
                                     iFollow
-                                      ? 'bg-[#e8edf5] text-[#1e293b]'
+                                      ? 'bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)]'
                                       : 'bg-[var(--app-accent)] text-white shadow-[0_8px_20px_var(--app-accent-shadow)]'
                                   }`}
                                 >
@@ -455,7 +456,7 @@ export function ProfilePreviewProvider({
                                 <button
                                   type="button"
                                   onClick={() => setShareCardTarget(selectedUser)}
-                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] cursor-pointer"
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] cursor-pointer"
                                 >
                                   <Share2 className="w-[17px] h-[17px] text-[#313538] shrink-0" />
                                   <span>แชร์โปรไฟล์</span>
@@ -463,18 +464,18 @@ export function ProfilePreviewProvider({
                               </div>
 
                               {targetHandle === 'benchamarachuthit' && (
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className="space-y-2.5">
                                   <button
                                     type="button"
                                     onClick={() => setOfficialNewsSource('school')}
-                                    className="w-full h-[46px] px-4 rounded-full bg-white text-[#1e293b] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                    className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
                                   >
                                     อ่านข่าว
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setShowFaqsModal(true)}
-                                    className="w-full h-[46px] px-4 rounded-full bg-[#fff1f2] text-[#be123c] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                    className="w-full h-[48px] px-5 rounded-full bg-[#e11d48] hover:bg-[#be123c] text-white shadow-[0_8px_22px_rgba(225,29,72,0.3)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
                                   >
                                     รายงาน/แจ้งปัญหา
                                   </button>
@@ -482,18 +483,18 @@ export function ProfilePreviewProvider({
                               )}
 
                               {targetHandle === 'studentcouncil' && (
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className="space-y-2.5">
                                   <button
                                     type="button"
                                     onClick={() => setOfficialNewsSource('council')}
-                                    className="w-full h-[46px] px-4 rounded-full bg-white text-[#1e293b] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                    className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
                                   >
                                     อ่านข่าว
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setBadgeToast('จะเชื่อมต่อลิงก์ Google Forms ข้อเสนอแนะภายหลัง')}
-                                    className="w-full h-[46px] px-4 rounded-full bg-[#eef5ff] text-[var(--app-accent)] shadow-xs text-[13.5px] font-bold cursor-pointer active:scale-[0.98]"
+                                    className="w-full h-[48px] px-5 rounded-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white shadow-[0_8px_22px_rgba(37,99,235,0.3)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
                                   >
                                     ส่งข้อเสนอแนะ
                                   </button>
@@ -512,7 +513,7 @@ export function ProfilePreviewProvider({
                                   }
                                   className={`w-full h-[48px] px-4 rounded-full font-bold text-[14.5px] active:scale-[0.97] transition-all cursor-pointer ${
                                     iFollow
-                                      ? 'bg-[#e8edf5] text-[#1e293b]'
+                                      ? 'bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)]'
                                       : 'bg-[var(--app-accent)] text-white shadow-[0_8px_20px_var(--app-accent-shadow)]'
                                   }`}
                                 >
@@ -535,11 +536,7 @@ export function ProfilePreviewProvider({
                                 </button>
                               </div>
 
-                              <div className="grid grid-cols-2 gap-2.5">
-                                <ProfileGiveStarBar
-                                  fromAccountId={currentAccount.id}
-                                  targetAccountId={selectedUser.id}
-                                />
+                              {isStarsHiddenAccount(selectedUser) ? (
                                 <button
                                   type="button"
                                   onClick={() => setShareCardTarget(selectedUser)}
@@ -548,7 +545,32 @@ export function ProfilePreviewProvider({
                                   <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
                                   <span>แชร์โปรไฟล์</span>
                                 </button>
-                              </div>
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2.5">
+                                  <ProfileGiveStarBar
+                                    fromAccountId={currentAccount.id}
+                                    targetAccountId={selectedUser.id}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShareCardTarget(selectedUser)}
+                                    className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                                  >
+                                    <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
+                                    <span>แชร์โปรไฟล์</span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {targetHandle === 'publicrelations' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setOfficialNewsSource('pr')}
+                                  className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
+                                >
+                                  อ่านข่าว
+                                </button>
+                              )}
 
                               {isModeratorAccount(currentAccount.handle) && (
                                 <div className="relative">
@@ -659,7 +681,7 @@ export function ProfilePreviewProvider({
                             </div>
                           )
                         ) : (
-                          <div className="mt-3">
+                          <div className="mt-3 space-y-2.5">
                             <button
                               type="button"
                               onClick={() => setShareCardTarget(selectedUser)}
@@ -668,6 +690,15 @@ export function ProfilePreviewProvider({
                               <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
                               <span>แชร์โปรไฟล์</span>
                             </button>
+                            {targetHandle === 'publicrelations' && (
+                              <button
+                                type="button"
+                                onClick={() => setOfficialNewsSource('pr')}
+                                className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] text-[14.5px] font-bold cursor-pointer active:scale-[0.98] transition-all"
+                              >
+                                อ่านข่าว
+                              </button>
+                            )}
                           </div>
                         )}
 
@@ -1470,7 +1501,7 @@ function ProfileCompactCapsule({
 }) {
   const starCount = useProfileStarCount(account.id);
   const displayName = account.profile.displayName || account.handle;
-  const showStars = !isOfficialSystemAccount(account.handle);
+  const showStars = !isStarsHiddenAccount(account);
 
   return (
     <button

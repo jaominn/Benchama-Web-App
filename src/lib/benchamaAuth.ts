@@ -413,7 +413,7 @@ export function isStarsHiddenAccount(
       : accountOrHandle?.handle;
   return (
     isOfficialSystemAccount(handle) ||
-    hasGoldBadge(accountOrHandle, explicitBadge)
+    resolveAccountBadge(accountOrHandle, explicitBadge) === 'official'
   );
 }
 

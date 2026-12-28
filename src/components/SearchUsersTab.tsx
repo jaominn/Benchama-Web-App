@@ -983,7 +983,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                           }}
                           className={`w-full h-8 rounded-full text-[12px] font-bold cursor-pointer transition ${
                             following
-                              ? 'bg-[#f1f5f9] text-[#475569]'
+                              ? 'bg-white text-[#1e293b] border border-slate-200/80 shadow-xs hover:bg-[#f8fbff]'
                               : 'bg-[var(--app-accent)] text-white'
                           }`}
                         >

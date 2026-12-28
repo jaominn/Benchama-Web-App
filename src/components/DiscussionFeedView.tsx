@@ -6,6 +6,7 @@ import {
   FileText,
   IdCard,
   ImagePlus,
+  List,
   MessageCircle,
   MoreHorizontal,
   Paperclip,
@@ -52,6 +53,7 @@ import {
   listPosts,
   togglePostReaction,
   updatePost,
+  votePostPoll,
   type DiscussionPost,
   type PostAttachedCard,
   type PostFileAttachment,
@@ -95,6 +97,14 @@ export function DiscussionFeedView({
   const [postFile, setPostFile] = useState<PostFileAttachment | null>(null);
   const [attachedTaskId, setAttachedTaskId] = useState<string | null>(null);
   const [attachedCard, setAttachedCard] = useState<PostAttachedCard | null>(null);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<
+    { id: string; text: string; color: string; votes?: string[] }[]
+  >([
+    { id: 'opt_1', text: '', color: '#3b82f6', votes: [] },
+    { id: 'opt_2', text: '', color: '#10b981', votes: [] },
+  ]);
+  const [showPollCreator, setShowPollCreator] = useState(false);
   const [showTaskPicker, setShowTaskPicker] = useState(false);
   const [composeError, setComposeError] = useState<string | null>(null);
 
@@ -121,6 +131,12 @@ export function DiscussionFeedView({
       setPostFile(null);
       setAttachedTaskId(null);
       setAttachedCard(null);
+      setPollQuestion('');
+      setPollOptions([
+        { id: 'opt_1', text: '', color: '#3b82f6' },
+        { id: 'opt_2', text: '', color: '#10b981' },
+      ]);
+      setShowPollCreator(false);
       setShowTaskPicker(false);
       setComposeError(null);
     }
@@ -144,6 +160,12 @@ export function DiscussionFeedView({
     setPostFile(null);
     setAttachedTaskId(null);
     setAttachedCard(null);
+    setPollQuestion('');
+    setPollOptions([
+      { id: 'opt_1', text: '', color: '#3b82f6' },
+      { id: 'opt_2', text: '', color: '#10b981' },
+    ]);
+    setShowPollCreator(false);
     setShowTaskPicker(false);
     setComposeError(null);
     if (isComposeOpen) onCloseCompose();
@@ -183,6 +205,24 @@ export function DiscussionFeedView({
     e.preventDefault();
     setComposeError(null);
 
+    const validOptions = pollOptions
+      .map((o) => ({
+        id: o.id,
+        text: o.text.trim(),
+        color: o.color || '#3b82f6',
+        votes: Array.isArray(o.votes) ? o.votes : [],
+      }))
+      .filter((o) => o.text.length > 0);
+    const poll = showPollCreator && validOptions.length >= 2 ? {
+      question: pollQuestion.trim(),
+      options: validOptions,
+    } : null;
+
+    if (showPollCreator && validOptions.length < 2) {
+      setComposeError('กรุณาใส่ตัวเลือกโพลอย่างน้อย 2 ตัวเลือก');
+      return;
+    }
+
     if (editingPostId) {
       const res = updatePost({
         postId: editingPostId,
@@ -192,6 +232,7 @@ export function DiscussionFeedView({
         fileAttachment: postFile,
         attachedTaskId,
         attachedCard,
+        poll,
       });
       if (!res.ok) {
         setComposeError(res.error);
@@ -209,6 +250,7 @@ export function DiscussionFeedView({
       fileAttachment: postFile,
       attachedTaskId,
       attachedCard,
+      poll,
     });
     if (!res.ok) {
       setComposeError(res.error);
@@ -241,6 +283,21 @@ export function DiscussionFeedView({
     setPostFile(post.fileAttachment);
     setAttachedTaskId(post.attachedTaskId);
     setAttachedCard(post.attachedCard ?? null);
+    setPollQuestion(post.poll?.question || '');
+    setPollOptions(
+      post.poll?.options && post.poll.options.length > 0
+        ? post.poll.options.map((o) => ({
+            id: o.id,
+            text: o.text,
+            color: o.color || '#3b82f6',
+            votes: Array.isArray(o.votes) ? o.votes : [],
+          }))
+        : [
+            { id: 'opt_1', text: '', color: '#3b82f6', votes: [] },
+            { id: 'opt_2', text: '', color: '#10b981', votes: [] },
+          ]
+    );
+    setShowPollCreator(Boolean(post.poll));
     setShowTaskPicker(false);
     setComposeError(null);
   };
@@ -517,6 +574,64 @@ export function DiscussionFeedView({
                 </div>
               )}
 
+              {/* Poll Display */}
+              {post.poll && post.poll.options && post.poll.options.length > 0 && (
+                <div className="mt-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200/80 p-4 space-y-3">
+                  {post.poll.question && (
+                    <p className="text-[14.5px] font-bold text-[#1e293b]">
+                      {post.poll.question}
+                    </p>
+                  )}
+                  <div className="space-y-2">
+                    {post.poll.options.map((opt) => {
+                      const totalVotes = post.poll!.options.reduce((acc, o) => acc + (o.votes?.length || 0), 0);
+                      const optVotes = opt.votes?.length || 0;
+                      const percentage = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
+                      const hasVotedThis = opt.votes?.includes(account.id);
+                      const highlightColor = opt.color || '#3b82f6';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setPosts(votePostPoll(post.id, opt.id, account.id));
+                          }}
+                          className={`relative w-full text-left overflow-hidden rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer ${
+                            hasVotedThis
+                              ? 'border-[var(--app-accent)] bg-[var(--app-accent-tint)] shadow-xs'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                          }`}
+                        >
+                          <div
+                            className="absolute inset-y-0 left-0 opacity-15 transition-all duration-300"
+                            style={{ width: `${percentage}%`, backgroundColor: highlightColor }}
+                          />
+                          <div className="relative flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className="w-3 h-3 rounded-full shrink-0 shadow-xs"
+                                style={{ backgroundColor: highlightColor }}
+                              />
+                              <span className="text-[13.5px] font-medium text-[#1e293b] truncate">
+                                {opt.text}
+                              </span>
+                              {hasVotedThis && (
+                                <span className="text-[11px] font-semibold text-[var(--app-accent)] shrink-0">
+                                  (คุณโหวตแล้ว)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[12.5px] font-bold text-[#64748b] tabular-nums shrink-0">
+                              {optVotes} เสียง ({percentage}%)
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Attached BenchamaID / Star Card Preview */}
               {post.attachedCard && author && (
                 <div className="mt-3 flex justify-start">
@@ -785,6 +900,179 @@ export function DiscussionFeedView({
                 </div>
               )}
 
+              {/* Poll Creator Panel */}
+              {showPollCreator && (
+                <div className="animate-benchama-card rounded-[24px] bg-[#f8fafc] border border-slate-200/80 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-7 h-7 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center">
+                        <List className="w-4 h-4" />
+                      </span>
+                      <span className="text-[13.5px] font-bold text-[#1e293b]">
+                        สร้างโพลสำรวจความคิดเห็น
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPollCreator(false)}
+                      aria-label="ปิดโพล"
+                      className="w-7 h-7 rounded-full hover:bg-slate-200/60 flex items-center justify-center text-[#64748b] hover:text-[#b42318] cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={pollQuestion}
+                    onChange={(e) => setPollQuestion(e.target.value)}
+                    placeholder="หัวข้อคำถามโพล (ไม่บังคับ)"
+                    className="benchama-input w-full h-[42px] px-4 text-[13.5px] bg-white"
+                  />
+
+                  <div className="space-y-2.5">
+                    {pollOptions.map((opt, idx) => {
+                      const presetColors = [
+                        '#3b82f6',
+                        '#10b981',
+                        '#f59e0b',
+                        '#ef4444',
+                        '#8b5cf6',
+                        '#ec4899',
+                        '#06b6d4',
+                      ];
+                      return (
+                        <div
+                          key={opt.id}
+                          className="rounded-[18px] bg-white border border-slate-200/75 p-2.5 space-y-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
+                              style={{ backgroundColor: opt.color || '#3b82f6' }}
+                            />
+                            <input
+                              type="text"
+                              maxLength={120}
+                              value={opt.text}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setPollOptions((prev) =>
+                                  prev.map((item) =>
+                                    item.id === opt.id ? { ...item, text: val } : item
+                                  )
+                                );
+                                if (composeError) setComposeError(null);
+                              }}
+                              placeholder={`ตัวเลือกที่ ${idx + 1}`}
+                              className="flex-1 min-w-0 bg-transparent text-[13.5px] text-[#1e293b] placeholder:text-[#94a3b8] outline-none"
+                            />
+                            {pollOptions.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPollOptions((prev) =>
+                                    prev.filter((item) => item.id !== opt.id)
+                                  )
+                                }
+                                aria-label="ลบตัวเลือก"
+                                className="w-7 h-7 rounded-full hover:bg-[#fff1f2] text-[#94a3b8] hover:text-[#b42318] flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 pl-5">
+                            <span className="text-[11px] font-medium text-[#64748b] mr-1">
+                              สีไฮไลต์:
+                            </span>
+                            {presetColors.map((c) => {
+                              const selected = (opt.color || '#3b82f6').toLowerCase() === c;
+                              return (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  onClick={() =>
+                                    setPollOptions((prev) =>
+                                      prev.map((item) =>
+                                        item.id === opt.id ? { ...item, color: c } : item
+                                      )
+                                    )
+                                  }
+                                  aria-label={`เลือกสีไฮไลต์ ${c}`}
+                                  className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
+                                    selected
+                                      ? 'scale-115 ring-2 ring-offset-1 ring-[#1e293b]'
+                                      : 'hover:scale-110 opacity-85'
+                                  }`}
+                                  style={{ backgroundColor: c }}
+                                />
+                              );
+                            })}
+                            <label
+                              title="เลือกสีไฮไลต์เอง"
+                              className="relative w-5 h-5 rounded-full border border-slate-300 overflow-hidden cursor-pointer flex items-center justify-center ml-0.5 shrink-0"
+                              style={{
+                                background:
+                                  'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                              }}
+                            >
+                              <input
+                                type="color"
+                                value={opt.color || '#3b82f6'}
+                                onChange={(e) => {
+                                  const nextColor = e.target.value;
+                                  setPollOptions((prev) =>
+                                    prev.map((item) =>
+                                      item.id === opt.id
+                                        ? { ...item, color: nextColor }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="absolute inset-0 opacity-0 cursor-pointer"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {pollOptions.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPollOptions((prev) => {
+                          const palette = [
+                            '#3b82f6',
+                            '#10b981',
+                            '#f59e0b',
+                            '#ef4444',
+                            '#8b5cf6',
+                            '#ec4899',
+                          ];
+                          return [
+                            ...prev,
+                            {
+                              id: `opt_${Date.now()}_${prev.length + 1}`,
+                              text: '',
+                              color: palette[prev.length % palette.length],
+                            },
+                          ];
+                        })
+                      }
+                      className="w-full h-9 rounded-full bg-white hover:bg-[#f1f5f9] border border-dashed border-slate-300 text-[12.5px] font-semibold text-[#475569] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>เพิ่มตัวเลือก</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Attachment action bar */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
@@ -824,6 +1112,18 @@ export function DiscussionFeedView({
                 >
                   <IdCard className="w-[18px] h-[18px]" />
                   <span>การ์ด ID</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPollCreator((prev) => !prev)}
+                  className={`h-[42px] px-4 rounded-full text-[13.5px] font-medium inline-flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer ${
+                    showPollCreator
+                      ? 'bg-[var(--app-accent-tint)] text-[var(--app-accent)] ring-1 ring-[var(--app-accent-ring)]'
+                      : 'bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#313538]'
+                  }`}
+                >
+                  <List className="w-[18px] h-[18px] text-[var(--app-accent)]" />
+                  <span>โพล</span>
                 </button>
                 <button
                   type="button"
