@@ -147,7 +147,7 @@ export function PublicCardView({
       className={`${containerBgClass} relative min-h-dvh w-full flex flex-col items-center justify-between px-5 sm:px-6 overflow-x-hidden overscroll-y-contain touch-pan-y transition-colors duration-300`}
       style={{
         ...bgStyle,
-        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)',
         paddingBottom: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
       }}
     >

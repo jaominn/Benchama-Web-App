@@ -1012,7 +1012,7 @@ export function BenchamaIdTab({
               >
                 <header
                   className="relative z-30 shrink-0 pointer-events-none px-5 sm:px-6 md:px-8 pb-3"
-                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
                 >
                   <FixedHeaderFadeScrim height="6.25rem" />
                   <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
@@ -1033,7 +1033,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-6 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-6 md:gap-8 lg:gap-10 items-start">
               {/* Left column: live 3D BenchamaID card preview (desktop/iPad) */}
@@ -1396,7 +1396,7 @@ export function BenchamaIdTab({
               >
                 <header
                   className="relative z-30 shrink-0 pointer-events-none px-5 sm:px-6 md:px-8 pb-3"
-                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
                 >
                   <FixedHeaderFadeScrim height="6.25rem" />
                   <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
@@ -1428,7 +1428,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-6 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
                     {/* ---------- SUB-PAGE: แก้ไขข้อมูล ---------- */}
                     {level2SubView === 'edit' && (
@@ -2673,7 +2673,7 @@ export function BenchamaIdTab({
               >
                 <header
                   className="relative z-30 shrink-0 pointer-events-none px-5 sm:px-6 md:px-8 pb-3"
-                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+                  style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
                 >
                   <FixedHeaderFadeScrim height="6.25rem" />
                   <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
@@ -2705,7 +2705,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-6 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
                     {accountSubView === 'security-password' && (
                       <div className="max-w-[560px] mx-auto space-y-4">
@@ -3071,7 +3071,7 @@ export function BenchamaIdTab({
                   onClick={() => setShowCardPreview(false)}
                   aria-label={t('ปิดพรีวิว', 'Close preview')}
                   className="fixed right-5 z-20 w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white backdrop-blur-md flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer"
-                  style={{ top: 'max(1.25rem, calc(env(safe-area-inset-top, 0px) + 0.75rem))' }}
+                  style={{ top: 'max(1.5rem, calc(env(safe-area-inset-top, 0px) + 1.2rem))' }}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -3465,12 +3465,12 @@ export function BenchamaIdTab({
         <div
           key="card"
           className="animate-benchama-page w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6.65rem)' }}
         >
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <FixedHeaderFadeScrim height="6.25rem" />
           <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto min-h-[56px] flex items-center justify-between gap-3">

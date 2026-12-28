@@ -233,7 +233,7 @@ export function DmEditChatPage({
       {/* Non-fixed header inside slide layer */}
       <header
         className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
       >
         <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
           <button
@@ -263,7 +263,7 @@ export function DmEditChatPage({
 
       {/* Main content area */}
       <div
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-5 benchama-edge-fade-y"
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-6 benchama-edge-fade-y"
         style={{
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4.5rem)',
         }}
@@ -665,7 +665,7 @@ export function DmThemePickerOverlay({
 
       <header
         className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
       >
         <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
           <button
@@ -694,7 +694,7 @@ export function DmThemePickerOverlay({
       </header>
 
       <div
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-5 benchama-edge-fade-y"
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-6 benchama-edge-fade-y"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4.5rem)' }}
       >
         <div className="w-full max-w-[540px] mx-auto">

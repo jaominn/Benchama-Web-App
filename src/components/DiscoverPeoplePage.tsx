@@ -192,7 +192,7 @@ export function DiscoverPeoplePage({
         {/* Header */}
         <header
           className="relative z-10 shrink-0 px-5 sm:px-6 pb-3"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto space-y-3">
             <div className="flex items-center gap-3">
@@ -247,7 +247,7 @@ export function DiscoverPeoplePage({
 
         {/* Scrollable people list */}
         <main
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-5 benchama-edge-fade-y"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-6 benchama-edge-fade-y"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4.5rem)' }}
         >
           <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto space-y-5">

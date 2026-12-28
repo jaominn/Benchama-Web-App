@@ -45,7 +45,7 @@ export function NewsHeroSkeleton({ fillHeight = false }: { fillHeight?: boolean 
     >
       <div className="relative flex-1 min-h-0 flex flex-col justify-end benchama-shimmer">
         <div className="absolute top-3 left-3 h-6 w-24 rounded-full bg-white/80" />
-        <div className="relative z-10 pt-24 px-5 pb-2.5 benchama-smooth-white-fade">
+        <div className="relative z-10 pt-24 px-5 pb-3 -mb-px benchama-smooth-white-fade">
           <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-2">
             <SkeletonLine className="h-3 w-24" />
             <SkeletonLine className="h-4.5 w-4/5" />
@@ -54,7 +54,7 @@ export function NewsHeroSkeleton({ fillHeight = false }: { fillHeight?: boolean 
           </div>
         </div>
       </div>
-      <div className="bg-white px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0">
+      <div className="relative z-20 -mt-[2px] bg-white px-5 pt-[6px] pb-3.5 flex items-center justify-center gap-1.5 shrink-0">
         <SkeletonLine className="h-1.5 w-5" />
         <SkeletonLine className="h-1.5 w-1.5" />
         <SkeletonLine className="h-1.5 w-1.5" />

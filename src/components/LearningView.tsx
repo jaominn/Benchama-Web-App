@@ -193,7 +193,7 @@ export function LearningView({
         {/* Top bar */}
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="max-w-[760px] mx-auto flex items-center justify-between gap-2">
             <button
@@ -315,7 +315,7 @@ export function LearningView({
         </header>
 
         {/* Scrollable list with top & bottom edge fade */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-20 pt-2 benchama-edge-fade-y">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-24 pt-6 benchama-edge-fade-y">
           <div
             key={`${tab}-${sectorFilter}-${subTypeFilter}`}
             className="max-w-[760px] mx-auto space-y-3 pt-1 animate-benchama-tab-panel benchama-stagger"
@@ -709,7 +709,7 @@ export function LearningView({
               onClick={() => setLightbox(null)}
               aria-label="ปิดรูปภาพ"
               className="fixed top-5 right-5 z-10 w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white flex items-center justify-center cursor-pointer"
-              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.35rem)' }}
             >
               <X className="w-5 h-5" />
             </button>

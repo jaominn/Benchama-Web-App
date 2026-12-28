@@ -246,7 +246,7 @@ export function ShareCardView({
         } fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-6 pb-6 sm:pb-8 transition-colors duration-300`}
         style={{
           ...bgStyle,
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)',
         }}
       >
         {/* Hidden custom background picker */}

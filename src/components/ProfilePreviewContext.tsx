@@ -307,10 +307,10 @@ export function ProfilePreviewProvider({
 
   // Crisp top scroll fade mask matching HomeView / BenchamaIdTab / TaskFeedTab
   const maskGradient = isBarStuck
-    ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 6.95rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 7.65rem), #000 calc(env(safe-area-inset-top, 0px) + 8.65rem), #000 100%)'
+    ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 7.4rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 8.1rem), #000 calc(env(safe-area-inset-top, 0px) + 9.1rem), #000 100%)'
     : isCardScrolledOut
-      ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.5rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.35rem), #000 calc(env(safe-area-inset-top, 0px) + 5.35rem), #000 100%)'
-      : 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.0rem), rgba(0, 0, 0, 0.38) calc(env(safe-area-inset-top, 0px) + 3.95rem), #000 calc(env(safe-area-inset-top, 0px) + 5.05rem), #000 100%)';
+      ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.95rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.8rem), #000 calc(env(safe-area-inset-top, 0px) + 5.8rem), #000 100%)'
+      : 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.45rem), rgba(0, 0, 0, 0.38) calc(env(safe-area-inset-top, 0px) + 4.4rem), #000 calc(env(safe-area-inset-top, 0px) + 5.5rem), #000 100%)';
 
   return (
     <ProfilePreviewContext.Provider value={{ openProfile, closeProfile }}>
@@ -376,7 +376,7 @@ export function ProfilePreviewProvider({
                 <div className="min-h-full w-full flex flex-col items-center justify-start px-5 sm:px-6 pb-16">
                   <div
                     className="w-full max-w-[440px] min-w-0"
-                    style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
+                    style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6.1rem)' }}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div ref={cardRef} className="relative">
@@ -796,7 +796,7 @@ export function ProfilePreviewProvider({
             {/* Unmasked top header sibling (always ABOVE the scroll fade mask and sticky tab bar!) */}
             <div
               className="absolute inset-x-0 top-0 z-[88] pointer-events-none px-5 sm:px-6"
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
             >
               <div className="w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
                 <div

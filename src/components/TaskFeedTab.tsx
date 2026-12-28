@@ -267,7 +267,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           {/* Smooth theme-matched fade scrim shown as content scrolls under fixed bar */}
           <FixedHeaderFadeScrim height="10.75rem" />
@@ -326,7 +326,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
 
       <div
         className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 9.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.6rem)' }}
       >
 
       {/* Discussion, Calendar, or Task List */}

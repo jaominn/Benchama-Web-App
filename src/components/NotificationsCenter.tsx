@@ -760,7 +760,7 @@ export function NotificationsProvider({
             <header
               className="relative z-30 shrink-0 pointer-events-none px-5 sm:px-6 md:px-8"
               style={{
-                paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+                paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)',
                 paddingBottom: '0.5rem',
               }}
             >
@@ -841,7 +841,7 @@ export function NotificationsProvider({
 
             {/* Scrollable feed */}
             <div
-              className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain px-5 sm:px-6 md:px-8 pt-2"
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain px-5 sm:px-6 md:px-8 pt-5"
               style={{
                 paddingBottom: isManage
                   ? 'calc(env(safe-area-inset-bottom, 0px) + 6.5rem)'

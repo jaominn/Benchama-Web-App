@@ -113,7 +113,7 @@ export function FollowListModal({
       >
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="max-w-[680px] mx-auto space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -175,7 +175,7 @@ export function FollowListModal({
         </header>
 
         <div
-          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-2 pb-20 benchama-edge-fade-y"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-24 benchama-edge-fade-y"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
         >
           <div className="max-w-[680px] mx-auto space-y-2.5 benchama-stagger">

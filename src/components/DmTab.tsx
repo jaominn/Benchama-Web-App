@@ -315,7 +315,7 @@ export function DmTab({
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <FixedHeaderFadeScrim height="6.75rem" />
           <div className="relative z-10 w-full max-w-[440px] md:max-w-[760px] mx-auto flex items-center justify-between gap-3">
@@ -357,7 +357,7 @@ export function DmTab({
 
       <div
         className="w-full max-w-[440px] md:max-w-[760px] mx-auto px-5 sm:px-6 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6.85rem)' }}
       >
         {totalChatCount === 0 ? (
           <div className="min-h-[55vh] flex flex-col items-center justify-center px-6 text-center">
@@ -1743,7 +1743,7 @@ function DmChatOverlay({
         {/* Fixed top profile header locked inside visualViewport column */}
         <header
           className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2 transition-colors"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="w-full max-w-[720px] mx-auto min-h-[56px] flex items-center gap-2.5">
             <button
@@ -1835,7 +1835,7 @@ function DmChatOverlay({
 
         {/* Messages stream */}
         <div
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-3 benchama-edge-fade-y"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-6 pb-12 benchama-edge-fade-y"
           onClick={() => {
             if (showAttachSheet) setShowAttachSheet(false);
           }}
@@ -2698,7 +2698,7 @@ function DmChatOverlay({
           >
             <div
               className="absolute top-0 left-0 right-0 flex items-center justify-end gap-2 p-4"
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.35rem)' }}
               onClick={(e) => e.stopPropagation()}
             >
               <button

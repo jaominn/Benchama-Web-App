@@ -210,7 +210,7 @@ export function UserPostsSection({
           onStickyChange(stuck);
         } else if (!hasCustomScroller) {
           if (stuck) {
-            setScrollMaskOverride({ start: '7.55rem', end: '8.95rem' });
+            setScrollMaskOverride({ start: '8.0rem', end: '9.35rem' });
           } else {
             setScrollMaskOverride({ start: null, end: null });
           }

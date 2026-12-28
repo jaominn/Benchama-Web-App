@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Newspaper,
   Play,
+  RotateCw,
   Share2,
 } from './AppIcons';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
@@ -479,7 +480,7 @@ export function NewsArticlePage({
       >
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="max-w-[720px] mx-auto flex items-center justify-between gap-2">
             <button
@@ -513,7 +514,7 @@ export function NewsArticlePage({
         </header>
 
         <div
-          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-2 pb-20 benchama-edge-fade-y"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-20 benchama-edge-fade-y"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
         >
           <article className="max-w-[720px] mx-auto benchama-card overflow-hidden animate-benchama-card">
@@ -570,6 +571,59 @@ export function NewsArticlePage({
         </div>
       </div>
     </ViewportPortal>
+  );
+}
+
+function NewsUnavailableEmblem({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`relative mx-auto flex items-center justify-center bg-gradient-to-b from-[#f8fafc] to-[#eef3f9] ring-1 ring-inset ring-slate-900/[0.06] shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.95)] ${
+        compact ? 'w-[54px] h-[54px] rounded-[18px]' : 'w-[68px] h-[68px] rounded-[22px]'
+      }`}
+    >
+      <svg
+        viewBox="0 0 40 40"
+        fill="none"
+        className={compact ? 'w-[28px] h-[28px]' : 'w-[34px] h-[34px]'}
+      >
+        <rect
+          x="7"
+          y="8.5"
+          width="26"
+          height="23"
+          rx="5.5"
+          className="fill-white stroke-[#cbd5e1]"
+          strokeWidth="1.6"
+        />
+        <rect x="11.5" y="13.5" width="9.5" height="6.5" rx="2" className="fill-[#e2e8f0]" />
+        <path
+          d="M23.5 14.75h5M23.5 18.25h4M11.5 24h17M11.5 27.5h11.5"
+          stroke="#94a3b8"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+        />
+        <circle
+          cx="30.5"
+          cy="29.5"
+          r="6.25"
+          className="fill-white"
+        />
+        <circle
+          cx="30.5"
+          cy="29.5"
+          r="4.75"
+          className="fill-[#f1f5f9] stroke-[#94a3b8]"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M28.6 31.4l3.8-3.8"
+          stroke="#64748b"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    </div>
   );
 }
 
@@ -672,60 +726,81 @@ export function FeaturedNewsPreviewCard({
           <button
             type="button"
             onClick={refresh}
-            className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer"
+            aria-label="โหลดข่าวสารใหม่"
+            className="w-[44px] h-[44px] benchama-capsule text-[#1e293b] flex items-center justify-center cursor-pointer shrink-0"
           >
-            รีเฟรช
+            <RotateCw className="w-[18px] h-[18px]" />
           </button>
         </div>
-        <div className={`benchama-card overflow-hidden flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''}`}>
-          <div className="px-5 pt-4 shrink-0">
-            <span className="px-3 py-1 rounded-full bg-[#eef5ff] text-[12px] font-bold text-[var(--app-accent)] inline-flex items-center gap-1.5">
-              <Newspaper className="w-3.5 h-3.5" />
-              <span>แนะนำข่าวสาร</span>
-            </span>
+        <div
+          className={`benchama-card bg-white overflow-hidden flex flex-col justify-between px-5 py-5 sm:px-6 sm:py-6 ${
+            fillHeight
+              ? 'min-h-[352px] sm:min-h-[376px] md:flex-1 md:min-h-[344px]'
+              : 'min-h-[352px] sm:min-h-[376px] md:min-h-[396px] lg:min-h-[412px]'
+          }`}
+        >
+          <div className="flex-1 flex flex-col items-center justify-center text-center py-2">
+            <NewsUnavailableEmblem compact />
+            <h3 className="mt-3.5 text-[16.5px] sm:text-[17.5px] font-bold tracking-[-0.015em] text-[#0f172a] [text-wrap:balance]">
+              ไม่สามารถโหลดข่าวสารได้ในขณะนี้
+            </h3>
+            <p className="mt-1.5 text-[13px] text-[#64748b] leading-[1.55] max-w-[275px] [text-wrap:balance]">
+              การเชื่อมต่อขัดข้องชั่วคราว ลองโหลดใหม่อีกครั้ง หรือดูประกาศล่าสุดได้จากเพจทางการ
+            </p>
+            <button
+              type="button"
+              onClick={refresh}
+              className="mt-4 benchama-primary-btn h-[42px] px-5 text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCw className="w-4 h-4" />
+              <span>ลองโหลดอีกครั้ง</span>
+            </button>
           </div>
-          <div className={`p-5 sm:p-6 flex flex-col justify-center space-y-3 ${fillHeight ? 'flex-1 min-h-[260px]' : 'min-h-[338px] sm:min-h-[368px] md:min-h-[394px] lg:min-h-[412px]'}`}>
-            <p className="text-[15.5px] font-bold text-[#1e293b]">
-              ติดตามข่าวสารล่าสุดจากเพจเบญจมราชูทิศ ประชาสัมพันธ์ และสภานักเรียนฯ
-            </p>
-            <p className="text-[13px] text-[#64748b] leading-relaxed">
-              แตะเพื่อเปิดดูโพสต์และประกาศล่าสุดโดยตรงบนเพจ Facebook ทางการ หรือลองดึงข่าวอีกครั้ง
-            </p>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <a
-                href={SOCIAL_LINKS.pr.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-10 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <span>ประชาสัมพันธ์</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href={SOCIAL_LINKS.school.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <span>เพจเบญจมฯ</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <a
-                href={SOCIAL_LINKS.council.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <span>สภานักเรียนฯ</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={refresh}
-                className="h-10 rounded-full bg-[#f1f5f9] text-[#334155] text-[13px] font-bold flex items-center justify-center cursor-pointer benchama-press"
-              >
-                ลองดึงข่าวอีกครั้ง
-              </button>
+
+          <div className="mt-4 shrink-0">
+            <div className="rounded-[18px] bg-[#f7f9fc] border border-slate-200/70 divide-y divide-slate-200/65 overflow-hidden">
+              {(
+                [
+                  {
+                    key: 'school',
+                    label: 'เพจโรงเรียนเบญจมฯ',
+                    url: SOCIAL_LINKS.school.facebook,
+                    dotClass: 'bg-[#e0f2fe] text-[#0369a1]',
+                  },
+                  {
+                    key: 'pr',
+                    label: 'ประชาสัมพันธ์โรงเรียน',
+                    url: SOCIAL_LINKS.pr.facebook,
+                    dotClass: 'bg-[#dcfce7] text-[#15803d]',
+                  },
+                  {
+                    key: 'council',
+                    label: 'สภานักเรียนฯ',
+                    url: SOCIAL_LINKS.council.facebook,
+                    dotClass: 'bg-[#fef3c7] text-[#b45309]',
+                  },
+                ] as const
+              ).map((ch) => (
+                <a
+                  key={ch.key}
+                  href={ch.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-[44px] px-3.5 flex items-center justify-between gap-3 hover:bg-white/90 active:bg-white transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0 ${ch.dotClass}`}
+                    >
+                      <Newspaper className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-[13.5px] font-semibold text-[#1e293b] truncate">
+                      {ch.label}
+                    </span>
+                  </span>
+                  <ExternalLink className="w-4 h-4 text-[#94a3b8] shrink-0" />
+                </a>
+              ))}
             </div>
           </div>
         </div>
@@ -859,8 +934,8 @@ export function FeaturedNewsPreviewCard({
             {sourceLabel}
           </span>
 
-          {/* Silk-smooth optical white gradient + progressive frosted glass fade */}
-          <div className="relative z-10 pt-24 px-5 pb-2.5 benchama-smooth-white-fade">
+          {/* Silk-smooth optical white gradient (seamless overlap with card base) */}
+          <div className="relative z-10 pt-24 px-5 pb-3 -mb-px benchama-smooth-white-fade">
             <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-1 overflow-hidden">
               {(dateLabel || currentIsVideo || currentIsAlbum) && (
                 <p className="text-[11.5px] font-medium text-[#64748b] truncate shrink-0 leading-[1.35]">
@@ -895,7 +970,7 @@ export function FeaturedNewsPreviewCard({
         {items.length > 1 && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 bg-white px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
+            className="relative z-20 -mt-[2px] bg-white px-5 pt-[6px] pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
           >
             {items.map((it, dotIdx) => (
               <button
@@ -1058,7 +1133,7 @@ export function NewsModal({
       >
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="max-w-[700px] mx-auto flex items-center justify-between gap-2">
             <button
@@ -1098,7 +1173,7 @@ export function NewsModal({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-20 pt-3 benchama-edge-fade-y">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-24 pt-6 benchama-edge-fade-y">
           <div className="max-w-[700px] mx-auto space-y-3 benchama-stagger">
             {meta && (meta.coverUrl || meta.description) && (
               <div className="benchama-card overflow-hidden">
@@ -1158,25 +1233,31 @@ export function NewsModal({
             {loading && allItems.length === 0 ? (
               <NewsCardSkeletonList count={3} />
             ) : allItems.length === 0 ? (
-              <div className="min-h-[42vh] flex flex-col items-center justify-center text-center text-[#64748b] gap-3">
-                <Newspaper className="w-10 h-10 text-[#94a3b8]" strokeWidth={1.6} />
-                <p className="text-[15px] font-semibold">ไม่สามารถดึงโพสต์อัตโนมัติได้ในขณะนี้</p>
-                <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="benchama-card bg-white px-6 py-11 sm:py-14 flex flex-col items-center justify-center text-center">
+                <NewsUnavailableEmblem />
+                <h2 className="mt-5 text-[18px] sm:text-[19.5px] font-bold tracking-[-0.015em] text-[#0f172a] [text-wrap:balance]">
+                  ไม่สามารถโหลดข่าวสารได้ในขณะนี้
+                </h2>
+                <p className="mt-2 text-[13.5px] sm:text-[14px] text-[#64748b] leading-[1.6] max-w-[330px] [text-wrap:balance]">
+                  การเชื่อมต่อกับ {title} ขัดข้องชั่วคราว ลองดึงข้อมูลใหม่อีกครั้ง หรือเปิดดูโพสต์ล่าสุดได้โดยตรง
+                </p>
+                <div className="mt-6 w-full max-w-[320px] flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={refresh}
-                    className="h-10 px-5 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13.5px] font-bold cursor-pointer benchama-press"
+                    className="benchama-primary-btn h-[46px] px-6 text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    ลองดึงใหม่อีกครั้ง
+                    <RotateCw className="w-4 h-4" />
+                    <span>ลองโหลดอีกครั้ง</span>
                   </button>
                   <a
                     href={officialFbUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="benchama-primary-btn h-10 px-5 text-[13.5px] font-bold inline-flex items-center gap-1.5"
+                    className="h-[46px] px-5 rounded-full bg-[#f1f5f9] hover:bg-[#e7edf5] text-[#0f172a] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors benchama-press whitespace-nowrap shrink-0"
                   >
-                    <span>เปิดเพจ Facebook</span>
-                    <ExternalLink className="w-4 h-4" />
+                    <span>เปิดบน Facebook</span>
+                    <ExternalLink className="w-4 h-4 text-[#64748b]" />
                   </a>
                 </div>
               </div>

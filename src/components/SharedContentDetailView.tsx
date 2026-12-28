@@ -584,7 +584,7 @@ export function SharedContentDetailView({
       <header
         className="relative z-30 shrink-0 px-5 sm:px-6"
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)',
           paddingBottom: '0.5rem',
         }}
       >
@@ -2263,7 +2263,7 @@ export function SharedContentDetailView({
               onClick={() => setLightboxImage(null)}
               aria-label="ปิด"
               className="fixed top-4 right-4 z-[121] w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.35rem)' }}
             >
               <X className="w-5 h-5" />
             </button>

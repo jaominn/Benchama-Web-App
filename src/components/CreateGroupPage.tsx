@@ -234,7 +234,7 @@ export function CreateGroupPage({
         {/* Header */}
         <header
           className="relative z-10 shrink-0 px-5 sm:px-6 pb-3"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -843,7 +843,7 @@ export function GroupChatOverlay({
         {/* Floating Pill Header matching DM Chat */}
         <header
           className="relative z-20 shrink-0 pointer-events-none px-4 sm:px-5 pb-2"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.7rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.15rem)' }}
         >
           <div className="w-full max-w-[720px] mx-auto min-h-[56px] flex items-center gap-2.5">
             <button
@@ -917,7 +917,7 @@ export function GroupChatOverlay({
         </header>
 
         {/* Messages stream */}
-        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-3 benchama-edge-fade-y">
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-6 pb-12 benchama-edge-fade-y">
           <div className="w-full max-w-[720px] mx-auto space-y-3">
             {currentGroup.messages.length === 0 ? (
               <div className="py-16 text-center">
@@ -1312,7 +1312,7 @@ export function GroupChatOverlay({
           >
             <div
               className="absolute top-0 left-0 right-0 flex items-center justify-end gap-2 p-4"
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.35rem)' }}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -1663,7 +1663,7 @@ function GroupEditChatOverlay({
 
       <header
         className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
       >
         <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
           <button

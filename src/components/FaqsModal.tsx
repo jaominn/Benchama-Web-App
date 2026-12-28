@@ -11,7 +11,7 @@ export function FaqsModal({ onClose }: { onClose: () => void }) {
       <div className="fixed inset-0 z-[100] benchama-backdrop flex flex-col">
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <div className="max-w-[680px] mx-auto flex items-center justify-between gap-2">
             <button

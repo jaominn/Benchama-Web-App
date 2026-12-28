@@ -450,8 +450,8 @@ function NewsMasonryPinCard({
               </span>
             )}
 
-            {/* Silk-smooth optical white gradient + progressive frosted glass melt */}
-            <div className="absolute inset-x-0 bottom-0 pt-20 pb-3 px-3.5 benchama-smooth-white-fade--compact flex items-end justify-between gap-2 pointer-events-none">
+            {/* Silk-smooth optical white gradient (subpixel-bleed seamless edge) */}
+            <div className="absolute -inset-x-[1px] -bottom-[2px] pt-20 pb-[14px] px-3.5 benchama-smooth-white-fade--compact flex items-end justify-between gap-2 pointer-events-none">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="text-[13.5px] sm:text-[14px] font-bold text-[#14202c] leading-[1.35] line-clamp-2">
                   {item.title}
@@ -533,7 +533,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setScrollMaskOverride({ start: '9.6rem', end: '11.2rem' });
+    setScrollMaskOverride({ start: '10.05rem', end: '11.6rem' });
     return () => setScrollMaskOverride({ start: null, end: null });
   }, []);
 
@@ -835,7 +835,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <FixedHeaderFadeScrim height="11.9rem" />
           <div className="relative z-10 w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
@@ -900,7 +900,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
 
       <div
         className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-5 md:space-y-6"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12.2rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12.4rem)' }}
       >
         {!isSearching ? (
           <div className="space-y-5 md:space-y-6 animate-benchama-page benchama-stagger">

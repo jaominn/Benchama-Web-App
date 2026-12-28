@@ -526,7 +526,7 @@ export function HomeTab({
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
         >
           <FixedHeaderFadeScrim height="11rem" />
           <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
@@ -578,7 +578,7 @@ export function HomeTab({
 
       <div
         className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-4 md:space-y-5"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.25rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 11.35rem)' }}
       >
         {/* Add to Home Screen bar (auto-hidden when already opened from Home Screen) */}
         <AddToHomeScreenBanner />

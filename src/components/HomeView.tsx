@@ -36,11 +36,11 @@ import { ViewportPortal } from './ViewportPortal';
 import { SCROLL_MASK_EVENT, type ScrollMaskDetail } from './FixedHeaderFadeScrim';
 
 const TAB_DEFAULT_SCROLL_MASKS: Record<AppTab, { start: string; end: string }> = {
-  home: { start: '8.75rem', end: '10.5rem' },
-  feed: { start: '8.0rem', end: '9.75rem' },
-  search: { start: '7.6rem', end: '9.25rem' },
-  dm: { start: '4.35rem', end: '6.0rem' },
-  id: { start: '4.25rem', end: '5.75rem' },
+  home: { start: '9.2rem', end: '10.75rem' },
+  feed: { start: '8.45rem', end: '10.0rem' },
+  search: { start: '8.05rem', end: '9.6rem' },
+  dm: { start: '4.8rem', end: '6.25rem' },
+  id: { start: '4.7rem', end: '6.05rem' },
 };
 
 interface IncomingDmToast {
@@ -438,7 +438,7 @@ export function HomeView({
       const maskEnd = scrollMaskOverride?.end ?? baseMask.end;
       const maskGradient = maskDisabled
         ? undefined
-        : `linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + ${maskStart}), rgba(0, 0, 0, 0.08) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.18)), rgba(0, 0, 0, 0.32) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.42)), rgba(0, 0, 0, 0.72) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.70)), rgba(0, 0, 0, 0.94) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.88)), #000 calc(env(safe-area-inset-top, 0px) + ${maskEnd}), #000 calc(100% - env(safe-area-inset-bottom, 0px) - 6.4rem), rgba(0, 0, 0, 0.92) calc(100% - env(safe-area-inset-bottom, 0px) - 5.4rem), rgba(0, 0, 0, 0.68) calc(100% - env(safe-area-inset-bottom, 0px) - 4.2rem), rgba(0, 0, 0, 0.34) calc(100% - env(safe-area-inset-bottom, 0px) - 2.9rem), rgba(0, 0, 0, 0.1) calc(100% - env(safe-area-inset-bottom, 0px) - 1.5rem), transparent 100%)`;
+        : `linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + ${maskStart}), rgba(0, 0, 0, 0.08) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.18)), rgba(0, 0, 0, 0.32) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.42)), rgba(0, 0, 0, 0.72) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.70)), rgba(0, 0, 0, 0.94) calc(env(safe-area-inset-top, 0px) + ${maskStart} + ((${maskEnd} - ${maskStart}) * 0.88)), #000 calc(env(safe-area-inset-top, 0px) + ${maskEnd}), #000 calc(100% - env(safe-area-inset-bottom, 0px) - 5.2rem), rgba(0, 0, 0, 0.92) calc(100% - env(safe-area-inset-bottom, 0px) - 4.4rem), rgba(0, 0, 0, 0.68) calc(100% - env(safe-area-inset-bottom, 0px) - 3.45rem), rgba(0, 0, 0, 0.34) calc(100% - env(safe-area-inset-bottom, 0px) - 2.35rem), rgba(0, 0, 0, 0.1) calc(100% - env(safe-area-inset-bottom, 0px) - 1.15rem), transparent 100%)`;
 
       return (
     <div className="relative h-dvh w-full benchama-backdrop flex flex-col overflow-hidden">
@@ -532,7 +532,7 @@ export function HomeView({
             role="status"
             aria-live="polite"
             className="fixed left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-2rem)] max-w-[390px] pointer-events-auto"
-            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
           >
             <div className="animate-benchama-modal rounded-[24px] bg-white/95 backdrop-blur-xl shadow-[0_16px_42px_rgba(15,23,42,0.18),0_2px_10px_rgba(20,119,255,0.12)] ring-1 ring-slate-200/70 p-2.5 flex items-center gap-3">
               <button
