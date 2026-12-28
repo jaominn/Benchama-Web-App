@@ -147,6 +147,16 @@ export function ProfilePreviewProvider({
   // Callback ref state ensures listeners always attach immediately once portal DOM mounts
   const [modalScrollEl, setModalScrollEl] = useState<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const [isClosingProfile, setIsClosingProfile] = useState(false);
+  const profileCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (profileCloseTimerRef.current !== null) {
+        window.clearTimeout(profileCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!badgeToast) return;
@@ -220,6 +230,11 @@ export function ProfilePreviewProvider({
   const openProfile = useCallback(
     (accountOrId: BenchamaAccount | string | null | undefined) => {
       if (!accountOrId) return;
+      if (profileCloseTimerRef.current !== null) {
+        window.clearTimeout(profileCloseTimerRef.current);
+        profileCloseTimerRef.current = null;
+      }
+      setIsClosingProfile(false);
       setIsCardScrolledOut(false);
       setIsBarStuck(false);
       if (typeof accountOrId === 'string') {
@@ -234,6 +249,11 @@ export function ProfilePreviewProvider({
   );
 
   const closeProfile = useCallback(() => {
+    if (profileCloseTimerRef.current !== null) {
+      window.clearTimeout(profileCloseTimerRef.current);
+      profileCloseTimerRef.current = null;
+    }
+    setIsClosingProfile(false);
     setSelectedUserId(null);
     setFallbackAccount(null);
     setBadgePickerTarget(null);
@@ -251,6 +271,15 @@ export function ProfilePreviewProvider({
     setIsCardScrolledOut(false);
     setIsBarStuck(false);
   }, []);
+
+  const triggerCloseProfile = useCallback(() => {
+    if (isClosingProfile) return;
+    setIsClosingProfile(true);
+    profileCloseTimerRef.current = window.setTimeout(() => {
+      profileCloseTimerRef.current = null;
+      closeProfile();
+    }, 280);
+  }, [isClosingProfile, closeProfile]);
 
   const selectedUser: BenchamaAccount | null = (() => {
     if (!selectedUserId) return null;
@@ -310,10 +339,16 @@ export function ProfilePreviewProvider({
         return (
         <ViewportPortal lockScroll>
           {/* Opaque app backdrop so scrolled content fades out cleanly just like other pages */}
-          <div className="fixed inset-0 z-[85] benchama-backdrop">
+          <div
+            className={`${
+              isClosingProfile
+                ? 'animate-benchama-slide-right-exit'
+                : 'animate-benchama-slide-right'
+            } fixed inset-0 z-[85] benchama-backdrop overflow-hidden`}
+          >
             {/* Scroll viewport wrapped in static mask container (never masks fixed chrome siblings!) */}
             <div
-              className="fixed inset-0 z-0"
+              className="absolute inset-0 z-0"
               style={{
                 WebkitMaskImage: maskGradient,
                 maskImage: maskGradient,
@@ -325,11 +360,11 @@ export function ProfilePreviewProvider({
                 role="dialog"
                 aria-modal="true"
                 aria-label="การ์ด BenchamaID ของผู้ใช้"
-                onClick={closeProfile}
+                onClick={triggerCloseProfile}
               >
                 <div className="min-h-full w-full flex flex-col items-center justify-start px-5 sm:px-6 pb-16">
                   <div
-                    className="w-full max-w-[440px] min-w-0 animate-benchama-modal"
+                    className="w-full max-w-[440px] min-w-0"
                     style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)' }}
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -356,22 +391,22 @@ export function ProfilePreviewProvider({
                     {/* Follow counts (clickable to view lists, respects Data Controls toggle) */}
                     {!blockedByThem && !blockedByMe && visibility.showFollowCounts && (
                       <div className="mt-2.5 flex items-center justify-center">
-                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white shadow-[0_6px_20px_rgba(15,23,42,0.08)] text-[13px] font-semibold text-[#334155]">
+                        <div className="inline-flex items-center gap-2 h-[32px] px-3.5 rounded-full bg-white/45 backdrop-blur-sm border border-white/60 text-[12.5px] font-medium text-[#334155]">
                           <button
                             type="button"
                             onClick={() => setFollowListMode('followers')}
                             className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
                           >
-                            <strong className="text-[#0f172a] tabular-nums">{followCounts.followers}</strong>{' '}
+                            <strong className="font-semibold text-[#0f172a] tabular-nums">{followCounts.followers}</strong>{' '}
                             ผู้ติดตาม
                           </button>
-                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-400/70">·</span>
                           <button
                             type="button"
                             onClick={() => setFollowListMode('following')}
                             className="hover:text-[var(--app-accent)] transition-colors cursor-pointer benchama-press"
                           >
-                            <strong className="text-[#0f172a] tabular-nums">{followCounts.following}</strong>{' '}
+                            <strong className="font-semibold text-[#0f172a] tabular-nums">{followCounts.following}</strong>{' '}
                             กำลังติดตาม
                           </button>
                         </div>
@@ -422,7 +457,7 @@ export function ProfilePreviewProvider({
                                   onClick={() => setShareCardTarget(selectedUser)}
                                   className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] cursor-pointer"
                                 >
-                                  <Share2 className="w-[17px] h-[17px] text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
+                                  <Share2 className="w-[17px] h-[17px] text-[#313538] shrink-0" />
                                   <span>แชร์โปรไฟล์</span>
                                 </button>
                               </div>
@@ -510,10 +545,7 @@ export function ProfilePreviewProvider({
                                   onClick={() => setShareCardTarget(selectedUser)}
                                   className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
                                 >
-                                  <Share2
-                                    className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                                    strokeWidth={2.2}
-                                  />
+                                  <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
                                   <span>แชร์โปรไฟล์</span>
                                 </button>
                               </div>
@@ -633,10 +665,7 @@ export function ProfilePreviewProvider({
                               onClick={() => setShareCardTarget(selectedUser)}
                               className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
                             >
-                              <Share2
-                                className="w-[16px] h-[16px] text-[var(--app-accent)] shrink-0"
-                                strokeWidth={2.2}
-                              />
+                              <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
                               <span>แชร์โปรไฟล์</span>
                             </button>
                           </div>
@@ -669,9 +698,9 @@ export function ProfilePreviewProvider({
               </div>
             </div>
 
-            {/* Unmasked fixed top header sibling (always ABOVE the scroll fade mask and sticky tab bar!) */}
+            {/* Unmasked top header sibling (always ABOVE the scroll fade mask and sticky tab bar!) */}
             <div
-              className="fixed inset-x-0 top-0 z-[88] pointer-events-none px-5 sm:px-6"
+              className="absolute inset-x-0 top-0 z-[88] pointer-events-none px-5 sm:px-6"
               style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
             >
               <div className="w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
@@ -756,7 +785,7 @@ export function ProfilePreviewProvider({
                   )}
                   <button
                     type="button"
-                    onClick={closeProfile}
+                    onClick={triggerCloseProfile}
                     aria-label="ปิดหน้าต่าง"
                     className="w-[48px] h-[48px] rounded-full bg-white/95 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.14)] flex items-center justify-center text-[#313538] cursor-pointer active:scale-[0.92] transition-all"
                   >
@@ -1386,36 +1415,32 @@ export function ProfilePreviewProvider({
       )}
 
       {adminEditingAccount && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[105] bg-white overflow-hidden flex flex-col">
-            <BenchamaIdTab
-              account={
-                listAllAccounts().find((a) => a.id === adminEditingAccount.id) ??
-                adminEditingAccount
-              }
-              todayRecord={null}
-              schedules={getAccountSchedules(adminEditingAccount.id)}
-              initialView="account"
-              adminManager={{
-                id: currentAccount.id,
-                handle: currentAccount.handle,
-              }}
-              onClose={() => setAdminEditingAccount(null)}
-              onSignOut={() => setAdminEditingAccount(null)}
-              onAccountUpdate={(updated) => {
-                setAdminEditingAccount(updated);
-                setFallbackAccount(updated);
-                setAccountsVersion((v) => v + 1);
-              }}
-              onPreviewAppTheme={() => undefined}
-              onPreviewAppBgTexture={() => undefined}
-              onPreviewAppLanguage={() => undefined}
-              onSchedulesChange={(next) =>
-                saveAccountSchedules(adminEditingAccount.id, next)
-              }
-            />
-          </div>
-        </ViewportPortal>
+        <BenchamaIdTab
+          account={
+            listAllAccounts().find((a) => a.id === adminEditingAccount.id) ??
+            adminEditingAccount
+          }
+          todayRecord={null}
+          schedules={getAccountSchedules(adminEditingAccount.id)}
+          initialView="account"
+          adminManager={{
+            id: currentAccount.id,
+            handle: currentAccount.handle,
+          }}
+          onClose={() => setAdminEditingAccount(null)}
+          onSignOut={() => setAdminEditingAccount(null)}
+          onAccountUpdate={(updated) => {
+            setAdminEditingAccount(updated);
+            setFallbackAccount(updated);
+            setAccountsVersion((v) => v + 1);
+          }}
+          onPreviewAppTheme={() => undefined}
+          onPreviewAppBgTexture={() => undefined}
+          onPreviewAppLanguage={() => undefined}
+          onSchedulesChange={(next) =>
+            saveAccountSchedules(adminEditingAccount.id, next)
+          }
+        />
       )}
 
       {badgeToast && (

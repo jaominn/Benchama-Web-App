@@ -33,6 +33,7 @@ import {
   resolveCardStyle,
   resolveCardTexture,
 } from '../lib/benchamaTheme';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { ViewportPortal } from './ViewportPortal';
@@ -76,14 +77,15 @@ export function ShareCardView({
   const [showDmPicker, setShowDmPicker] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const { isClosing, triggerClose } = useAnimatedClose(onClose);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') triggerClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [triggerClose]);
 
   useEffect(() => {
     if (!toast) return;
@@ -239,7 +241,9 @@ export function ShareCardView({
         role="dialog"
         aria-modal="true"
         aria-label="แชร์โปรไฟล์ BenchamaID"
-        className={`${containerBgClass} fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-6 pb-6 sm:pb-8 transition-colors duration-300`}
+        className={`${containerBgClass} ${
+          isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+        } fixed inset-0 z-[92] flex flex-col justify-between overflow-y-auto px-5 sm:px-6 pb-6 sm:pb-8 transition-colors duration-300`}
         style={{
           ...bgStyle,
           paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
@@ -286,7 +290,7 @@ export function ShareCardView({
         <div className="relative z-10 w-full max-w-[440px] mx-auto min-h-[56px] flex items-center justify-end">
           <button
             type="button"
-            onClick={onClose}
+            onClick={triggerClose}
             aria-label="ปิดหน้าแชร์โปรไฟล์"
             className={`w-[48px] h-[48px] rounded-full backdrop-blur-md shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center justify-center active:scale-[0.94] transition-all cursor-pointer ${
               isDarkUi
@@ -299,7 +303,7 @@ export function ShareCardView({
         </div>
 
         {/* Centered live 3D card */}
-        <div className="relative z-10 w-full max-w-[400px] mx-auto my-auto py-6 animate-benchama-modal">
+        <div className="relative z-10 w-full max-w-[400px] mx-auto my-auto py-6">
           <StudentIdCard3D
             account={account}
             todayRecord={todayRecord}

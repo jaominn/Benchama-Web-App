@@ -40,11 +40,11 @@ service cloud.firestore {
     }
 
     function isValidAppTheme(val) {
-      return val in ['sky', 'mint', 'lavender', 'peach', 'butter', 'royal', 'obsidian', 'nebula'];
+      return val in ['sky', 'mint', 'lavender', 'peach', 'butter', 'benchamagold', 'royal', 'benchamaroyal', 'obsidian', 'nebula'];
     }
 
     function isValidAppBgTexture(val) {
-      return val in ['none', 'aurora', 'grid', 'bubbles'];
+      return val in ['none', 'grid', 'aurora', 'bubbles', 'waves', 'diagonal'];
     }
 
     function isValidAppLanguage(val) {
@@ -56,7 +56,7 @@ service cloud.firestore {
     }
 
     function isValidCardTexture(val) {
-      return val in ['dots', 'smooth', 'grid', 'waves'];
+      return val in ['dots', 'smooth', 'grid', 'waves', 'hologram', 'linen', 'diamond'];
     }
 
     function isValidCardStyle(val) {
@@ -175,7 +175,7 @@ service cloud.firestore {
           'id', 'title', 'subject', 'description', 'assignedDate', 'dueDate',
           'imageDataUrl', 'createdByAccountId', 'createdAt', 'editedAt',
           'completions', 'reactions', 'comments', 'shareCount',
-          'roomSyncCode', 'isPublic'
+          'roomSyncCode', 'isPublic', 'verifiedOnly'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -195,7 +195,8 @@ service cloud.firestore {
         && (!('comments' in data) || (data.comments is list && data.comments.size() <= 200 && (data.comments.size() == 0 || data.comments[0] is map)))
         && (!('shareCount' in data) || (data.shareCount is number && data.shareCount >= 0 && data.shareCount <= 1000000))
         && (!('roomSyncCode' in data) || (data.roomSyncCode is string && data.roomSyncCode.size() <= 40))
-        && (!('isPublic' in data) || data.isPublic is bool);
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && (!('verifiedOnly' in data) || data.verifiedOnly is bool);
     }
 
     function isValidFileAttachment(att) {
@@ -216,7 +217,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'createdByAccountId', 'text', 'imageDataUrl', 'fileAttachment',
-          'attachedTaskId', 'attachedCard', 'shareCount',
+          'attachedTaskId', 'attachedCard', 'shareCount', 'verifiedOnly',
           'reactions', 'comments', 'createdAt', 'editedAt'
         ])
         && data.id == docId
@@ -228,6 +229,7 @@ service cloud.firestore {
         && (!('attachedTaskId' in data) || data.attachedTaskId == null || isValidId(data.attachedTaskId))
         && (!('attachedCard' in data) || data.attachedCard == null || (data.attachedCard in ['profile', 'stars']))
         && (!('shareCount' in data) || (data.shareCount is number && data.shareCount >= 0 && data.shareCount <= 1000000))
+        && (!('verifiedOnly' in data) || data.verifiedOnly is bool)
         && data.reactions is list && data.reactions.size() <= 200
         && (data.reactions.size() == 0 || data.reactions[0] is map)
         && data.comments is list && data.comments.size() <= 200
@@ -285,6 +287,8 @@ service cloud.firestore {
           'bio', 'avatarDataUrl', 'cardBgDataUrl', 'cardBackBgDataUrl',
           'appTheme', 'cardFoil', 'cardTexture', 'cardStyle',
           'shareBgMode', 'shareBgDataUrl',
+          'customSyncCode', 'badgeType', 'grantedBadges', 'showBadge',
+          'accountId', 'starCount',
           'todayStatus', 'todayUpdatedAt', 'savedAt'
         ])
         && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40
@@ -303,6 +307,12 @@ service cloud.firestore {
         && isValidCardStyle(data.cardStyle)
         && (!('shareBgMode' in data) || isValidShareBgMode(data.shareBgMode))
         && (!('shareBgDataUrl' in data) || isOptionalImageDataUrl(data.shareBgDataUrl, 320000))
+        && (!('customSyncCode' in data) || (data.customSyncCode is string && data.customSyncCode.size() <= 32))
+        && (!('badgeType' in data) || data.badgeType == null || data.badgeType in ['none', 'teacher', 'official', 'test', 'council', 'president', 'admin'])
+        && (!('grantedBadges' in data) || (data.grantedBadges is list && data.grantedBadges.size() <= 10))
+        && (!('showBadge' in data) || data.showBadge is bool)
+        && (!('accountId' in data) || data.accountId == null || isValidId(data.accountId))
+        && (!('starCount' in data) || (data.starCount is number && data.starCount >= 0 && data.starCount <= 1000000))
         && (!('todayStatus' in data) || data.todayStatus == null || isValidAttendanceStatus(data.todayStatus))
         && (!('todayUpdatedAt' in data) || isOptionalIso(data.todayUpdatedAt))
         && isValidIso(data.savedAt);
@@ -449,6 +459,78 @@ service cloud.firestore {
         && isValidIso(data.updatedAt);
     }
 
+    function isValidFollowEdge(data, docId) {
+      return data.keys().hasAll(['id', 'followerId', 'followingId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'followerId', 'followingId', 'createdAt'])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidId(data.followerId)
+        && isValidId(data.followingId)
+        && data.followerId != data.followingId
+        && isValidIso(data.createdAt);
+    }
+
+    function isValidBlockEdge(data, docId) {
+      return data.keys().hasAll(['id', 'blockerId', 'blockedId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'blockerId', 'blockedId', 'createdAt'])
+        && data.id == docId
+        && isValidId(data.id)
+        && isValidId(data.blockerId)
+        && isValidId(data.blockedId)
+        && data.blockerId != data.blockedId
+        && isValidIso(data.createdAt);
+    }
+
+    function isValidKnowledgeItem(data, docId) {
+      return data.keys().hasAll([
+          'id', 'category', 'subType', 'title', 'description',
+          'authorHandle', 'authorAccountId', 'tags', 'likedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'category', 'subType', 'title', 'description',
+          'authorHandle', 'authorAccountId', 'studyTrack', 'link',
+          'applyPeriod', 'announceDate', 'sector', 'tags', 'likedBy', 'createdAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.category in ['camp', 'exam', 'community']
+        && data.subType in ['camp', 'exam']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 4000
+        && data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40
+        && isValidId(data.authorAccountId)
+        && (!('studyTrack' in data) || (data.studyTrack is string && data.studyTrack.size() <= 200))
+        && (!('link' in data) || (data.link is string && data.link.size() <= 500))
+        && (!('applyPeriod' in data) || (data.applyPeriod is string && data.applyPeriod.size() <= 120))
+        && (!('announceDate' in data) || (data.announceDate is string && data.announceDate.size() <= 120))
+        && (!('sector' in data) || data.sector in ['public', 'private', 'other'])
+        && data.tags is list && data.tags.size() <= 20
+        && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 60))
+        && data.likedBy is list && data.likedBy.size() <= 500
+        && (data.likedBy.size() == 0 || data.likedBy[0] is string)
+        && isValidIso(data.createdAt);
+    }
+
+    function isValidAnnouncement(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'body', 'authorHandle', 'authorDisplayName',
+          'authorAccountId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'body', 'authorHandle', 'authorDisplayName',
+          'authorAccountId', 'createdAt', 'updatedAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.body is string && data.body.size() <= 1000
+        && data.authorHandle in ['benchamarachuthit', 'studentcouncil', 'publicrelations']
+        && data.authorDisplayName is string && data.authorDisplayName.size() >= 1 && data.authorDisplayName.size() <= 60
+        && isValidId(data.authorAccountId)
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt);
+    }
+
     // ---------- Collection Rules ----------
     match /test/connection {
       allow get: if true;
@@ -495,7 +577,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'subject', 'description', 'assignedDate', 'dueDate',
-            'imageDataUrl', 'roomSyncCode', 'isPublic', 'editedAt'
+            'imageDataUrl', 'roomSyncCode', 'isPublic', 'verifiedOnly', 'editedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly(['completions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
@@ -516,7 +598,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'text', 'imageDataUrl', 'fileAttachment', 'attachedTaskId', 'attachedCard', 'editedAt'
+            'text', 'imageDataUrl', 'fileAttachment', 'attachedTaskId', 'attachedCard', 'verifiedOnly', 'editedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['comments'])
@@ -606,6 +688,61 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(messageId);
+    }
+
+    match /follows/{followId} {
+      allow get: if isValidId(followId);
+      allow list: if isBoundedListQuery(1000);
+      allow create: if isValidId(followId) && isValidFollowEdge(incoming(), followId);
+      allow update: if false;
+      allow delete: if isValidId(followId);
+    }
+
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId);
+      allow list: if isBoundedListQuery(1000);
+      allow create: if isValidId(blockId) && isValidBlockEdge(incoming(), blockId);
+      allow update: if false;
+      allow delete: if isValidId(blockId);
+    }
+
+    match /knowledge/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if isBoundedListQuery(300);
+      allow create: if isValidId(itemId) && isValidKnowledgeItem(incoming(), itemId);
+      allow update: if isValidId(itemId)
+        && isValidKnowledgeItem(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likedBy']);
+      allow delete: if isValidId(itemId);
+    }
+
+    match /appMeta/{metaId} {
+      allow get: if metaId == 'knowledge_seed';
+      allow list: if false;
+      allow create: if metaId == 'knowledge_seed'
+        && incoming().keys().hasAll(['seeded', 'seededAt'])
+        && incoming().keys().hasOnly(['seeded', 'seededAt'])
+        && incoming().seeded is bool
+        && isValidIso(incoming().seededAt);
+      allow update, delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId);
+      allow list: if isBoundedListQuery(100);
+      allow create: if isValidId(announcementId) && isValidAnnouncement(incoming(), announcementId);
+      allow update: if isValidId(announcementId)
+        && isValidAnnouncement(incoming(), announcementId)
+        && incoming().id == existing().id
+        && incoming().authorAccountId == existing().authorAccountId
+        && incoming().authorHandle == existing().authorHandle
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'body', 'authorDisplayName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(announcementId);
     }
   }
 }

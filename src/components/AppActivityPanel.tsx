@@ -110,7 +110,7 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
       <div className="benchama-edge-fade-x -mx-2 px-2">
         <SpringSegmentedTabs
           layout="scroll"
-          size="sm"
+          size="md"
           tone="solid"
           ariaLabel="กรองกิจกรรมในแอป"
           value={tab}

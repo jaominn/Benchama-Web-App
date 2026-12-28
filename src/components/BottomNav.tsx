@@ -15,14 +15,75 @@ const NAV_ITEMS: Array<{
   id: AppTab;
   labelTh: string;
   labelEn: string;
-  spriteClass?: string;
 }> = [
-  { id: 'home', labelTh: 'หน้าหลัก', labelEn: 'Home', spriteClass: 'benchama-nav-sprite--home' },
-  { id: 'feed', labelTh: 'งานที่แชร์ร่วมกัน', labelEn: 'Shared Tasks', spriteClass: 'benchama-nav-sprite--feed' },
+  { id: 'home', labelTh: 'หน้าหลัก', labelEn: 'Home' },
+  { id: 'feed', labelTh: 'งานที่แชร์ร่วมกัน', labelEn: 'Shared Tasks' },
   { id: 'dm', labelTh: 'ข้อความ', labelEn: 'Messages' },
   { id: 'search', labelTh: 'สำรวจ', labelEn: 'Explore' },
-  { id: 'id', labelTh: 'BenchamaID', labelEn: 'BenchamaID', spriteClass: 'benchama-nav-sprite--id' },
+  { id: 'id', labelTh: 'BenchamaID', labelEn: 'BenchamaID' },
 ];
+
+function NavTabIcon({ id }: { id: AppTab }) {
+  if (id === 'home') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="w-[23px] h-[23px]"
+      >
+        <path d="M2.5 9.5 12 4.5l9.5 5-9.5 5-9.5-5Z" />
+        <path d="M6.2 11.7v4.3c0 1.4 2.6 2.8 5.8 2.8s5.8-1.4 5.8-2.8v-4.3" />
+        <path d="M20.5 10.2v5.4" />
+      </svg>
+    );
+  }
+  if (id === 'feed') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="w-[21px] h-[21px]"
+      >
+        <path d="M7 3.5h6.6l4.9 4.9V18A2.5 2.5 0 0 1 16 20.5H7A2.5 2.5 0 0 1 4.5 18V6A2.5 2.5 0 0 1 7 3.5Z" />
+        <path d="M13.2 3.5V8.7H18.5" />
+        <path d="M8.5 13h6.8" />
+        <path d="M8.5 16.5h4.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.15}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="w-[24px] h-[24px]"
+    >
+      <rect x="2.2" y="5" width="19.6" height="14" rx="4" />
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M8.4 8.6 9.35 10.52 11.48 10.83 9.94 12.33 10.3 14.45 8.4 13.45 6.5 14.45 6.86 12.33 5.32 10.83 7.45 10.52Z"
+      />
+      <path d="M14.1 9.8h4.1" />
+      <path d="M14.1 12.9h4.1" />
+      <path d="M14.1 16h2.2" />
+    </svg>
+  );
+}
 
 export const BottomNav = memo(function BottomNav({
   activeTab,
@@ -95,13 +156,11 @@ export const BottomNav = memo(function BottomNav({
                   </span>
                 ) : item.id === 'search' ? (
                   <SearchUicon
-                    strokeWidth={2.55}
+                    strokeWidth={2.25}
                     className="w-[21px] h-[21px]"
                   />
                 ) : (
-                  <span
-                    className={`benchama-nav-sprite ${item.spriteClass}`}
-                  />
+                  <NavTabIcon id={item.id} />
                 )}
               </button>
             );

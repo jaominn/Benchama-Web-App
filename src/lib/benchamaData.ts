@@ -64,38 +64,50 @@ export const ATTENDANCE_META: Record<
   AttendanceStatus,
   {
     label: string;
+    labelEn: string;
     buttonLabel: string;
+    buttonLabelEn: string;
     requiresReason: boolean;
     variant: 'green' | 'blue';
   }
 > = {
   present: {
     label: 'มาเรียน',
+    labelEn: 'Present',
     buttonLabel: 'มา',
+    buttonLabelEn: 'Present',
     requiresReason: false,
     variant: 'green',
   },
   absent: {
     label: 'ขาด/ลา',
+    labelEn: 'Absent',
     buttonLabel: 'ขาด/ลา',
+    buttonLabelEn: 'Absent',
     requiresReason: true,
     variant: 'blue',
   },
   late: {
     label: 'มาสาย/บ่าย',
+    labelEn: 'Late',
     buttonLabel: 'มาสาย/บ่าย',
+    buttonLabelEn: 'Late',
     requiresReason: true,
     variant: 'blue',
   },
   holiday: {
     label: 'รร. หยุด',
+    labelEn: 'Holiday',
     buttonLabel: 'รร. หยุด',
+    buttonLabelEn: 'Holiday',
     requiresReason: false,
     variant: 'blue',
   },
   other: {
     label: 'อื่นๆ',
+    labelEn: 'Other',
     buttonLabel: 'อื่นๆ',
+    buttonLabelEn: 'Other',
     requiresReason: true,
     variant: 'blue',
   },
@@ -422,8 +434,27 @@ function writeTasks(tasks: TaskItem[]): void {
   }
 }
 
+const pendingTaskAdds = new Map<string, TaskItem>();
+const pendingTaskDeletes = new Set<string>();
+
 export function replaceTasksFromCloud(tasks: TaskItem[]): void {
-  const raw = JSON.stringify(tasks);
+  const byId = new Map<string, TaskItem>();
+  for (const t of tasks) {
+    if (!t || typeof t.id !== 'string') continue;
+    if (pendingTaskDeletes.has(t.id)) continue;
+    byId.set(t.id, t);
+  }
+  for (const [id, task] of pendingTaskAdds.entries()) {
+    if (tasks.some((c) => c.id === id)) {
+      pendingTaskAdds.delete(id);
+    } else if (!pendingTaskDeletes.has(id)) {
+      byId.set(id, task);
+    }
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const raw = JSON.stringify(merged);
   if (raw === cachedTasksRaw) return;
   try {
     localStorage.setItem(TASKS_STORAGE_KEY, raw);
@@ -431,7 +462,7 @@ export function replaceTasksFromCloud(tasks: TaskItem[]): void {
     // Keep in-memory cache if localStorage is full
   }
   cachedTasksRaw = raw;
-  cachedTasksList = tasks;
+  cachedTasksList = merged;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DATA_EVENTS.tasks));
   }
@@ -547,7 +578,7 @@ export function createTask(params: {
   verifiedOnly?: boolean;
 }): { ok: true; task: TaskItem } | { ok: false; error: string } {
   const title = params.title.trim();
-  const subject = params.subject.trim();
+  const subject = params.subject.trim() || 'ทั่วไป';
   const description = params.description.trim();
   const assignedDate = (params.assignedDate ?? '').trim() || getTodayDateKey();
   const dueDate = (params.dueDate ?? '').trim();
@@ -579,15 +610,22 @@ export function createTask(params: {
   };
 
   const tasks = readTasks();
+  pendingTaskDeletes.delete(task.id);
+  pendingTaskAdds.set(task.id, task);
   try {
     writeTasks([task, ...tasks]);
   } catch {
+    pendingTaskAdds.delete(task.id);
     return {
       ok: false,
       error: 'พื้นที่จัดเก็บเต็ม กรุณาลองใช้รูปภาพที่มีขนาดเล็กลง',
     };
   }
-  void pushTaskToCloud(task);
+  void pushTaskToCloud(task).then((ok) => {
+    if (ok) {
+      pendingTaskAdds.delete(task.id);
+    }
+  });
   return { ok: true, task };
 }
 
@@ -648,7 +686,11 @@ export function deleteTask(
   );
   writeTasks(next);
   if (canDelete) {
-    void deleteTaskFromCloud(taskId);
+    pendingTaskAdds.delete(taskId);
+    pendingTaskDeletes.add(taskId);
+    void deleteTaskFromCloud(taskId).finally(() => {
+      pendingTaskDeletes.delete(taskId);
+    });
   }
   return listTasks();
 }
@@ -837,7 +879,7 @@ export function updateTask(params: {
   verifiedOnly?: boolean;
 }): { ok: true; tasks: TaskItem[] } | { ok: false; error: string } {
   const title = params.title.trim();
-  const subject = params.subject.trim();
+  const subject = params.subject.trim() || 'ทั่วไป';
   const description = params.description.trim();
   const assignedDate = params.assignedDate.trim() || getTodayDateKey();
   const dueDate = params.dueDate.trim();

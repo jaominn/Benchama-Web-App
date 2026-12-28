@@ -16,4 +16,5 @@ export const DATA_EVENTS = {
   knowledge: 'benchama:knowledge-updated',
   collections: 'benchama:collections-updated',
   news: 'benchama:news-updated',
+  announcements: 'benchama:announcements-updated',
 } as const;

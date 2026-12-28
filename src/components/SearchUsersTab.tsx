@@ -4,9 +4,11 @@ import {
   ChevronRight,
   ExternalLink,
   Heart,
+  ImagePlus,
   MessageCircle,
   MoreHorizontal,
   Newspaper,
+  Play,
   Sparkles,
   Trash2,
   User,
@@ -43,6 +45,7 @@ import {
 import {
   fetchMoreFacebookNews,
   getCachedFacebookNews,
+  getNewsImages,
   getRecentNews,
   NEWS_SOURCE_LABELS,
   NEWS_SOURCE_TITLES,
@@ -60,7 +63,10 @@ import { FixedHeaderFadeScrim, setScrollMaskOverride } from './FixedHeaderFadeSc
 import { LearningView } from './LearningView';
 import {
   FeaturedNewsPreviewCard,
+  formatVideoDuration,
+  NewsEngagementBar,
   NewsImage,
+  NewsMediaCarousel,
   NewsModal,
   safeExternalNewsUrl,
   useLiveNews,
@@ -82,14 +88,14 @@ type ExploreCategory =
   | 'task'
   | 'news';
 
-const CATEGORY_OPTIONS: Array<{ id: ExploreCategory; label: string }> = [
-  { id: 'all', label: 'ทั้งหมด' },
-  { id: 'news', label: 'ข่าวสาร' },
-  { id: 'camp', label: 'คลังค่าย' },
-  { id: 'exam', label: 'คลังข้อสอบ' },
-  { id: 'post', label: 'โพสต์' },
-  { id: 'profile', label: 'โปรไฟล์' },
-  { id: 'task', label: 'งาน' },
+const CATEGORY_OPTIONS: Array<{ id: ExploreCategory; label: string; labelEn: string }> = [
+  { id: 'all', label: 'ทั้งหมด', labelEn: 'All' },
+  { id: 'news', label: 'ข่าวสาร', labelEn: 'News' },
+  { id: 'camp', label: 'คลังค่าย', labelEn: 'Camps' },
+  { id: 'exam', label: 'คลังข้อสอบ', labelEn: 'Exams' },
+  { id: 'post', label: 'โพสต์', labelEn: 'Posts' },
+  { id: 'profile', label: 'โปรไฟล์', labelEn: 'Profiles' },
+  { id: 'task', label: 'งาน', labelEn: 'Tasks' },
 ];
 
 type DiscoveryFeedEntry =
@@ -168,6 +174,15 @@ function NewsMasonryPinCard({
   onOpenDetail: (item: NewsItem) => void;
 }) {
   const sourceLabel = NEWS_SOURCE_LABELS[item.source];
+  const images = getNewsImages(item);
+  const coverImage = images[0];
+  const isVideo = item.attachmentType === 'video';
+  const videoDuration = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
+  const totalPhotos = Math.max(images.length, item.albumPhotoCount ?? 0);
+  const isAlbum = !isVideo && (totalPhotos > 1 || item.attachmentType === 'album');
+  const trimmedSummary = item.summary?.trim() || '';
+  const showSummary = trimmedSummary.length > 0 && trimmedSummary !== item.title.trim();
+
   const toneGradient =
     item.source === 'pr'
       ? 'from-[#ecfdf5] via-[#f4fbf8] to-white'
@@ -188,18 +203,37 @@ function NewsMasonryPinCard({
         onClick={() => onOpenDetail(item)}
         className="w-full text-left block benchama-pill-card !rounded-[22px] overflow-hidden benchama-press cursor-pointer relative"
       >
-        {item.imageUrl ? (
+        {coverImage ? (
           <div className="relative w-full bg-slate-100 overflow-hidden">
             <NewsImage
-              src={item.imageUrl}
+              src={coverImage}
               alt={item.title}
               className="w-full h-auto max-h-[380px] object-cover block group-hover:scale-[1.02] transition-transform duration-300"
             />
+            {isVideo && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
+                <span className="w-11 h-11 rounded-full bg-black/55 backdrop-blur-md text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] flex items-center justify-center">
+                  <Play className="w-5 h-5 ml-0.5" />
+                </span>
+              </div>
+            )}
             <span
               className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/88 backdrop-blur-md text-[10.5px] font-bold shadow-[0_1px_4px_rgba(15,23,42,0.08)] ${badgeColor}`}
             >
               {sourceLabel}
             </span>
+            {isVideo && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/62 backdrop-blur-md text-white text-[10.5px] font-bold inline-flex items-center gap-1 tabular-nums">
+                <Play className="w-2.5 h-2.5" />
+                <span>{videoDuration ?? 'วิดีโอ'}</span>
+              </span>
+            )}
+            {isAlbum && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/62 backdrop-blur-md text-white text-[10.5px] font-bold inline-flex items-center gap-1 tabular-nums">
+                <ImagePlus className="w-2.5 h-2.5" />
+                <span>{totalPhotos} รูป</span>
+              </span>
+            )}
           </div>
         ) : (
           <div className={`p-3.5 sm:p-4 bg-gradient-to-br ${toneGradient} space-y-1.5`}>
@@ -223,11 +257,16 @@ function NewsMasonryPinCard({
         <button
           type="button"
           onClick={() => onOpenDetail(item)}
-          className="text-left min-w-0 flex-1 cursor-pointer"
+          className="text-left min-w-0 flex-1 cursor-pointer space-y-0.5"
         >
           <p className="text-[12.5px] font-semibold text-[#1e293b] leading-snug line-clamp-2">
-            {item.imageUrl ? item.title : NEWS_SOURCE_TITLES[item.source]}
+            {coverImage ? item.title : NEWS_SOURCE_TITLES[item.source]}
           </p>
+          {coverImage && showSummary && (
+            <p className="text-[11.5px] text-[#64748b] leading-snug line-clamp-2">
+              {trimmedSummary}
+            </p>
+          )}
         </button>
         <button
           type="button"
@@ -576,19 +615,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 md:px-8"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
-          {/* Dedicated frosted-glass layer behind Explore header & filter strip (works cleanly on iOS Safari) */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 pointer-events-none backdrop-blur-xl bg-gradient-to-b from-[#d8ecff]/85 via-[#e6f2ff]/68 to-transparent"
-            style={{
-              height: 'calc(env(safe-area-inset-top, 0px) + 11.4rem)',
-              WebkitMaskImage:
-                'linear-gradient(to bottom, #000 0%, #000 72%, rgba(0,0,0,0.45) 88%, transparent 100%)',
-              maskImage:
-                'linear-gradient(to bottom, #000 0%, #000 72%, rgba(0,0,0,0.45) 88%, transparent 100%)',
-            }}
-          />
-          <FixedHeaderFadeScrim height="11.2rem" />
+          <FixedHeaderFadeScrim height="11.9rem" />
           <div className="relative z-10 w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
             <h1 className="text-[28px] sm:text-[32px] leading-tight font-bold tracking-[-0.02em] text-[#222831] [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
               {t('สำรวจ', 'Explore')}
@@ -603,17 +630,23 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                 type="text"
                 role="combobox"
                 aria-expanded={isSearching}
-                aria-label="ค้นหาโปรไฟล์ ค่าย ข้อสอบ โพสต์ งาน ข่าว"
+                aria-label={t(
+                  'ค้นหาโปรไฟล์ ค่าย ข้อสอบ โพสต์ งาน ข่าว',
+                  'Search profiles, camps, exams, posts, tasks & news'
+                )}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="ค้นหาผู้คน ค่าย ข้อสอบ โพสต์ งาน ข่าว..."
-                className="w-full h-[46px] pl-11 pr-10 rounded-full bg-white shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-4px_rgba(15,23,42,0.08)] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                placeholder={t(
+                  'ค้นหาผู้คน ค่าย ข้อสอบ โพสต์ งาน ข่าว...',
+                  'Search people, camps, exams, posts, tasks, news...'
+                )}
+                className="w-full h-[48px] pl-11 pr-10 rounded-full bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_28px_var(--app-card-shadow)] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  aria-label="ล้างคำค้นหา"
+                  aria-label={t('ล้างคำค้นหา', 'Clear search')}
                   className="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -622,20 +655,20 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             </div>
 
             <div
-              className="benchama-edge-fade-x-mobile mt-1 -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 py-2 -my-0.5 md:py-1.5 md:my-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap benchama-no-scrollbar pointer-events-auto"
+              className="benchama-edge-fade-x-mobile mt-1 -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 pt-2.5 pb-6 -mb-3 md:py-2 md:mb-0 flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap benchama-no-scrollbar pointer-events-auto"
             >
               {CATEGORY_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setCategory(opt.id)}
-                  className={`h-8 px-3.5 rounded-full text-[12.5px] font-bold whitespace-nowrap shrink-0 transition benchama-press cursor-pointer ${
+                  className={`h-[40px] px-4.5 rounded-full text-[14px] font-bold whitespace-nowrap shrink-0 transition benchama-press cursor-pointer shadow-[0_2px_6px_rgba(15,23,42,0.04),0_6px_14px_-2px_var(--app-card-shadow)] ${
                     category === opt.id
-                      ? 'bg-[var(--app-accent)] text-white shadow-[0_2px_6px_rgba(15,23,42,0.05),0_6px_16px_-2px_var(--app-accent-shadow)]'
-                      : 'bg-white text-[#475569] shadow-[0_1px_3px_rgba(15,23,42,0.03),0_4px_12px_-2px_rgba(15,23,42,0.06)] hover:bg-[#f8fbff]'
+                      ? 'bg-[var(--app-accent)] text-white'
+                      : 'bg-white text-[#334155] hover:bg-[#f7fbff]'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.label, opt.labelEn ?? opt.label)}
                 </button>
               ))}
             </div>
@@ -645,22 +678,24 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
 
       <div
         className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-5 md:space-y-6"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.6rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 11.4rem)' }}
       >
         {!isSearching ? (
-          <div className="space-y-5 md:space-y-6">
+          <div className="space-y-5 md:space-y-6 animate-benchama-page benchama-stagger">
             {/* Top Bento: Mobile natural order (Official -> News -> Learning); iPad Left 5-col Official+Learning & Right 7-col News */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start animate-benchama-card">
               {/* Official Accounts Bento */}
               <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-1 space-y-2.5">
                 <div className="h-9 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">บัญชีทางการ</h2>
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                    {t('บัญชีทางการ', 'Official Accounts')}
+                  </h2>
                   <button
                     type="button"
                     onClick={() => setShowAllOfficialModal(true)}
                     className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
                   >
-                    ดูทั้งหมด
+                    {t('ดูทั้งหมด', 'View all')}
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -684,7 +719,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                       key={item.fallbackHandle}
                       type="button"
                       onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
-                      className={`rounded-[24px] bg-gradient-to-br ${item.bg} p-3.5 text-left shadow-[0_1px_3px_rgba(15,23,42,0.03),0_8px_20px_-4px_rgba(15,23,42,0.06)] benchama-press transition cursor-pointer flex flex-col justify-between min-h-[106px]`}
+                      className={`rounded-[28px] bg-gradient-to-br ${item.bg} p-3.5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex flex-col justify-between min-h-[106px]`}
                     >
                       <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
                         {item.acct?.profile.avatarDataUrl ? (
@@ -715,7 +750,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   <button
                     type="button"
                     onClick={() => openProfile(data.officialPr ?? 'publicrelations')}
-                    className="col-span-2 rounded-[22px] bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] px-4 py-3 text-left shadow-[0_1px_3px_rgba(15,23,42,0.03),0_8px_20px_-4px_rgba(15,23,42,0.06)] benchama-press transition cursor-pointer flex items-center gap-3"
+                    className="col-span-2 rounded-full bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] h-[60px] pl-[10px] pr-5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex items-center gap-3"
                   >
                     <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)] shrink-0">
                       {data.officialPr?.profile.avatarDataUrl ? (
@@ -750,41 +785,56 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
               <div className="w-full min-w-0 md:col-start-6 md:col-span-7 md:row-start-1 md:row-span-2 flex flex-col gap-3">
                 <FeaturedNewsPreviewCard onOpenSource={(s) => setOpenNewsSource(s)} />
 
-                <div className="hidden md:grid md:grid-cols-3 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setOpenNewsSource('pr')}
-                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
-                  >
-                    <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-4 h-4" />
-                    </span>
-                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
-                      ประชาสัมพันธ์
-                    </span>
-                  </button>
+                <div className="hidden md:grid md:grid-cols-3 gap-3">
                   <button
                     type="button"
                     onClick={() => setOpenNewsSource('school')}
-                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <span className="w-9 h-9 rounded-full bg-[#fef9c3] text-[#b45309] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-4 h-4" />
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
                     </span>
-                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
-                      ข่าวสารเบญจม
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('ข่าวสารเบญจม', 'School News')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('เพจโรงเรียน', 'Official page')}
+                      </span>
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpenNewsSource('council')}
-                    className="benchama-pill-card px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 min-w-0"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <span className="w-9 h-9 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-4 h-4" />
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
                     </span>
-                    <span className="text-[13px] font-bold text-[#1e293b] leading-tight truncate">
-                      สภานักเรียนฯ
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('สภานักเรียนฯ', 'Student Council')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('กิจกรรม & ประกาศ', 'Events & notices')}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpenNewsSource('pr')}
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('ประชาสัมพันธ์', 'PR Club')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('ข่าวเพจชุมนุมฯ', 'Club updates')}
+                      </span>
                     </span>
                   </button>
                 </div>
@@ -793,63 +843,70 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
               {/* Learning Shortcuts: คลังค่าย, คลังข้อสอบ & จากชุมชน */}
               <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-2 space-y-2.5">
                 <div className="h-9 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">แหล่งเรียนรู้</h2>
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                    {t('แหล่งเรียนรู้', 'Learning Hub')}
+                  </h2>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setOpenLearningTab('camp')}
-                    className="benchama-card p-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer space-y-1"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <p className="text-[11.5px] font-bold text-[var(--app-accent)] flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>คลังค่าย</span>
-                    </p>
-                    <p className="text-[15.5px] font-bold text-[#1e293b]">
-                      {data.camps.length} รายการ
-                    </p>
-                    <p className="text-[11px] text-[#64748b] truncate">
-                      ค่ายวิชาการ &amp; เก็บพอร์ต
-                    </p>
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('คลังค่าย', 'Camps')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                        {t(`${data.camps.length} รายการ`, `${data.camps.length} items`)}
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpenLearningTab('exam')}
-                    className="benchama-card p-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer space-y-1"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <p className="text-[11.5px] font-bold text-[#7c3aed] flex items-center gap-1">
-                      <Bookmark className="w-3.5 h-3.5" />
-                      <span>คลังข้อสอบ</span>
-                    </p>
-                    <p className="text-[15.5px] font-bold text-[#1e293b]">
-                      {data.exams.length} รายการ
-                    </p>
-                    <p className="text-[11px] text-[#64748b] truncate">
-                      แนวข้อสอบ &amp; สนามสอบ
-                    </p>
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                      <Bookmark className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('คลังข้อสอบ', 'Exams')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                        {t(`${data.exams.length} รายการ`, `${data.exams.length} items`)}
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpenLearningTab('community')}
-                    className="col-span-2 benchama-card px-4 py-3.5 text-left hover:bg-[#f8fbff] benchama-press transition cursor-pointer flex items-center justify-between gap-3"
+                    className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
-                        <Users className="w-4.5 h-4.5" />
+                      <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5" strokeWidth={2.2} />
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[13.5px] font-bold text-[#1e293b] flex items-center gap-1.5">
-                          <span>จากชุมชน</span>
-                          <span className="text-[11.5px] font-bold text-[#059669]">
-                            · {data.community.length} รายการ
+                        <p className="text-[14px] font-bold text-[#2b3036] leading-tight flex items-center gap-1.5 truncate">
+                          <span>{t('จากชุมชน', 'Community')}</span>
+                          <span className="text-[11.5px] font-bold text-[#166534] tabular-nums">
+                            · {t(`${data.community.length} รายการ`, `${data.community.length} items`)}
                           </span>
                         </p>
-                        <p className="text-[11.5px] text-[#64748b] truncate">
-                          แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ
+                        <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                          {t(
+                            'แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ',
+                            'Shared camps · Exams · Peer resources'
+                          )}
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#94a3b8] shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
                   </button>
                 </div>
               </section>
@@ -860,14 +917,14 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
               <section className="space-y-2">
                 <div className="h-9 flex items-center justify-between gap-2 px-1">
                   <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
-                    แนะนำให้ติดตาม
+                    {t('แนะนำให้ติดตาม', 'Suggested Accounts')}
                   </h2>
                   <button
                     type="button"
                     onClick={() => setCategory('profile')}
                     className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
                   >
-                    ดูทั้งหมด
+                    {t('ดูทั้งหมด', 'View all')}
                   </button>
                 </div>
                 <div
@@ -930,7 +987,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                               : 'bg-[var(--app-accent)] text-white'
                           }`}
                         >
-                          {following ? 'กำลังติดตาม' : 'ติดตาม'}
+                          {following
+                            ? t('กำลังติดตาม', 'Following')
+                            : t('ติดตาม', 'Follow')}
                         </button>
                       </div>
                     );
@@ -944,10 +1003,13 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             <section className="space-y-3">
               <div className="h-9 flex items-center justify-between gap-2 px-1">
                 <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
-                  ฟีดค้นพบสำหรับคุณ
+                  {t('ฟีดค้นพบสำหรับคุณ', 'Discover for you')}
                 </h2>
                 <span className="text-[11.5px] font-semibold text-[#64748b] tabular-nums shrink-0">
-                  {visibleStream.length}/{discoveryStream.length} รายการ
+                  {t(
+                    `${visibleStream.length}/${discoveryStream.length} รายการ`,
+                    `${visibleStream.length}/${discoveryStream.length} items`
+                  )}
                 </span>
               </div>
 
@@ -1360,13 +1422,15 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   <X className="w-4.5 h-4.5" />
                 </button>
               </div>
-              {openedNewsItem.imageUrl && (
-                <NewsImage
-                  src={openedNewsItem.imageUrl}
-                  alt={openedNewsItem.title}
-                  className="w-full max-h-[340px] rounded-2xl object-cover bg-slate-100"
-                />
-              )}
+              <NewsMediaCarousel
+                item={openedNewsItem}
+                href={safeExternalNewsUrl(
+                  openedNewsItem.url,
+                  SOCIAL_LINKS[openedNewsItem.source].facebook
+                )}
+                maxHeightClass="max-h-[340px]"
+                roundedClass="rounded-2xl"
+              />
               {!openedNewsItem.isPhotoOnly && (
                 <p className="text-[12px] text-[#64748b]">
                   เผยแพร่เมื่อ {formatThaiDateTimeShort(openedNewsItem.dateIso)}
@@ -1375,6 +1439,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
               <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
                 {openedNewsItem.summary}
               </p>
+              <NewsEngagementBar item={openedNewsItem} />
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <a
                   href={safeExternalNewsUrl(
@@ -1385,7 +1450,11 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   rel="noopener noreferrer"
                   className="benchama-primary-btn flex-1 h-10 px-4 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
                 >
-                  <span>เปิดโพสต์ต้นทางบน Facebook</span>
+                  <span>
+                    {openedNewsItem.attachmentType === 'video'
+                      ? 'เปิดดูวิดีโอบน Facebook'
+                      : 'เปิดโพสต์ต้นทางบน Facebook'}
+                  </span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
                 <button

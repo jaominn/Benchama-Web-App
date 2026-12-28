@@ -1,6 +1,7 @@
 import { DATA_EVENTS } from './benchamaEvents';
 
 export type NewsSource = 'council' | 'school' | 'pr';
+export type NewsAttachmentType = 'photo' | 'album' | 'video' | 'link' | 'none';
 
 export interface NewsItem {
   id: string;
@@ -10,7 +11,27 @@ export interface NewsItem {
   dateIso: string;
   url: string;
   imageUrl?: string;
+  imageUrls?: string[];
+  attachmentType?: NewsAttachmentType;
+  videoDurationMs?: number | null;
+  albumPhotoCount?: number | null;
+  reactionCount?: number;
+  commentCount?: number;
+  shareCount?: number;
   isPhotoOnly?: boolean;
+}
+
+export function getNewsImages(item: Pick<NewsItem, 'imageUrl' | 'imageUrls'>): string[] {
+  const list: string[] = [];
+  if (Array.isArray(item.imageUrls)) {
+    for (const u of item.imageUrls) {
+      if (u && !list.includes(u)) list.push(u);
+    }
+  }
+  if (item.imageUrl && !list.includes(item.imageUrl)) {
+    list.unshift(item.imageUrl);
+  }
+  return list;
 }
 
 export interface NewsSourceMeta {
@@ -58,7 +79,7 @@ export const NEWS_SOURCE_TITLES: Record<NewsSource, string> = {
   pr: 'ข่าวประชาสัมพันธ์',
 };
 
-const FB_NEWS_LOCAL_STORAGE_KEY = 'benchamaid_fb_news_cache_v1';
+const FB_NEWS_LOCAL_STORAGE_KEY = 'benchamaid_fb_news_cache_v2';
 
 function readStoredFacebookNews(): { snapshot: FacebookNewsSnapshot | null; savedAtMs: number } {
   if (typeof window === 'undefined') return { snapshot: null, savedAtMs: 0 };
@@ -187,20 +208,25 @@ export async function fetchMoreFacebookNews(
 
 export function getRecentNews(source?: NewsSource, days = 15): NewsItem[] {
   const items = cachedSnapshot?.items ?? [];
+  const filtered = items
+    .filter((item) => !source || item.source === source)
+    .sort((a, b) => (Date.parse(b.dateIso) || 0) - (Date.parse(a.dateIso) || 0));
+  if (days <= 0) return filtered;
   const cutoff = Date.now() - days * 86400000;
-  return items
-    .filter(
-      (item) =>
-        (!source || item.source === source) &&
-        (item.isPhotoOnly || (Date.parse(item.dateIso) || 0) >= cutoff)
-    )
-    .sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
+  // Always keep at least the latest posts for a source (e.g. PR page posts occasionally)
+  if (source) {
+    const fresh = filtered.filter(
+      (item) => item.isPhotoOnly || (Date.parse(item.dateIso) || 0) >= cutoff
+    );
+    return fresh.length >= 2 ? fresh : filtered;
+  }
+  return filtered;
 }
 
 export function getPreviewCarouselNews(): NewsItem[] {
   return [
-    ...getRecentNews('pr', 15).slice(0, 3),
-    ...getRecentNews('school', 15).slice(0, 3),
-    ...getRecentNews('council', 15).slice(0, 3),
+    ...getRecentNews('school', 30).slice(0, 3),
+    ...getRecentNews('council', 30).slice(0, 3),
+    ...getRecentNews('pr', 30).slice(0, 3),
   ];
 }

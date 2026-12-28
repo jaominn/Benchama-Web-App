@@ -18,14 +18,14 @@ export function FaqsModal({ onClose }: { onClose: () => void }) {
               type="button"
               onClick={() => (selected ? setSelected(null) : onClose())}
               aria-label="ย้อนกลับ"
-              className="w-11 h-11 rounded-full bg-white/95 shadow-[0_6px_18px_rgba(15,23,42,0.1)] flex items-center justify-center text-[#1e293b] cursor-pointer"
+              className="w-[48px] h-[48px] benchama-capsule flex items-center justify-center text-[#1e293b] cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
             </button>
             <h1 className="text-[18px] font-bold text-[#1e293b] truncate">
               {selected ? 'วิธีแก้ไขปัญหา' : 'คำถามที่พบบ่อย (FAQs)'}
             </h1>
-            <div className="w-11 h-11 shrink-0" />
+            <div className="w-[48px] h-[48px] shrink-0" />
           </div>
         </header>
 

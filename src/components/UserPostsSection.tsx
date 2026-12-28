@@ -61,6 +61,7 @@ import { DmSharedCardBubble } from './DmSharedCardView';
 import { HeartLikeControl } from './EmojiReactionBar';
 import { RichTextEditor, TruncatableRichText } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import { setScrollMaskOverride } from './FixedHeaderFadeScrim';
@@ -444,47 +445,20 @@ export function UserPostsSection({
 
   const segmentedBar =
     canViewTasks && canViewPosts ? (
-      <div
-        role="tablist"
-        aria-label="สลับมุมมองงานและพูดคุยของผู้ใช้"
-        className="relative grid grid-cols-2 p-1 rounded-full bg-[#e5ebf1] select-none"
-      >
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/2)] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            effectiveSubTab === 'discussion' ? 'translate-x-full' : 'translate-x-0'
-          }`}
-        />
-        <button
-          type="button"
-          role="tab"
-          aria-selected={effectiveSubTab === 'tasks'}
-          onClick={() => setSubTab('tasks')}
-          className={`relative z-10 h-[38px] rounded-full text-[14.5px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer tabular-nums ${
-            effectiveSubTab === 'tasks'
-              ? 'text-white'
-              : 'text-[#313538] hover:text-[var(--app-accent)]'
-          }`}
-        >
-          งาน ({userTasks.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={effectiveSubTab === 'discussion'}
-          onClick={() => setSubTab('discussion')}
-          className={`relative z-10 h-[38px] rounded-full text-[14.5px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer tabular-nums ${
-            effectiveSubTab === 'discussion'
-              ? 'text-white'
-              : 'text-[#313538] hover:text-[var(--app-accent)]'
-          }`}
-        >
-          พูดคุย ({userPosts.length})
-        </button>
-      </div>
+      <SpringSegmentedTabs
+        layout="grid"
+        size="md"
+        ariaLabel="สลับมุมมองงานและพูดคุยของผู้ใช้"
+        value={effectiveSubTab}
+        onChange={setSubTab}
+        items={[
+          { id: 'tasks', label: 'งาน', count: userTasks.length },
+          { id: 'discussion', label: 'พูดคุย', count: userPosts.length },
+        ]}
+      />
     ) : (
-      <div className="p-1 rounded-full bg-[#e5ebf1] select-none">
-        <div className="h-[38px] rounded-full bg-[var(--app-accent-soft)] text-white text-[14.5px] font-semibold flex items-center justify-center tabular-nums">
+      <div className="p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(34,102,184,0.09)] select-none">
+        <div className="h-[42px] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] text-white text-[15px] font-semibold flex items-center justify-center tabular-nums">
           {canViewTasks
             ? `งาน (${userTasks.length})`
             : `พูดคุย (${userPosts.length})`}
@@ -972,20 +946,26 @@ export function UserPostsSection({
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[500px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between gap-3 mb-5">
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <button
+                  type="button"
+                  onClick={() => setEditingTaskId(null)}
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                >
+                  ยกเลิก
+                </button>
                 <h2
                   id="profile-edit-task-title"
-                  className="text-[20px] font-bold text-[#313538]"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
                   แก้ไขรายละเอียดงาน
                 </h2>
                 <button
-                  type="button"
-                  onClick={() => setEditingTaskId(null)}
-                  aria-label="ปิดหน้าต่าง"
-                  className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                  type="submit"
+                  form="profile-edit-task-form"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
-                  <X className="w-5 h-5" strokeWidth={2.2} />
+                  บันทึก
                 </button>
               </div>
 
@@ -999,7 +979,7 @@ export function UserPostsSection({
                 </div>
               )}
 
-              <form onSubmit={handleSaveEditTask} noValidate className="space-y-4">
+              <form id="profile-edit-task-form" onSubmit={handleSaveEditTask} noValidate className="space-y-4">
                 <div>
                   <label
                     htmlFor="profile-task-title"
@@ -1122,21 +1102,6 @@ export function UserPostsSection({
                   </div>
                 </label>
 
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditingTaskId(null)}
-                    className="h-[48px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="submit"
-                    className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
-                  >
-                    บันทึกการแก้ไข
-                  </button>
-                </div>
               </form>
             </div>
           </div>
@@ -1157,20 +1122,26 @@ export function UserPostsSection({
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingPostId(null)}
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                >
+                  ยกเลิก
+                </button>
                 <h2
                   id="profile-edit-post-title"
-                  className="text-[20px] font-bold text-[#313538]"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
                   แก้ไขโพสต์พูดคุย
                 </h2>
                 <button
-                  type="button"
-                  onClick={() => setEditingPostId(null)}
-                  aria-label="ปิดหน้าต่าง"
-                  className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                  type="submit"
+                  form="profile-edit-post-form"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
-                  <X className="w-5 h-5" />
+                  บันทึก
                 </button>
               </div>
 
@@ -1198,7 +1169,7 @@ export function UserPostsSection({
                 className="hidden"
               />
 
-              <form onSubmit={handleSaveEditPost} className="space-y-3.5">
+              <form id="profile-edit-post-form" onSubmit={handleSaveEditPost} className="space-y-3.5">
                 <RichTextEditor
                   value={editPostText}
                   onChange={(next) => {
@@ -1394,21 +1365,6 @@ export function UserPostsSection({
                   </button>
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditingPostId(null)}
-                    className="h-[46px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="submit"
-                    className="benchama-primary-btn h-[46px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
-                  >
-                    บันทึกการแก้ไข
-                  </button>
-                </div>
               </form>
             </div>
           </div>
@@ -1416,19 +1372,15 @@ export function UserPostsSection({
       )}
 
       {detailTarget && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[95] overflow-hidden benchama-backdrop">
-            <SharedContentDetailView
-              kind={detailTarget.kind}
-              contentId={detailTarget.id}
-              viewerAccount={viewerAccount}
-              onClose={() => setDetailTarget(null)}
-              onOpenRelated={(nextKind, nextId) =>
-                setDetailTarget({ kind: nextKind, id: nextId })
-              }
-            />
-          </div>
-        </ViewportPortal>
+        <SharedContentDetailView
+          kind={detailTarget.kind}
+          contentId={detailTarget.id}
+          viewerAccount={viewerAccount}
+          onClose={() => setDetailTarget(null)}
+          onOpenRelated={(nextKind, nextId) =>
+            setDetailTarget({ kind: nextKind, id: nextId })
+          }
+        />
       )}
     </section>
   );

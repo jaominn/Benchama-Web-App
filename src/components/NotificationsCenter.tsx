@@ -46,6 +46,7 @@ import {
   readLastReadMap,
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   getNotificationPrefs,
   saveNotificationPrefs,
@@ -571,7 +572,24 @@ export function NotificationsProvider({
   const allSelected =
     items.length > 0 && validSelectedIds.length === items.length;
 
+  const [isClosingOverlay, setIsClosingOverlay] = useState(false);
+  const [skipEnterSlide, setSkipEnterSlide] = useState(false);
+
   const closeOverlay = useCallback(() => {
+    setIsClosingOverlay(true);
+    window.setTimeout(() => {
+      setOpen(false);
+      setIsClosingOverlay(false);
+      setSkipEnterSlide(false);
+      setPanelMode('list');
+      setSelectedIds([]);
+      setActionMenuId(null);
+    }, 280);
+  }, []);
+
+  const closeOverlayImmediate = useCallback(() => {
+    setIsClosingOverlay(false);
+    setSkipEnterSlide(false);
     setOpen(false);
     setPanelMode('list');
     setSelectedIds([]);
@@ -579,6 +597,8 @@ export function NotificationsProvider({
   }, []);
 
   const openNotifications = useCallback(() => {
+    setIsClosingOverlay(false);
+    setSkipEnterSlide(false);
     setPanelMode('list');
     setSelectedIds([]);
     setActionMenuId(null);
@@ -587,8 +607,13 @@ export function NotificationsProvider({
 
   useEffect(() => {
     if (!reopenNonce) return;
-    openNotifications();
-  }, [openNotifications, reopenNonce]);
+    setIsClosingOverlay(false);
+    setSkipEnterSlide(true);
+    setPanelMode('list');
+    setSelectedIds([]);
+    setActionMenuId(null);
+    setOpen(true);
+  }, [reopenNonce]);
 
   const handleToggleItemRead = useCallback(
     (item: NotificationItem, e: MouseEvent) => {
@@ -723,12 +748,21 @@ export function NotificationsProvider({
             role="dialog"
             aria-modal="true"
             aria-labelledby="notifications-page-title"
-            className="animate-benchama-backdrop fixed inset-0 z-[85] benchama-backdrop flex flex-col overflow-hidden"
+            className={`${
+              isClosingOverlay
+                ? 'animate-benchama-slide-right-exit'
+                : skipEnterSlide
+                  ? ''
+                  : 'animate-benchama-slide-right'
+            } fixed inset-0 z-[85] benchama-backdrop flex flex-col overflow-hidden`}
           >
-            {/* Floating transparent header matching Account Center style */}
+            {/* Non-fixed header inside slide layer so enter/exit transitions never jump */}
             <header
-              className="fixed top-0 inset-x-0 z-30 pointer-events-none px-5 sm:px-6 md:px-8"
-              style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+              className="relative z-30 shrink-0 pointer-events-none px-5 sm:px-6 md:px-8"
+              style={{
+                paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+                paddingBottom: '0.5rem',
+              }}
             >
               <div className="relative z-10 w-full max-w-[440px] md:max-w-[700px] lg:max-w-[760px] mx-auto min-h-[56px] flex items-center justify-between gap-2">
                 <button
@@ -789,7 +823,7 @@ export function NotificationsProvider({
                       <button
                         type="button"
                         onClick={() => {
-                          closeOverlay();
+                          closeOverlayImmediate();
                           onOpenNotificationSettings?.();
                         }}
                         aria-label="ตั้งค่าการแจ้งเตือน"
@@ -805,18 +839,17 @@ export function NotificationsProvider({
               </div>
             </header>
 
-            {/* Scrollable feed with real GPU mask fade matching Account Center */}
+            {/* Scrollable feed */}
             <div
-              className="flex-1 overflow-y-auto overflow-x-clip overscroll-y-contain animate-benchama-page px-5 sm:px-6 md:px-8"
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain px-5 sm:px-6 md:px-8 pt-2"
               style={{
-                paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)',
                 paddingBottom: isManage
                   ? 'calc(env(safe-area-inset-bottom, 0px) + 6.5rem)'
                   : 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',
                 WebkitMaskImage:
-                  'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.6rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.4rem), #000 calc(env(safe-area-inset-top, 0px) + 5.4rem), #000 100%)',
+                  'linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.55) 6px, #000 14px, #000 100%)',
                 maskImage:
-                  'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.6rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.4rem), #000 calc(env(safe-area-inset-top, 0px) + 5.4rem), #000 100%)',
+                  'linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.55) 6px, #000 14px, #000 100%)',
               }}
             >
               <div className="w-full max-w-[440px] md:max-w-[700px] lg:max-w-[760px] mx-auto space-y-3 benchama-stagger">
@@ -1100,17 +1133,14 @@ export function NotificationsProvider({
       )}
 
       {detailTarget && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[90] overflow-hidden benchama-backdrop">
-            <SharedContentDetailView
-              kind={detailTarget.kind}
-              contentId={detailTarget.id}
-              viewerAccount={account}
-              onClose={() => setDetailTarget(null)}
-              onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
-            />
-          </div>
-        </ViewportPortal>
+        <SharedContentDetailView
+          kind={detailTarget.kind}
+          contentId={detailTarget.id}
+          viewerAccount={account}
+          zIndexClass="z-[92]"
+          onClose={() => setDetailTarget(null)}
+          onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
+        />
       )}
     </NotificationsContext.Provider>
   );

@@ -25,6 +25,9 @@ import type { PublicCardSnapshot } from './benchamaShare';
 import type { DirectMessage } from './benchamaDm';
 import type { SchoolHolidayRule } from './benchamaHolidays';
 import type { ProfileStarEvent } from './benchamaStars';
+import type { BlockEdge, FollowEdge } from './benchamaSocial';
+import type { KnowledgeItem } from './benchamaKnowledge';
+import type { AnnouncementItem } from './benchamaAnnouncements';
 import { db, logFirestoreError, OperationType, testFirestoreConnection } from './firebase';
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
@@ -35,11 +38,20 @@ const VALID_APP_THEMES = new Set([
   'lavender',
   'peach',
   'butter',
+  'benchamagold',
   'royal',
+  'benchamaroyal',
   'obsidian',
   'nebula',
 ]);
-const VALID_APP_BG_TEXTURES = new Set(['none', 'aurora', 'grid', 'bubbles']);
+const VALID_APP_BG_TEXTURES = new Set([
+  'none',
+  'grid',
+  'aurora',
+  'bubbles',
+  'waves',
+  'diagonal',
+]);
 const VALID_APP_LANGUAGES = new Set(['th', 'en']);
 const VALID_CARD_FOILS = new Set([
   'aurora',
@@ -56,7 +68,15 @@ const VALID_CARD_FOILS = new Set([
   'velvet',
   'prism',
 ]);
-const VALID_CARD_TEXTURES = new Set(['dots', 'smooth', 'grid', 'waves']);
+const VALID_CARD_TEXTURES = new Set([
+  'dots',
+  'smooth',
+  'grid',
+  'waves',
+  'hologram',
+  'linen',
+  'diamond',
+]);
 const VALID_CARD_STYLES = new Set(['classic', 'ticket', 'receipt']);
 const VALID_ATTENDANCE_STATUSES = new Set([
   'present',
@@ -120,7 +140,7 @@ function sanitizeAccountForCloud(acc: BenchamaAccount): Record<string, unknown> 
     appBgTexture:
       p.appBgTexture && VALID_APP_BG_TEXTURES.has(p.appBgTexture)
         ? p.appBgTexture
-        : 'none',
+        : 'grid',
     appLanguage:
       p.appLanguage && VALID_APP_LANGUAGES.has(p.appLanguage)
         ? p.appLanguage
@@ -295,8 +315,8 @@ function sanitizeTaskForCloud(task: TaskItem): Record<string, unknown> | null {
     return null;
   }
   const title = safeStr(task.title, 120).trim();
-  const subject = safeStr(task.subject, 80).trim();
-  if (!title || !subject) return null;
+  const subject = safeStr(task.subject, 80).trim() || 'ทั่วไป';
+  if (!title) return null;
 
   const payload: Record<string, unknown> = {
     id: task.id,
@@ -532,13 +552,15 @@ export async function deleteAttendanceFromCloud(recordId: string): Promise<void>
 
 /* -------------------- Tasks Cloud API -------------------- */
 
-export async function pushTaskToCloud(task: TaskItem): Promise<void> {
+export async function pushTaskToCloud(task: TaskItem): Promise<boolean> {
   const payload = sanitizeTaskForCloud(task);
-  if (!payload) return;
+  if (!payload) return false;
   try {
     await setDoc(doc(db, 'tasks', task.id), payload);
+    return true;
   } catch (err) {
     logFirestoreError(err, OperationType.WRITE, `tasks/${task.id}`);
+    return false;
   }
 }
 
@@ -615,7 +637,7 @@ export async function updateTaskDetailsInCloud(
   try {
     const patch: Record<string, unknown> = {
       title: safeStr(details.title, 120),
-      subject: safeStr(details.subject, 80),
+      subject: safeStr(details.subject, 80).trim() || 'ทั่วไป',
       description: safeStr(details.description, 4000),
       assignedDate: safeDateKey(details.assignedDate, true),
       dueDate: safeDateKey(details.dueDate, true),
@@ -644,13 +666,15 @@ export async function deleteTaskFromCloud(taskId: string): Promise<void> {
 
 /* -------------------- Discussion Posts Cloud API -------------------- */
 
-export async function pushPostToCloud(post: DiscussionPost): Promise<void> {
+export async function pushPostToCloud(post: DiscussionPost): Promise<boolean> {
   const payload = sanitizePostForCloud(post);
-  if (!payload) return;
+  if (!payload) return false;
   try {
     await setDoc(doc(db, 'posts', post.id), payload);
+    return true;
   } catch (err) {
     logFirestoreError(err, OperationType.WRITE, `posts/${post.id}`);
+    return false;
   }
 }
 
@@ -850,6 +874,12 @@ export async function pushSharedCardToCloud(
         ).slice(0, 10)
       : [],
     showBadge: typeof snapshot.showBadge === 'boolean' ? snapshot.showBadge : true,
+    ...(snapshot.accountId && VALID_ID_RE.test(snapshot.accountId)
+      ? { accountId: snapshot.accountId }
+      : {}),
+    ...(typeof snapshot.starCount === 'number' && Number.isFinite(snapshot.starCount)
+      ? { starCount: Math.min(1_000_000, Math.max(0, Math.round(snapshot.starCount))) }
+      : {}),
     todayStatus:
       snapshot.todayStatus && VALID_ATTENDANCE_STATUSES.has(snapshot.todayStatus)
         ? snapshot.todayStatus
@@ -1321,6 +1351,245 @@ export async function deleteSchoolHolidayFromCloud(holidayId: string): Promise<v
   }
 }
 
+/* -------------------- Follows & Blocks Cloud API -------------------- */
+
+export async function pushFollowToCloud(edge: FollowEdge): Promise<boolean> {
+  if (
+    !VALID_ID_RE.test(edge.id) ||
+    !VALID_ID_RE.test(edge.followerId) ||
+    !VALID_ID_RE.test(edge.followingId) ||
+    edge.followerId === edge.followingId
+  ) {
+    return false;
+  }
+  try {
+    await setDoc(doc(db, 'follows', edge.id), {
+      id: edge.id,
+      followerId: edge.followerId,
+      followingId: edge.followingId,
+      createdAt: safeIso(edge.createdAt),
+    });
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `follows/${edge.id}`);
+    return false;
+  }
+}
+
+export async function deleteFollowFromCloud(followId: string): Promise<boolean> {
+  if (!VALID_ID_RE.test(followId)) return false;
+  try {
+    await deleteDoc(doc(db, 'follows', followId));
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `follows/${followId}`);
+    return false;
+  }
+}
+
+export async function pushBlockToCloud(edge: BlockEdge): Promise<boolean> {
+  if (
+    !VALID_ID_RE.test(edge.id) ||
+    !VALID_ID_RE.test(edge.blockerId) ||
+    !VALID_ID_RE.test(edge.blockedId) ||
+    edge.blockerId === edge.blockedId
+  ) {
+    return false;
+  }
+  try {
+    await setDoc(doc(db, 'blocks', edge.id), {
+      id: edge.id,
+      blockerId: edge.blockerId,
+      blockedId: edge.blockedId,
+      createdAt: safeIso(edge.createdAt),
+    });
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `blocks/${edge.id}`);
+    return false;
+  }
+}
+
+export async function deleteBlockFromCloud(blockId: string): Promise<boolean> {
+  if (!VALID_ID_RE.test(blockId)) return false;
+  try {
+    await deleteDoc(doc(db, 'blocks', blockId));
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `blocks/${blockId}`);
+    return false;
+  }
+}
+
+/* -------------------- Knowledge (Camp / Exam / Community) Cloud API -------------------- */
+
+const VALID_KNOWLEDGE_CATEGORIES = new Set(['camp', 'exam', 'community']);
+const VALID_KNOWLEDGE_SUBTYPES = new Set(['camp', 'exam']);
+const VALID_KNOWLEDGE_SECTORS = new Set(['public', 'private', 'other']);
+
+function sanitizeKnowledgeForCloud(item: KnowledgeItem): Record<string, unknown> | null {
+  if (!VALID_ID_RE.test(item.id) || !VALID_ID_RE.test(item.authorAccountId)) {
+    return null;
+  }
+  const title = safeStr(item.title, 200).trim();
+  const authorHandle = safeStr(item.authorHandle, 40).trim();
+  if (!title || !authorHandle) return null;
+  const category = VALID_KNOWLEDGE_CATEGORIES.has(item.category) ? item.category : 'community';
+  const subType = VALID_KNOWLEDGE_SUBTYPES.has(item.subType) ? item.subType : 'camp';
+
+  const payload: Record<string, unknown> = {
+    id: item.id,
+    category,
+    subType,
+    title,
+    description: safeStr(item.description, 4000),
+    authorHandle,
+    authorAccountId: item.authorAccountId,
+    tags: Array.isArray(item.tags)
+      ? item.tags
+          .filter((t): t is string => typeof t === 'string')
+          .map((t) => t.trim().slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
+    likedBy: Array.isArray(item.likedBy)
+      ? Array.from(new Set(item.likedBy.filter((x): x is string => typeof x === 'string'))).slice(0, 500)
+      : [],
+    createdAt: safeIso(item.createdAt),
+  };
+
+  if (typeof item.studyTrack === 'string' && item.studyTrack.trim()) {
+    payload.studyTrack = safeStr(item.studyTrack.trim(), 200);
+  }
+  if (typeof item.link === 'string' && item.link.trim()) {
+    payload.link = safeStr(item.link.trim(), 500);
+  }
+  if (typeof item.applyPeriod === 'string' && item.applyPeriod.trim()) {
+    payload.applyPeriod = safeStr(item.applyPeriod.trim(), 120);
+  }
+  if (typeof item.announceDate === 'string' && item.announceDate.trim()) {
+    payload.announceDate = safeStr(item.announceDate.trim(), 120);
+  }
+  if (item.sector && VALID_KNOWLEDGE_SECTORS.has(item.sector)) {
+    payload.sector = item.sector;
+  }
+
+  return payload;
+}
+
+export async function pushKnowledgeToCloud(item: KnowledgeItem): Promise<boolean> {
+  const payload = sanitizeKnowledgeForCloud(item);
+  if (!payload) return false;
+  try {
+    await setDoc(doc(db, 'knowledge', item.id), payload);
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `knowledge/${item.id}`);
+    return false;
+  }
+}
+
+export async function updateKnowledgeLikesInCloud(
+  itemId: string,
+  likedBy: string[]
+): Promise<boolean> {
+  if (!VALID_ID_RE.test(itemId)) return false;
+  try {
+    await updateDoc(doc(db, 'knowledge', itemId), {
+      likedBy: Array.from(new Set(likedBy.filter((x) => typeof x === 'string'))).slice(0, 500),
+    });
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `knowledge/${itemId}`);
+    return false;
+  }
+}
+
+export async function deleteKnowledgeFromCloud(itemId: string): Promise<boolean> {
+  if (!VALID_ID_RE.test(itemId)) return false;
+  try {
+    await deleteDoc(doc(db, 'knowledge', itemId));
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `knowledge/${itemId}`);
+    return false;
+  }
+}
+
+export async function getKnowledgeSeedFlagFromCloud(): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'appMeta', 'knowledge_seed'));
+    return snap.exists();
+  } catch (err) {
+    logFirestoreError(err, OperationType.GET, 'appMeta/knowledge_seed');
+    return true; // Fail safe: do not overwrite cloud data on transient read error
+  }
+}
+
+export async function setKnowledgeSeedFlagInCloud(): Promise<boolean> {
+  try {
+    await setDoc(doc(db, 'appMeta', 'knowledge_seed'), {
+      seeded: true,
+      seededAt: new Date().toISOString(),
+    });
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, 'appMeta/knowledge_seed');
+    return false;
+  }
+}
+
+/* -------------------- Announcements Cloud API -------------------- */
+
+const VALID_ANNOUNCEMENT_HANDLES = new Set([
+  'benchamarachuthit',
+  'studentcouncil',
+  'publicrelations',
+]);
+
+function sanitizeAnnouncementForCloud(item: AnnouncementItem): Record<string, unknown> | null {
+  if (!VALID_ID_RE.test(item.id) || !VALID_ID_RE.test(item.authorAccountId)) {
+    return null;
+  }
+  const title = safeStr(item.title, 140).trim();
+  const handle = safeStr(item.authorHandle, 40).trim().toLowerCase();
+  if (!title || !VALID_ANNOUNCEMENT_HANDLES.has(handle)) return null;
+  const authorDisplayName = safeStr(item.authorDisplayName, 60).trim() || `@${handle}`;
+  return {
+    id: item.id,
+    title,
+    body: safeStr(item.body, 1000),
+    authorHandle: handle,
+    authorDisplayName,
+    authorAccountId: item.authorAccountId,
+    createdAt: safeIso(item.createdAt),
+    updatedAt: safeIso(item.updatedAt),
+  };
+}
+
+export async function pushAnnouncementToCloud(item: AnnouncementItem): Promise<boolean> {
+  const payload = sanitizeAnnouncementForCloud(item);
+  if (!payload) return false;
+  try {
+    await setDoc(doc(db, 'announcements', item.id), payload);
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `announcements/${item.id}`);
+    return false;
+  }
+}
+
+export async function deleteAnnouncementFromCloud(id: string): Promise<boolean> {
+  if (!VALID_ID_RE.test(id)) return false;
+  try {
+    await deleteDoc(doc(db, 'announcements', id));
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.DELETE, `announcements/${id}`);
+    return false;
+  }
+}
+
 /* -------------------- Real-Time Sync Subscriptions -------------------- */
 
 export interface GlobalSyncHandlers {
@@ -1331,6 +1600,10 @@ export interface GlobalSyncHandlers {
   onProfileStars?: (stars: ProfileStarEvent[]) => void;
   onDirectMessages?: (messages: DirectMessage[]) => void;
   onSchoolHolidays?: (rules: SchoolHolidayRule[]) => void;
+  onFollows?: (follows: FollowEdge[]) => void;
+  onBlocks?: (blocks: BlockEdge[]) => void;
+  onKnowledge?: (items: KnowledgeItem[]) => void;
+  onAnnouncements?: (items: AnnouncementItem[]) => void;
 }
 
 export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => void {
@@ -1405,6 +1678,50 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
       )
     : () => {};
 
+  const unsubFollows = handlers.onFollows
+    ? onSnapshot(
+        query(collection(db, 'follows'), orderBy('createdAt', 'desc'), limit(1000)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as FollowEdge);
+          handlers.onFollows?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'follows')
+      )
+    : () => {};
+
+  const unsubBlocks = handlers.onBlocks
+    ? onSnapshot(
+        query(collection(db, 'blocks'), orderBy('createdAt', 'desc'), limit(1000)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as BlockEdge);
+          handlers.onBlocks?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'blocks')
+      )
+    : () => {};
+
+  const unsubKnowledge = handlers.onKnowledge
+    ? onSnapshot(
+        query(collection(db, 'knowledge'), orderBy('createdAt', 'desc'), limit(300)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as KnowledgeItem);
+          handlers.onKnowledge?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'knowledge')
+      )
+    : () => {};
+
+  const unsubAnnouncements = handlers.onAnnouncements
+    ? onSnapshot(
+        query(collection(db, 'announcements'), orderBy('createdAt', 'desc'), limit(100)),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => d.data() as AnnouncementItem);
+          handlers.onAnnouncements?.(list);
+        },
+        (err) => logFirestoreError(err, OperationType.LIST, 'announcements')
+      )
+    : () => {};
+
   return () => {
     unsubAccounts();
     unsubAttendance();
@@ -1413,6 +1730,10 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
     unsubStars();
     unsubDms();
     unsubHolidays();
+    unsubFollows();
+    unsubBlocks();
+    unsubKnowledge();
+    unsubAnnouncements();
   };
 }
 

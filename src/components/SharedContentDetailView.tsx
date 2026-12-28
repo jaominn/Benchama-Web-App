@@ -94,6 +94,7 @@ import { HeartLikeControl } from './EmojiReactionBar';
 import { MentionSuggestions, sendMentionNotifications } from './MentionTools';
 import { RichCommentsSection } from './RichCommentsSection';
 import { RichTextContent, RichTextEditor } from './RichTextTools';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { ViewportPortal } from './ViewportPortal';
@@ -103,6 +104,8 @@ interface SharedContentDetailViewProps {
   contentId: string;
   viewerAccount: BenchamaAccount | null;
   countShareOnLoad?: boolean;
+  standalonePage?: boolean;
+  zIndexClass?: string;
   onClose: () => void;
   onOpenProfile?: (accountOrId: BenchamaAccount | string) => void;
   onOpenRelated?: (kind: 'post' | 'task', id: string) => void;
@@ -116,10 +119,14 @@ export function SharedContentDetailView({
   contentId,
   viewerAccount,
   countShareOnLoad = false,
+  standalonePage = false,
+  zIndexClass = 'z-[92]',
   onClose,
   onOpenProfile,
   onOpenRelated,
 }: SharedContentDetailViewProps) {
+  const { isClosing, triggerClose } = useAnimatedClose(onClose);
+  const handleClose = standalonePage ? onClose : triggerClose;
   const { openProfile: ctxOpenProfile } = useProfilePreview();
   const handleOpenProfile = (target: BenchamaAccount | string | null | undefined) => {
     if (!target || !viewerAccount) return;
@@ -563,8 +570,16 @@ export function SharedContentDetailView({
   const isMissing = (kind === 'post' && !post) || (kind === 'task' && !task);
   const headerTitle = kind === 'post' ? 'โพสต์พูดคุย' : 'รายละเอียดงาน';
 
-  return (
-    <main className="benchama-backdrop relative h-dvh w-full flex flex-col overflow-hidden">
+  const mainContent = (
+    <main
+      className={`benchama-backdrop relative h-dvh w-full flex flex-col overflow-hidden ${
+        standalonePage
+          ? ''
+          : isClosing
+            ? 'animate-benchama-slide-right-exit'
+            : 'animate-benchama-slide-right'
+      }`}
+    >
       {/* Unmasked Non-Scrolling Top Header Bar */}
       <header
         className="relative z-30 shrink-0 px-5 sm:px-6"
@@ -576,7 +591,7 @@ export function SharedContentDetailView({
         <div className="relative z-10 w-full max-w-[680px] mx-auto min-h-[48px] flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="ย้อนกลับ"
             className="w-[46px] h-[46px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center active:scale-[0.94] transition-all shrink-0 cursor-pointer"
           >
@@ -629,7 +644,7 @@ export function SharedContentDetailView({
                 </p>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="benchama-primary-btn mt-6 h-[44px] px-7 text-[15px] font-semibold cursor-pointer"
                 >
                   {viewerAccount ? 'กลับสู่หน้าเดิม' : 'เข้าสู่ระบบ BenchamaID'}
@@ -1769,20 +1784,26 @@ export function SharedContentDetailView({
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setIsEditPostOpen(false)}
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                >
+                  ยกเลิก
+                </button>
                 <h2
                   id="detail-edit-post-title"
-                  className="text-[20px] font-bold text-[#313538]"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
                   แก้ไขโพสต์พูดคุย
                 </h2>
                 <button
-                  type="button"
-                  onClick={() => setIsEditPostOpen(false)}
-                  aria-label="ปิดหน้าต่าง"
-                  className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                  type="submit"
+                  form="detail-edit-post-form"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
-                  <X className="w-5 h-5" />
+                  บันทึก
                 </button>
               </div>
 
@@ -1810,7 +1831,7 @@ export function SharedContentDetailView({
                 className="hidden"
               />
 
-              <form onSubmit={handleSaveEditPost} className="space-y-3.5">
+              <form id="detail-edit-post-form" onSubmit={handleSaveEditPost} className="space-y-3.5">
                 <RichTextEditor
                   value={editPostText}
                   onChange={(next) => {
@@ -2006,21 +2027,6 @@ export function SharedContentDetailView({
                   </button>
                 </div>
 
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditPostOpen(false)}
-                    className="h-[46px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="submit"
-                    className="benchama-primary-btn h-[46px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
-                  >
-                    บันทึกการแก้ไข
-                  </button>
-                </div>
               </form>
             </div>
           </div>
@@ -2041,20 +2047,26 @@ export function SharedContentDetailView({
               className="benchama-card animate-benchama-modal my-auto w-full max-w-[500px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between gap-3 mb-5">
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditTaskOpen(false)}
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                >
+                  ยกเลิก
+                </button>
                 <h2
                   id="detail-edit-task-title"
-                  className="text-[20px] font-bold text-[#313538]"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
                   แก้ไขรายละเอียดงาน
                 </h2>
                 <button
-                  type="button"
-                  onClick={() => setIsEditTaskOpen(false)}
-                  aria-label="ปิดหน้าต่าง"
-                  className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors cursor-pointer active:scale-95"
+                  type="submit"
+                  form="detail-edit-task-form"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
                 >
-                  <X className="w-5 h-5" strokeWidth={2.2} />
+                  บันทึก
                 </button>
               </div>
 
@@ -2068,7 +2080,7 @@ export function SharedContentDetailView({
                 </div>
               )}
 
-              <form onSubmit={handleSaveEditTask} noValidate className="space-y-4">
+              <form id="detail-edit-task-form" onSubmit={handleSaveEditTask} noValidate className="space-y-4">
                 <div>
                   <label
                     htmlFor="detail-task-title"
@@ -2191,21 +2203,6 @@ export function SharedContentDetailView({
                   </div>
                 </label>
 
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditTaskOpen(false)}
-                    className="h-[48px] px-5 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="submit"
-                    className="benchama-primary-btn h-[48px] px-6 text-[15px] font-semibold cursor-pointer shadow-[0_6px_18px_var(--app-accent-shadow)]"
-                  >
-                    บันทึกการแก้ไข
-                  </button>
-                </div>
               </form>
             </div>
           </div>
@@ -2214,20 +2211,17 @@ export function SharedContentDetailView({
 
       {/* Fallback nested detail view when opened without parent onOpenRelated */}
       {fallbackDetailTarget && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[105] overflow-hidden benchama-backdrop">
-            <SharedContentDetailView
-              kind={fallbackDetailTarget.kind}
-              contentId={fallbackDetailTarget.id}
-              viewerAccount={viewerAccount}
-              onClose={() => setFallbackDetailTarget(null)}
-              onOpenProfile={handleOpenProfile}
-              onOpenRelated={(nextKind, nextId) =>
-                setFallbackDetailTarget({ kind: nextKind, id: nextId })
-              }
-            />
-          </div>
-        </ViewportPortal>
+        <SharedContentDetailView
+          kind={fallbackDetailTarget.kind}
+          contentId={fallbackDetailTarget.id}
+          viewerAccount={viewerAccount}
+          zIndexClass="z-[105]"
+          onClose={() => setFallbackDetailTarget(null)}
+          onOpenProfile={handleOpenProfile}
+          onOpenRelated={(nextKind, nextId) =>
+            setFallbackDetailTarget({ kind: nextKind, id: nextId })
+          }
+        />
       )}
 
       {/* Share modal */}
@@ -2304,5 +2298,17 @@ export function SharedContentDetailView({
         </ViewportPortal>
       )}
     </main>
+  );
+
+  if (standalonePage) {
+    return mainContent;
+  }
+
+  return (
+    <ViewportPortal lockScroll>
+      <div className={`fixed inset-0 ${zIndexClass} overflow-hidden`}>
+        {mainContent}
+      </div>
+    </ViewportPortal>
   );
 }

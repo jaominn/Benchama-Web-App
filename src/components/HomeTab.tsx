@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  Bell,
   BookOpen,
   CalendarDays,
   Check,
@@ -18,6 +19,14 @@ import {
   ROOM_OPTIONS,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import {
+  createAnnouncement,
+  deleteAnnouncement,
+  isAnnouncementAdmin,
+  listAnnouncements,
+  updateAnnouncement,
+  type AnnouncementItem,
+} from '../lib/benchamaAnnouncements';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
@@ -27,6 +36,7 @@ import {
   type AttendanceStatus,
   formatThaiDate,
   formatThaiDateFromKey,
+  formatThaiDateTimeShort,
   formatThaiTime,
   getTodayDateKey,
   saveTodayAttendance,
@@ -72,18 +82,22 @@ function formatTeacherLabel(teacher?: string): string {
   return `ครู${clean}`;
 }
 
-function getTimeGreeting(now: Date): string {
+function getTimeGreeting(now: Date, lang: 'th' | 'en' = 'th'): string {
   const minutes = now.getHours() * 60 + now.getMinutes();
   // 05:30 (330) - 08:30 (510)
-  if (minutes >= 330 && minutes <= 510) return 'สวัสดีตอนเช้าอันสดใส!';
+  if (minutes >= 330 && minutes <= 510)
+    return lang === 'en' ? 'Good morning!' : 'สวัสดีตอนเช้าอันสดใส!';
   // 08:31 (511) - 12:00 (720)
-  if (minutes >= 511 && minutes <= 720) return 'สวัสดี! เรียนให้สนุกนะ!';
-  // 12:01 (721) - 17:29 (1049) (covers 12:01 - 15:00 and seamlessly bridges until evening)
-  if (minutes >= 721 && minutes < 1050) return 'สวัสดีตอนบ่าย!';
+  if (minutes >= 511 && minutes <= 720)
+    return lang === 'en' ? 'Have a great class!' : 'สวัสดี! เรียนให้สนุกนะ!';
+  // 12:01 (721) - 17:29 (1049)
+  if (minutes >= 721 && minutes < 1050)
+    return lang === 'en' ? 'Good afternoon!' : 'สวัสดีตอนบ่าย!';
   // 17:30 (1050) - 18:30 (1110)
-  if (minutes >= 1050 && minutes <= 1110) return 'สวัสดีตอนเย็น!';
+  if (minutes >= 1050 && minutes <= 1110)
+    return lang === 'en' ? 'Good evening!' : 'สวัสดีตอนเย็น!';
   // 18:31 - 05:29
-  return 'ฝันดีนะ!';
+  return lang === 'en' ? 'Good night!' : 'ฝันดีนะ!';
 }
 
 interface HomeTabProps {
@@ -120,6 +134,15 @@ export function HomeTab({
   const [showHolidayManager, setShowHolidayManager] = useState(false);
   const [showLearningView, setShowLearningView] = useState(false);
   const [activeNewsSource, setActiveNewsSource] = useState<NewsSource | null>(null);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() =>
+    listAnnouncements()
+  );
+  const [showAnnouncementModal, setShowAnnouncementModal] = useState(false);
+  const [editingAnnouncement, setEditingAnnouncement] =
+    useState<AnnouncementItem | null>(null);
+  const [confirmDeleteAnnouncementId, setConfirmDeleteAnnouncementId] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 60_000);
@@ -130,6 +153,12 @@ export function HomeTab({
     const sync = () => setHolidays(listSchoolHolidays());
     window.addEventListener(DATA_EVENTS.holidays, sync);
     return () => window.removeEventListener(DATA_EVENTS.holidays, sync);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setAnnouncements(listAnnouncements());
+    window.addEventListener(DATA_EVENTS.announcements, sync);
+    return () => window.removeEventListener(DATA_EVENTS.announcements, sync);
   }, []);
 
   const filteredExamData = useMemo(
@@ -280,6 +309,11 @@ export function HomeTab({
   };
 
   const isOfficialHolidayAdmin = isBenchamaOfficialAdmin(account.handle);
+  const canManageAnnouncements = isAnnouncementAdmin(account.handle);
+  const hasUploadedClassSchedule = Boolean(
+    schedules.classSchedule && schedules.classSchedule.entries.length > 0
+  );
+  const pinScheduleTop = hasUploadedClassSchedule || isExamDay;
   const attendanceVisibility = useMemo(
     () =>
       evaluateAttendanceVisibility(
@@ -292,12 +326,157 @@ export function HomeTab({
   );
   const showAttendanceCard = attendanceVisibility.show;
 
-  const { t } = useAppLanguage();
+  const { lang, t } = useAppLanguage();
   const handlePullRefresh = () => {
     setNow(new Date());
     setHolidays(listSchoolHolidays());
+    setAnnouncements(listAnnouncements());
     return onRefresh?.();
   };
+
+  const renderScheduleSection = (className = '') => (
+    <section
+      className={`${className} w-full min-w-0 space-y-3`}
+      aria-label="คาบเรียนและสอบถัดไป"
+    >
+      {isExamDay ? (
+        (() => {
+          const activeOrNext =
+            todayExams.find((t) => t.status === 'ongoing') ??
+            todayExams.find((t) => t.status === 'upcoming') ??
+            todayExams[todayExams.length - 1];
+          return (
+            <button
+              type="button"
+              onClick={() => setShowExamDetailModal(true)}
+              aria-label="ดูรายละเอียดตารางสอบวันนี้ทั้งหมด"
+              className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-[24px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] truncate">
+                    {activeOrNext.entry.subject}
+                  </h3>
+                  <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
+                    {activeOrNext.entry.startTime} - {activeOrNext.entry.endTime}
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
+              </div>
+            </button>
+          );
+        })()
+      ) : (
+        <>
+          {scheduleDisplay ? (
+            <button
+              type="button"
+              onClick={() => setShowClassDetailModal(true)}
+              aria-label="ดูรายละเอียดคาบเรียนทั้งหมดหรือแก้ไข"
+              className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    <h3 className="text-[25px] sm:text-[27px] leading-[1.18] font-bold tracking-[-0.02em] text-[#222831]">
+                      {scheduleDisplay.current.subject}
+                    </h3>
+                    {scheduleDisplay.current.teacher && (
+                      <span className="text-[16px] sm:text-[17px] font-medium text-[#313538]">
+                        {formatTeacherLabel(scheduleDisplay.current.teacher)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
+                    {scheduleDisplay.current.kind === 'dismissed'
+                      ? `จบคาบสุดท้าย ${scheduleDisplay.current.startTime} น.`
+                      : `${scheduleDisplay.current.startTime} - ${scheduleDisplay.current.endTime}`}
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
+              </div>
+
+              {scheduleDisplay.next &&
+                scheduleDisplay.current.kind !== 'dismissed' && (
+                  <p className="mt-4 text-[15px] text-[#2e3338] truncate">
+                    <span>คาบถัดไป {scheduleDisplay.next.subject}</span>
+                    {scheduleDisplay.next.teacher && (
+                      <span>
+                        {' '}
+                        - {formatTeacherLabel(scheduleDisplay.next.teacher)}
+                      </span>
+                    )}
+                  </p>
+                )}
+            </button>
+          ) : !hasUploadedClassSchedule ? (
+            <button
+              type="button"
+              onClick={onGoToBenchamaId}
+              className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span className="w-[44px] h-[44px] rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" strokeWidth={2.2} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[12.5px] font-medium text-[#5f7690]">
+                  {t('คาบถัดไป', 'Next Class')}
+                </p>
+                <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
+                  {t(
+                    'กรุณาอัปโหลดตารางเรียนใน BenchamaID',
+                    'Upload your class schedule in BenchamaID'
+                  )}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowClassDetailModal(true)}
+              className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" strokeWidth={2.2} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[12.5px] font-medium text-[#075985]">
+                  {t('คาบถัดไป', 'Next Class')}
+                </p>
+                <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
+                  {t('ไม่พบคาบเรียนถัดไปในตาราง', 'No upcoming classes today')}
+                </p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
+            </button>
+          )}
+
+          {nextExam && (
+            <button
+              type="button"
+              onClick={() => setShowExamDetailModal(true)}
+              aria-label="ดูรายละเอียดตารางสอบ"
+              className="group w-full text-left benchama-card animate-benchama-card px-6 py-4 sm:px-7 sm:py-5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-[19px] font-bold tracking-[-0.015em] text-[#222831] truncate">
+                    {nextExam.entry.subject}
+                  </h3>
+                  <p className="mt-0.5 text-[14.5px] text-[#3d4650] tabular-nums">
+                    {nextExam.dateLabel} · {nextExam.entry.startTime} -{' '}
+                    {nextExam.entry.endTime}
+                  </p>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1 transition-colors" />
+              </div>
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
 
   return (
     <PullToRefresh onRefresh={handlePullRefresh}>
@@ -311,10 +490,26 @@ export function HomeTab({
           <div className="relative z-10 w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto">
             <div className="flex items-start justify-between gap-3">
               <BenchamaEmblem className="h-[60px] sm:h-[68px] w-auto mb-1.5 drop-shadow-[0_4px_12px_rgba(255,193,7,0.16)]" />
-              <NotificationBellButton className="pointer-events-auto mt-1" />
+              <div className="flex items-center gap-2.5 mt-1 shrink-0 pointer-events-auto">
+                {canManageAnnouncements && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAnnouncement(null);
+                      setShowAnnouncementModal(true);
+                    }}
+                    aria-label={t('เพิ่มประกาศ', 'Add announcement')}
+                    title={t('เพิ่มประกาศ', 'Add announcement')}
+                    className="w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.9] transition-all duration-200 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-[22px] h-[22px]" strokeWidth={2.2} />
+                  </button>
+                )}
+                <NotificationBellButton />
+              </div>
             </div>
             <h1 className="text-[28px] sm:text-[32px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] break-words [text-shadow:0_1px_12px_rgba(255,255,255,0.92)]">
-              {getTimeGreeting(now)}{' '}
+              {getTimeGreeting(now, lang)}{' '}
               <span className="inline-flex items-center gap-1.5 align-baseline">
                 <span>{displayName}</span>
                 <span className="pointer-events-auto inline-flex items-center">
@@ -326,16 +521,125 @@ export function HomeTab({
               </span>
             </h1>
             <p className="mt-1 text-[15px] sm:text-[16px] text-[#5c6d80] [text-shadow:0_1px_10px_rgba(255,255,255,0.88)]">
-              เกียรติเลื่องลือ คือผลงาน การฝึกฝน
+              {t(
+                'เกียรติเลื่องลือ คือผลงาน การฝึกฝน',
+                'Benchamarachuthit School Community'
+              )}
             </p>
           </div>
         </header>
       </ViewportPortal>
 
       <div
-        className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28"
+        className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-4 md:space-y-5"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 10.25rem)' }}
       >
+        {/* Top Priority: Official Announcements (hidden when empty) */}
+        {announcements.length > 0 && (
+          <section className="space-y-2.5" aria-label={t('ประกาศทางการ', 'Official Announcements')}>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-[19px] font-bold text-[#1e293b] leading-none">
+                {t('ประกาศ', 'Announcements')}
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {announcements.map((ann) => {
+                const isConfirming = confirmDeleteAnnouncementId === ann.id;
+                const d = new Date(ann.createdAt);
+                const validDate = !Number.isNaN(d.getTime());
+                const formattedTimestamp = validDate
+                  ? `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} • ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                  : '';
+                const shortAuthor =
+                  ann.authorHandle === 'publicrelations'
+                    ? 'PRBJ'
+                    : ann.authorHandle === 'studentcouncil'
+                      ? 'สภานักเรียนฯ'
+                      : ann.authorHandle === 'benchamarachuthit'
+                        ? 'เบญจมราชูทิศ'
+                        : ann.authorDisplayName;
+
+                return (
+                  <article
+                    key={ann.id}
+                    className="animate-benchama-card bg-white rounded-[32px] px-6 py-5 sm:px-7 sm:py-6 shadow-[0_2px_10px_rgba(15,23,42,0.03),0_12px_28px_-4px_var(--app-card-shadow)]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[19px] sm:text-[21px] font-bold text-[#063567] leading-snug tracking-[-0.01em] break-words">
+                          <span>{ann.title}</span>
+                          <span className="mx-1.5 text-[#063567]/75 font-semibold">•</span>
+                          <span className="whitespace-nowrap inline-flex items-center gap-1.5 align-baseline">
+                            <span>{shortAuthor}</span>
+                            <VerifiedBadge
+                              handle={ann.authorHandle}
+                              className="w-[19px] h-[19px] shrink-0 translate-y-[-1px]"
+                            />
+                          </span>
+                        </h3>
+
+                        {ann.body && (
+                          <p className="mt-1.5 text-[15px] sm:text-[16px] text-[#355c82] leading-relaxed whitespace-pre-line break-words">
+                            {ann.body}
+                          </p>
+                        )}
+
+                        {formattedTimestamp && (
+                          <p className="mt-2.5 text-[13px] font-medium text-[#46698a] tabular-nums">
+                            {formattedTimestamp}
+                          </p>
+                        )}
+                      </div>
+
+                      {canManageAnnouncements && (
+                        <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteAnnouncementId(null);
+                              setEditingAnnouncement(ann);
+                              setShowAnnouncementModal(true);
+                            }}
+                            aria-label="แก้ไขประกาศ"
+                            className="w-9 h-9 rounded-full bg-[#f5f6f8] hover:bg-[#eaedf2] text-[#313538] flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          {isConfirming ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteAnnouncement(ann.id, account.handle);
+                                setConfirmDeleteAnnouncementId(null);
+                              }}
+                              className="h-9 px-3 rounded-full bg-[#e11d48] text-white text-[12px] font-bold cursor-pointer"
+                            >
+                              ยืนยันลบ
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteAnnouncementId(ann.id)}
+                              aria-label="ลบประกาศ"
+                              className="w-9 h-9 rounded-full bg-[#f5f6f8] hover:bg-[#ffe4e6] text-[#313538] hover:text-[#be123c] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Top Priority #2: Move uploaded class schedule (or active exam day) to the very top of Home */}
+        {pinScheduleTop && renderScheduleSection()}
+
         <div className="flex flex-col gap-4 md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start">
           {/* Left column on iPad: News carousel + channels (order-1 mobile) & Learning hub (order-4 mobile) */}
           <div className="contents md:col-span-7 md:flex md:flex-col md:gap-5 md:min-w-0">
@@ -347,18 +651,23 @@ export function HomeTab({
               <button
                 type="button"
                 onClick={() => setShowLearningView(true)}
-                className="group w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 flex items-center gap-3.5 hover:bg-[#fafcff] benchama-press cursor-pointer"
+                className="group w-full h-[62px] pl-[9px] pr-5 benchama-capsule flex items-center gap-3 min-w-0 text-left cursor-pointer"
               >
-                <span className="w-11 h-11 rounded-full bg-gradient-to-br from-[#eef5ff] to-[#dbeafe] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" strokeWidth={2.2} />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[16px] font-bold text-[#1e293b]">การเรียนรู้</p>
-                  <p className="text-[12.5px] text-[#5f7690] truncate">
-                    ค่ายเก็บผลงาน · คลังข้อสอบ · จากชุมชน
-                  </p>
-                </div>
-                <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                    {t('การเรียนรู้', 'Learning')}
+                  </span>
+                  <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                    {t(
+                      'ค่ายเก็บผลงาน · คลังข้อสอบ · จากชุมชน',
+                      'Camps · Exams · Community'
+                    )}
+                  </span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
               </button>
             </div>
           </div>
@@ -373,7 +682,13 @@ export function HomeTab({
                 {t('วันนี้มาเรียนไหม?', 'Attending today?')}
               </h2>
               <span className="text-[12.5px] text-[#6d7e91] whitespace-nowrap shrink-0">
-                {formatThaiDate(now)}
+                {lang === 'en'
+                  ? now.toLocaleDateString('en-US', {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                    })
+                  : formatThaiDate(now)}
               </span>
             </div>
 
@@ -431,7 +746,7 @@ export function HomeTab({
                     }`}
                   >
                     {isConfirmed && <Check className="w-4 h-4 shrink-0" strokeWidth={2.6} />}
-                    <span>{meta.buttonLabel}</span>
+                    <span>{t(meta.buttonLabel, meta.buttonLabelEn)}</span>
                   </button>
                 );
               })}
@@ -448,7 +763,10 @@ export function HomeTab({
                 htmlFor="attendance-reason"
                 className="block text-[14px] font-medium text-[#313538] mb-2 pl-1"
               >
-                ระบุเหตุผล ({ATTENDANCE_META[pendingStatus].buttonLabel})
+                {t(
+                  `ระบุเหตุผล (${ATTENDANCE_META[pendingStatus].buttonLabel})`,
+                  `Reason (${ATTENDANCE_META[pendingStatus].buttonLabelEn})`
+                )}
               </label>
               <textarea
                 id="attendance-reason"
@@ -462,10 +780,10 @@ export function HomeTab({
                 }}
                 placeholder={
                   pendingStatus === 'absent'
-                    ? 'เช่น ป่วย, ลากิจธุระทางบ้าน'
+                    ? t('เช่น ป่วย, ลากิจธุระทางบ้าน', 'e.g. Sick, family matter')
                     : pendingStatus === 'late'
-                      ? 'เช่น รถติด, มาช่วงบ่ายหลังหาหมอ'
-                      : 'กรอกรายละเอียดเพิ่มเติม'
+                      ? t('เช่น รถติด, มาช่วงบ่ายหลังหาหมอ', 'e.g. Traffic, doctor visit')
+                      : t('กรอกรายละเอียดเพิ่มเติม', 'Add more details')
                 }
                 className="w-full rounded-[18px] bg-[#e8edf2] px-4 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
               />
@@ -487,13 +805,13 @@ export function HomeTab({
                 onClick={handleCancelReason}
                 className="h-[38px] px-4 rounded-full text-[14px] font-medium text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                ยกเลิก
+                {t('ยกเลิก', 'Cancel')}
               </button>
               <button
                 type="submit"
                 className="benchama-primary-btn h-[38px] px-5 text-[14px] font-medium cursor-pointer"
               >
-                บันทึกเหตุผล
+                {t('บันทึกเหตุผล', 'Save reason')}
               </button>
             </div>
           </form>
@@ -504,7 +822,7 @@ export function HomeTab({
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[14px] text-[#313538]">
-                <span className="text-[#6d7e91]">บันทึกวันนี้ · </span>
+                <span className="text-[#6d7e91]">{t('บันทึกวันนี้ · ', 'Today · ')}</span>
                 <span
                   className={`font-semibold ${
                     todayRecord.status === 'present'
@@ -518,16 +836,19 @@ export function HomeTab({
                             : 'text-[#5b21b6]'
                   }`}
                 >
-                  {ATTENDANCE_META[todayRecord.status].label}
+                  {t(
+                    ATTENDANCE_META[todayRecord.status].label,
+                    ATTENDANCE_META[todayRecord.status].labelEn
+                  )}
                 </span>
                 <span className="text-[#6d7e91]">
                   {' '}
-                  · {formatThaiTime(todayRecord.updatedAt)} น.
+                  · {formatThaiTime(todayRecord.updatedAt)}{lang === 'en' ? '' : ' น.'}
                 </span>
               </p>
               {todayRecord.reason && (
                 <p className="mt-1 text-[14px] text-[#4b5b6c] break-words">
-                  เหตุผล: {todayRecord.reason}
+                  {t(`เหตุผล: ${todayRecord.reason}`, `Reason: ${todayRecord.reason}`)}
                 </p>
               )}
             </div>
@@ -547,7 +868,7 @@ export function HomeTab({
               className="w-full h-[40px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] shadow-[0_1px_2px_rgba(15,23,42,0.03),0_4px_10px_-2px_rgba(15,23,42,0.04)] text-[13.5px] font-medium text-[#2b3036] inline-flex items-center justify-center gap-2 transition-all benchama-press cursor-pointer"
             >
               <History className="w-4 h-4 text-[var(--app-accent)] shrink-0" strokeWidth={2.2} />
-              <span>แก้ไขข้อมูลเกี่ยวกับการมาเรียน</span>
+              <span>{t('แก้ไขข้อมูลเกี่ยวกับการมาเรียน', 'Edit attendance records')}</span>
             </button>
             {isOfficialHolidayAdmin && (
               <button
@@ -556,7 +877,7 @@ export function HomeTab({
                 className="w-full h-[40px] px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] shadow-[0_1px_2px_rgba(29,78,216,0.04),0_4px_10px_-2px_rgba(29,78,216,0.06)] text-[13.5px] font-semibold text-[#1d4ed8] inline-flex items-center justify-center gap-2 transition-all benchama-press cursor-pointer"
               >
                 <CalendarDays className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                <span>จัดการวันหยุด / วันที่แสดงคำถาม</span>
+                <span>{t('จัดการวันหยุด / วันที่แสดงคำถาม', 'Manage holidays & attendance prompt')}</span>
               </button>
             )}
           </div>
@@ -596,143 +917,7 @@ export function HomeTab({
           </section>
         ) : null}
 
-      {/* Exam-day view (filtered to student's class from BenchamaID) OR Regular class-day view */}
-      <section className="order-3 w-full min-w-0 space-y-3" aria-label="คาบเรียนและสอบถัดไป">
-        {isExamDay ? (
-          (() => {
-            const activeOrNext =
-              todayExams.find((t) => t.status === 'ongoing') ??
-              todayExams.find((t) => t.status === 'upcoming') ??
-              todayExams[todayExams.length - 1];
-            return (
-              <button
-                type="button"
-                onClick={() => setShowExamDetailModal(true)}
-                aria-label="ดูรายละเอียดตารางสอบวันนี้ทั้งหมด"
-                className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-[24px] sm:text-[26px] leading-[1.2] font-bold tracking-[-0.02em] text-[#222831] truncate">
-                      {activeOrNext.entry.subject}
-                    </h3>
-                    <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
-                      {activeOrNext.entry.startTime} - {activeOrNext.entry.endTime}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
-                </div>
-              </button>
-            );
-          })()
-        ) : (
-          <>
-            {scheduleDisplay ? (
-              <button
-                type="button"
-                onClick={() => setShowClassDetailModal(true)}
-                aria-label="ดูรายละเอียดคาบเรียนทั้งหมดหรือแก้ไข"
-                className="group w-full text-left benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                      <h3 className="text-[25px] sm:text-[27px] leading-[1.18] font-bold tracking-[-0.02em] text-[#222831]">
-                        {scheduleDisplay.current.subject}
-                      </h3>
-                      {scheduleDisplay.current.teacher && (
-                        <span className="text-[16px] sm:text-[17px] font-medium text-[#313538]">
-                          {formatTeacherLabel(scheduleDisplay.current.teacher)}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-[16px] text-[#3d4650] tabular-nums">
-                      {scheduleDisplay.current.kind === 'dismissed'
-                        ? `จบคาบสุดท้าย ${scheduleDisplay.current.startTime} น.`
-                        : `${scheduleDisplay.current.startTime} - ${scheduleDisplay.current.endTime}`}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1.5 transition-colors" />
-                </div>
-
-                {scheduleDisplay.next &&
-                  scheduleDisplay.current.kind !== 'dismissed' && (
-                    <p className="mt-4 text-[15px] text-[#2e3338] truncate">
-                      <span>คาบถัดไป {scheduleDisplay.next.subject}</span>
-                      {scheduleDisplay.next.teacher && (
-                        <span>
-                          {' '}
-                          - {formatTeacherLabel(scheduleDisplay.next.teacher)}
-                        </span>
-                      )}
-                    </p>
-                  )}
-              </button>
-            ) : !schedules.classSchedule ||
-              schedules.classSchedule.entries.length === 0 ? (
-              <button
-                type="button"
-                onClick={onGoToBenchamaId}
-                className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <span className="w-10 h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-[19px] h-[19px]" strokeWidth={2.2} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-medium text-[#5f7690]">
-                    คาบถัดไป
-                  </p>
-                  <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
-                    กรุณาอัปโหลดตารางเรียนใน BenchamaID
-                  </p>
-                </div>
-                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowClassDetailModal(true)}
-                className="w-full text-left benchama-card animate-benchama-card px-5 py-4 sm:px-6 sm:py-5 flex items-center gap-3.5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <span className="w-10 h-10 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                  <BookOpen className="w-[19px] h-[19px]" strokeWidth={2.2} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-medium text-[#075985]">
-                    คาบถัดไป
-                  </p>
-                  <p className="mt-0.5 text-[14.5px] font-semibold text-[#2b3036]">
-                    ไม่พบคาบเรียนถัดไปในตาราง
-                  </p>
-                </div>
-                <ChevronRight className="w-5 h-5 text-[#98a6b5] shrink-0" />
-              </button>
-            )}
-
-            {nextExam && (
-              <button
-                type="button"
-                onClick={() => setShowExamDetailModal(true)}
-                aria-label="ดูรายละเอียดตารางสอบ"
-                className="group w-full text-left benchama-card animate-benchama-card px-6 py-4 sm:px-7 sm:py-5 hover:bg-[#fafcff] active:scale-[0.99] transition-all cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-[19px] font-bold tracking-[-0.015em] text-[#222831] truncate">
-                      {nextExam.entry.subject}
-                    </h3>
-                    <p className="mt-0.5 text-[14.5px] text-[#3d4650] tabular-nums">
-                      {nextExam.dateLabel} · {nextExam.entry.startTime} -{' '}
-                      {nextExam.entry.endTime}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-[#b0bcc9] group-hover:text-[#5c6d80] shrink-0 mt-1 transition-colors" />
-                </div>
-              </button>
-            )}
-          </>
-        )}
-      </section>
+      {!pinScheduleTop && renderScheduleSection('order-3')}
           </div>
         </div>
 
@@ -1031,8 +1216,182 @@ export function HomeTab({
           onClose={() => setActiveNewsSource(null)}
         />
       )}
+
+      {canManageAnnouncements && showAnnouncementModal && (
+        <AnnouncementComposerModal
+          account={account}
+          editing={editingAnnouncement}
+          onSaved={() => {
+            setAnnouncements(listAnnouncements());
+            setShowAnnouncementModal(false);
+            setEditingAnnouncement(null);
+          }}
+          onClose={() => {
+            setShowAnnouncementModal(false);
+            setEditingAnnouncement(null);
+          }}
+        />
+      )}
       </div>
     </PullToRefresh>
+  );
+}
+
+function AnnouncementComposerModal({
+  account,
+  editing,
+  onSaved,
+  onClose,
+}: {
+  account: BenchamaAccount;
+  editing: AnnouncementItem | null;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useAppLanguage();
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [body, setBody] = useState(editing?.body ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const authorDisplayName = account.profile.displayName || `@${account.handle}`;
+    if (editing) {
+      const res = updateAnnouncement({
+        id: editing.id,
+        title,
+        body,
+        editorHandle: account.handle,
+        editorDisplayName: authorDisplayName,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      onSaved();
+      return;
+    }
+    const res = createAnnouncement({
+      title,
+      body,
+      authorAccountId: account.id,
+      authorHandle: account.handle,
+      authorDisplayName,
+    });
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    onSaved();
+  };
+
+  return (
+    <ViewportPortal lockScroll>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announcement-modal-title"
+        onClick={onClose}
+        className="animate-benchama-backdrop fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      >
+        <form
+          id="announcement-composer-form"
+          onSubmit={handleSubmit}
+          onClick={(e) => e.stopPropagation()}
+          className="benchama-card animate-benchama-modal w-full max-w-[440px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6 space-y-4 my-auto"
+        >
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              >
+                {t('ยกเลิก', 'Cancel')}
+              </button>
+              <h3
+                id="announcement-modal-title"
+                className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
+              >
+                {editing
+                  ? t('แก้ไขประกาศ', 'Edit announcement')
+                  : t('เพิ่มประกาศใหม่', 'New announcement')}
+              </h3>
+              <button
+                type="submit"
+                className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
+              >
+                {editing
+                  ? t('บันทึก', 'Save')
+                  : t('ประกาศ', 'Publish')}
+              </button>
+            </div>
+            <p className="text-[12px] text-[#6d7e91] text-center">
+              {t(
+                'แสดงไว้บนสุดของหน้าหลักสำหรับทุกคน',
+                'Pinned at the top of Home for everyone'
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="ann-title"
+                className="block text-[13.5px] font-semibold text-[#334155] mb-1.5 pl-1"
+              >
+                {t('หัวข้อประกาศ', 'Title')}
+              </label>
+              <input
+                id="ann-title"
+                type="text"
+                maxLength={140}
+                autoFocus
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder={t(
+                  'เช่น ประกาศหยุดเรียนกรณีพิเศษ / แจ้งกำหนดการสอบ',
+                  'e.g. School closure notice / Exam schedule'
+                )}
+                className="w-full h-[46px] px-4 rounded-full bg-[#f1f5f9] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="ann-body"
+                className="block text-[13.5px] font-semibold text-[#334155] mb-1.5 pl-1"
+              >
+                {t('รายละเอียด (ไม่บังคับ)', 'Details (optional)')}
+              </label>
+              <textarea
+                id="ann-body"
+                rows={4}
+                maxLength={1000}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder={t(
+                  'เขียนรายละเอียดเพิ่มเติม วันที่ หรือลิงก์ที่เกี่ยวข้อง...',
+                  'Add details, dates, or helpful links...'
+                )}
+                className="w-full px-4 py-3 rounded-[20px] bg-[#f1f5f9] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-[#be123c] px-1">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </p>
+          )}
+        </form>
+      </div>
+    </ViewportPortal>
   );
 }
 

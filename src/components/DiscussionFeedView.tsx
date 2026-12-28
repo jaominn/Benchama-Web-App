@@ -888,17 +888,13 @@ export function DiscussionFeedView({
       )}
       {/* Full Post / Task Detail View (with inline rich comments) */}
       {detailTarget && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[85] overflow-hidden benchama-backdrop">
-            <SharedContentDetailView
-              kind={detailTarget.kind}
-              contentId={detailTarget.id}
-              viewerAccount={account}
-              onClose={() => setDetailTarget(null)}
-              onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
-            />
-          </div>
-        </ViewportPortal>
+        <SharedContentDetailView
+          kind={detailTarget.kind}
+          contentId={detailTarget.id}
+          viewerAccount={account}
+          onClose={() => setDetailTarget(null)}
+          onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
+        />
       )}
 
       {/* Share Post to DM Picker */}

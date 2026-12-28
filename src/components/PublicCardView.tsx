@@ -210,6 +210,9 @@ export function PublicCardView({
           foilId={resolveCardFoil(snapshot.cardFoil)}
           textureId={resolveCardTexture(snapshot.cardTexture)}
           cardStyle={resolveCardStyle(snapshot.cardStyle)}
+          starCount={
+            typeof snapshot.starCount === 'number' ? snapshot.starCount : undefined
+          }
         />
 
         <section className="rounded-[28px] bg-white/92 backdrop-blur-md shadow-[0_14px_36px_rgba(15,23,42,0.12)] px-6 py-5 space-y-2.5">

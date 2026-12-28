@@ -103,8 +103,27 @@ function writePosts(posts: DiscussionPost[]): void {
   }
 }
 
+const pendingPostAdds = new Map<string, DiscussionPost>();
+const pendingPostDeletes = new Set<string>();
+
 export function replacePostsFromCloud(posts: DiscussionPost[]): void {
-  const raw = JSON.stringify(posts);
+  const byId = new Map<string, DiscussionPost>();
+  for (const p of posts) {
+    if (!p || typeof p.id !== 'string') continue;
+    if (pendingPostDeletes.has(p.id)) continue;
+    byId.set(p.id, p);
+  }
+  for (const [id, post] of pendingPostAdds.entries()) {
+    if (posts.some((c) => c.id === id)) {
+      pendingPostAdds.delete(id);
+    } else if (!pendingPostDeletes.has(id)) {
+      byId.set(id, post);
+    }
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const raw = JSON.stringify(merged);
   if (raw === cachedPostsRaw) return;
   try {
     localStorage.setItem(POSTS_STORAGE_KEY, raw);
@@ -112,7 +131,7 @@ export function replacePostsFromCloud(posts: DiscussionPost[]): void {
     // Keep in-memory cache if localStorage is full
   }
   cachedPostsRaw = raw;
-  cachedPostsList = posts;
+  cachedPostsList = merged;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DATA_EVENTS.posts));
   }
@@ -258,15 +277,22 @@ export function createPost(params: {
   };
 
   const posts = readPosts();
+  pendingPostDeletes.delete(post.id);
+  pendingPostAdds.set(post.id, post);
   try {
     writePosts([post, ...posts]);
   } catch {
+    pendingPostAdds.delete(post.id);
     return {
       ok: false,
       error: 'พื้นที่จัดเก็บเต็ม กรุณาลองใช้รูปภาพหรือไฟล์ที่มีขนาดเล็กลง',
     };
   }
-  void pushPostToCloud(post);
+  void pushPostToCloud(post).then((ok) => {
+    if (ok) {
+      pendingPostAdds.delete(post.id);
+    }
+  });
   return { ok: true, post };
 }
 
@@ -296,7 +322,11 @@ export function deletePost(
   );
   writePosts(next);
   if (canDelete) {
-    void deletePostFromCloud(postId);
+    pendingPostAdds.delete(postId);
+    pendingPostDeletes.add(postId);
+    void deletePostFromCloud(postId).finally(() => {
+      pendingPostDeletes.delete(postId);
+    });
   }
   return listPosts();
 }

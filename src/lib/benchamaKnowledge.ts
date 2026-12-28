@@ -1,4 +1,11 @@
 import { DATA_EVENTS } from './benchamaEvents';
+import {
+  deleteKnowledgeFromCloud,
+  getKnowledgeSeedFlagFromCloud,
+  pushKnowledgeToCloud,
+  setKnowledgeSeedFlagInCloud,
+  updateKnowledgeLikesInCloud,
+} from './benchamaCloudSync';
 
 export type KnowledgeCategory = 'camp' | 'exam' | 'community';
 export type KnowledgeSubType = 'camp' | 'exam';
@@ -23,7 +30,12 @@ export interface KnowledgeItem {
 }
 
 const KNOWLEDGE_KEY = 'benchamaid_knowledge_v1';
+const DELETED_IDS_KEY = 'benchamaid_knowledge_deleted_v1';
 const COLLECTIONS_KEY = 'benchamaid_collections_v1';
+
+const pendingKnowledgeAdds = new Map<string, KnowledgeItem>();
+const pendingKnowledgeDeletes = new Set<string>();
+let cloudSyncInitialized = false;
 
 const SEED_ITEMS: KnowledgeItem[] = [
   {
@@ -96,28 +108,86 @@ function emit(ev: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ev));
 }
 
+function readDeletedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDeletedIds(set: Set<string>): void {
+  try {
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(set).slice(-300)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function listKnowledgeItems(): KnowledgeItem[] {
   try {
     const raw = localStorage.getItem(KNOWLEDGE_KEY);
     if (raw === null) {
-      const seeded = [...SEED_ITEMS];
-      try {
-        localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(seeded));
-      } catch {
-        // Ignore storage write errors
-      }
-      return seeded;
+      return [];
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [...SEED_ITEMS];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return [...SEED_ITEMS];
+    return [];
   }
 }
 
 function saveKnowledgeItems(items: KnowledgeItem[]): void {
-  localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(items));
+  try {
+    localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage errors
+  }
   emit(DATA_EVENTS.knowledge);
+}
+
+export function replaceKnowledgeFromCloud(cloudItems: KnowledgeItem[]): void {
+  const deletedIds = readDeletedIds();
+  const byId = new Map<string, KnowledgeItem>();
+  for (const item of cloudItems) {
+    if (!item || typeof item.id !== 'string') continue;
+    if (pendingKnowledgeDeletes.has(item.id) || deletedIds.has(item.id)) continue;
+    byId.set(item.id, item);
+  }
+  for (const [id, item] of pendingKnowledgeAdds.entries()) {
+    if (cloudItems.some((c) => c.id === id)) {
+      pendingKnowledgeAdds.delete(id);
+    } else if (!pendingKnowledgeDeletes.has(id) && !deletedIds.has(id)) {
+      byId.set(id, item);
+    }
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  saveKnowledgeItems(merged);
+}
+
+export function initKnowledgeCloudSync(): void {
+  if (cloudSyncInitialized) return;
+  cloudSyncInitialized = true;
+
+  void (async () => {
+    const alreadySeeded = await getKnowledgeSeedFlagFromCloud();
+    if (alreadySeeded) return;
+
+    const deletedIds = readDeletedIds();
+    const localItems = listKnowledgeItems().filter((i) => i?.id && !deletedIds.has(i.id));
+    const toSeed = localItems.length > 0 ? localItems : SEED_ITEMS;
+    for (const item of toSeed) {
+      if (deletedIds.has(item.id)) continue;
+      pendingKnowledgeAdds.set(item.id, item);
+      await pushKnowledgeToCloud(item);
+      pendingKnowledgeAdds.delete(item.id);
+    }
+    await setKnowledgeSeedFlagInCloud();
+  })();
 }
 
 export function addKnowledgeItem(
@@ -129,30 +199,46 @@ export function addKnowledgeItem(
     likedBy: [],
     createdAt: new Date().toISOString(),
   };
+  pendingKnowledgeDeletes.delete(next.id);
+  pendingKnowledgeAdds.set(next.id, next);
   const all = listKnowledgeItems();
   saveKnowledgeItems([next, ...all]);
+  void pushKnowledgeToCloud(next).then((ok) => {
+    if (ok) pendingKnowledgeAdds.delete(next.id);
+  });
   return next;
 }
 
 export function deleteKnowledgeItem(id: string): void {
+  pendingKnowledgeAdds.delete(id);
+  pendingKnowledgeDeletes.add(id);
+  const deletedIds = readDeletedIds();
+  deletedIds.add(id);
+  writeDeletedIds(deletedIds);
   saveKnowledgeItems(listKnowledgeItems().filter((i) => i.id !== id));
+  void deleteKnowledgeFromCloud(id).finally(() => {
+    pendingKnowledgeDeletes.delete(id);
+  });
 }
 
 export function toggleKnowledgeLike(id: string, accountId: string): boolean {
   const all = listKnowledgeItems();
   let liked = false;
+  let nextLikedBy: string[] = [];
   const next = all.map((item) => {
     if (item.id !== id) return item;
     const has = item.likedBy.includes(accountId);
     liked = !has;
+    nextLikedBy = has
+      ? item.likedBy.filter((x) => x !== accountId)
+      : [...item.likedBy, accountId];
     return {
       ...item,
-      likedBy: has
-        ? item.likedBy.filter((x) => x !== accountId)
-        : [...item.likedBy, accountId],
+      likedBy: nextLikedBy,
     };
   });
   saveKnowledgeItems(next);
+  void updateKnowledgeLikesInCloud(id, nextLikedBy);
   return liked;
 }
 

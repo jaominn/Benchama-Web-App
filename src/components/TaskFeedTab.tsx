@@ -43,6 +43,7 @@ import { buildTaskDmCard, type DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { DiscussionFeedView } from './DiscussionFeedView';
 import { HeartLikeControl } from './EmojiReactionBar';
+import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { sendMentionNotifications } from './MentionTools';
 import { RichTextEditor, TruncatableRichText } from './RichTextTools';
@@ -61,7 +62,7 @@ type FeedSubTab = 'list' | 'calendar' | 'discussion';
 export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const { t } = useAppLanguage();
   const { openProfile } = useProfilePreview();
-  const [subTab, setSubTab] = useState<FeedSubTab>('list');
+  const [subTab, setSubTab] = useState<FeedSubTab>('discussion');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() =>
     getTodayDateKey()
   );
@@ -302,55 +303,22 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
               </button>
             </div>
 
-            {/* Segmented pill toggle: งาน | ปฏิทิน | ชุมชน */}
-            <div
-              role="tablist"
-              aria-label="สลับมุมมองงาน ปฏิทิน และชุมชน"
-              className="pointer-events-auto relative md:max-w-[520px] md:mx-auto grid grid-cols-3 p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(34,102,184,0.09)] select-none"
-            >
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 w-[calc((100%-12px)/3)] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] transition-transform duration-[440ms] ease-[cubic-bezier(0.22,1.3,0.36,1)] ${
-                  subTab === 'calendar'
-                    ? 'translate-x-full'
-                    : subTab === 'discussion'
-                      ? 'translate-x-[200%]'
-                      : 'translate-x-0'
-                }`}
+            {/* Segmented pill toggle: ชุมชน | งาน | ปฏิทิน */}
+            <div className="pointer-events-auto md:max-w-[520px] md:mx-auto">
+              <SpringSegmentedTabs
+                layout="grid"
+                ariaLabel={t(
+                  'สลับมุมมองชุมชน งาน และปฏิทิน',
+                  'Switch between community, tasks & calendar'
+                )}
+                value={subTab}
+                onChange={setSubTab}
+                items={[
+                  { id: 'discussion', label: t('ชุมชน', 'Community') },
+                  { id: 'list', label: t('งาน', 'Tasks') },
+                  { id: 'calendar', label: t('ปฏิทิน', 'Calendar') },
+                ]}
               />
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'list'}
-                onClick={() => setSubTab('list')}
-                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-                  subTab === 'list' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-                }`}
-              >
-                {t('งาน', 'Tasks')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'calendar'}
-                onClick={() => setSubTab('calendar')}
-                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-                  subTab === 'calendar' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-                }`}
-              >
-                ปฏิทิน
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'discussion'}
-                onClick={() => setSubTab('discussion')}
-                className={`relative z-10 h-[42px] rounded-full text-[15px] font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-                  subTab === 'discussion' ? 'text-white' : 'text-[#313538] hover:text-[var(--app-accent)]'
-                }`}
-              >
-                ชุมชน
-              </button>
             </div>
           </div>
         </header>
@@ -389,11 +357,12 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             <Users className="w-7 h-7" />
           </div>
           <p className="text-[16.5px] font-bold text-[#1e293b]">
-            {tasks.length > 0 && !viewerSyncCode
-              ? 'คุณไม่ได้อยู่ในระดับชั้นและห้องเดียวกัน จึงไม่สามารถเห็นงานที่แชร์ร่วมกันได้'
-              : tasks.length > 0
-                ? 'คุณไม่ได้อยู่ในระดับชั้นและห้องเดียวกัน จึงไม่สามารถเห็นงานที่แชร์ร่วมกันได้'
-                : 'ยังไม่มีงานที่แชร์ร่วมกัน'}
+            {tasks.length > 0
+              ? t(
+                  'คุณไม่ได้อยู่ในระดับชั้นและห้องเดียวกัน จึงไม่สามารถเห็นงานที่แชร์ร่วมกันได้',
+                  'You are not in the same class room to view these shared tasks.'
+                )
+              : t('ยังไม่มีงานที่แชร์ร่วมกัน', 'No shared tasks yet')}
           </p>
           <button
             type="button"
@@ -401,7 +370,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
             className="mt-5 benchama-primary-btn h-[42px] px-6 text-[14.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" strokeWidth={2.5} />
-            <span>เพิ่มงานแรก</span>
+            <span>{t('เพิ่มงานแรก', 'Add first task')}</span>
           </button>
         </section>
       ) : (
@@ -1050,17 +1019,13 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       )}
       {/* Full Task / Post Detail View (with inline rich comments) */}
       {detailTarget && (
-        <ViewportPortal lockScroll>
-          <div className="fixed inset-0 z-[85] overflow-hidden benchama-backdrop">
-            <SharedContentDetailView
-              kind={detailTarget.kind}
-              contentId={detailTarget.id}
-              viewerAccount={account}
-              onClose={() => setDetailTarget(null)}
-              onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
-            />
-          </div>
-        </ViewportPortal>
+        <SharedContentDetailView
+          kind={detailTarget.kind}
+          contentId={detailTarget.id}
+          viewerAccount={account}
+          onClose={() => setDetailTarget(null)}
+          onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
+        />
       )}
 
       {/* Share Task to DM Picker */}

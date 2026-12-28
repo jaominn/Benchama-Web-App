@@ -1,5 +1,11 @@
 import { DATA_EVENTS } from './benchamaEvents';
 import type { BenchamaAccount } from './benchamaAuth';
+import {
+  deleteBlockFromCloud,
+  deleteFollowFromCloud,
+  pushBlockToCloud,
+  pushFollowToCloud,
+} from './benchamaCloudSync';
 
 export interface FollowEdge {
   id: string;
@@ -19,6 +25,12 @@ const FOLLOWS_KEY = 'benchamaid_follows_v1';
 const BLOCKS_KEY = 'benchamaid_blocks_v1';
 const ONLINE_THRESHOLD_MS = 3 * 60 * 1000;
 
+// Guard optimistic local mutations against stale cloud snapshots mid-flight
+const pendingFollowAdds = new Map<string, FollowEdge>();
+const pendingFollowDeletes = new Set<string>();
+const pendingBlockAdds = new Map<string, BlockEdge>();
+const pendingBlockDeletes = new Set<string>();
+
 function emit(eventName: string): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(eventName));
@@ -36,7 +48,11 @@ export function listFollows(): FollowEdge[] {
 }
 
 function writeFollows(list: FollowEdge[]): void {
-  localStorage.setItem(FOLLOWS_KEY, JSON.stringify(list));
+  try {
+    localStorage.setItem(FOLLOWS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
   emit(DATA_EVENTS.follows);
 }
 
@@ -51,8 +67,69 @@ export function listBlocks(): BlockEdge[] {
 }
 
 function writeBlocks(list: BlockEdge[]): void {
-  localStorage.setItem(BLOCKS_KEY, JSON.stringify(list));
+  try {
+    localStorage.setItem(BLOCKS_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
   emit(DATA_EVENTS.blocks);
+}
+
+export function replaceFollowsFromCloud(cloudFollows: FollowEdge[]): void {
+  const byId = new Map<string, FollowEdge>();
+  for (const edge of cloudFollows) {
+    if (!edge || typeof edge.id !== 'string') continue;
+    if (pendingFollowDeletes.has(edge.id)) continue;
+    byId.set(edge.id, edge);
+  }
+  for (const [id, edge] of pendingFollowAdds.entries()) {
+    if (cloudFollows.some((c) => c.id === id)) {
+      pendingFollowAdds.delete(id);
+    } else {
+      byId.set(id, edge);
+    }
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  writeFollows(merged);
+}
+
+export function replaceBlocksFromCloud(cloudBlocks: BlockEdge[]): void {
+  const byId = new Map<string, BlockEdge>();
+  for (const edge of cloudBlocks) {
+    if (!edge || typeof edge.id !== 'string') continue;
+    if (pendingBlockDeletes.has(edge.id)) continue;
+    byId.set(edge.id, edge);
+  }
+  for (const [id, edge] of pendingBlockAdds.entries()) {
+    if (cloudBlocks.some((c) => c.id === id)) {
+      pendingBlockAdds.delete(id);
+    } else {
+      byId.set(id, edge);
+    }
+  }
+  const merged = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  writeBlocks(merged);
+}
+
+export function migrateLocalSocialToCloud(): void {
+  for (const edge of listFollows()) {
+    if (!edge?.id || !edge.followerId || !edge.followingId) continue;
+    pendingFollowAdds.set(edge.id, edge);
+    void pushFollowToCloud(edge).finally(() => {
+      pendingFollowAdds.delete(edge.id);
+    });
+  }
+  for (const edge of listBlocks()) {
+    if (!edge?.id || !edge.blockerId || !edge.blockedId) continue;
+    pendingBlockAdds.set(edge.id, edge);
+    void pushBlockToCloud(edge).finally(() => {
+      pendingBlockAdds.delete(edge.id);
+    });
+  }
 }
 
 export function isFollowing(followerId: string, followingId: string): boolean {
@@ -112,19 +189,37 @@ export function followUser(followerId: string, followingId: string): void {
   if (edges.some((e) => e.followerId === followerId && e.followingId === followingId)) {
     return;
   }
-  edges.unshift({
+  const edge: FollowEdge = {
     id: `flw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     followerId,
     followingId,
     createdAt: new Date().toISOString(),
+  };
+  pendingFollowDeletes.delete(edge.id);
+  pendingFollowAdds.set(edge.id, edge);
+  writeFollows([edge, ...edges]);
+  void pushFollowToCloud(edge).then((ok) => {
+    if (ok) {
+      pendingFollowAdds.delete(edge.id);
+    }
   });
-  writeFollows(edges);
 }
 
 export function unfollowUser(followerId: string, followingId: string): void {
-  const next = listFollows().filter(
+  const current = listFollows();
+  const removed = current.filter(
+    (e) => e.followerId === followerId && e.followingId === followingId
+  );
+  const next = current.filter(
     (e) => !(e.followerId === followerId && e.followingId === followingId)
   );
+  for (const edge of removed) {
+    pendingFollowAdds.delete(edge.id);
+    pendingFollowDeletes.add(edge.id);
+    void deleteFollowFromCloud(edge.id).finally(() => {
+      pendingFollowDeletes.delete(edge.id);
+    });
+  }
   writeFollows(next);
 }
 
@@ -136,29 +231,60 @@ export function blockUser(blockerId: string, blockedId: string): void {
   if (!blockerId || !blockedId || blockerId === blockedId) return;
   const blocks = listBlocks();
   if (!blocks.some((b) => b.blockerId === blockerId && b.blockedId === blockedId)) {
-    blocks.unshift({
+    const edge: BlockEdge = {
       id: `blk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       blockerId,
       blockedId,
       createdAt: new Date().toISOString(),
+    };
+    pendingBlockDeletes.delete(edge.id);
+    pendingBlockAdds.set(edge.id, edge);
+    writeBlocks([edge, ...blocks]);
+    void pushBlockToCloud(edge).then((ok) => {
+      if (ok) {
+        pendingBlockAdds.delete(edge.id);
+      }
     });
-    writeBlocks(blocks);
   }
   // Auto-unfollow both directions
-  const nextFollows = listFollows().filter(
+  const currentFollows = listFollows();
+  const removedFollows = currentFollows.filter(
+    (e) =>
+      (e.followerId === blockerId && e.followingId === blockedId) ||
+      (e.followerId === blockedId && e.followingId === blockerId)
+  );
+  const nextFollows = currentFollows.filter(
     (e) =>
       !(
         (e.followerId === blockerId && e.followingId === blockedId) ||
         (e.followerId === blockedId && e.followingId === blockerId)
       )
   );
+  for (const edge of removedFollows) {
+    pendingFollowAdds.delete(edge.id);
+    pendingFollowDeletes.add(edge.id);
+    void deleteFollowFromCloud(edge.id).finally(() => {
+      pendingFollowDeletes.delete(edge.id);
+    });
+  }
   writeFollows(nextFollows);
 }
 
 export function unblockUser(blockerId: string, blockedId: string): void {
-  const next = listBlocks().filter(
+  const current = listBlocks();
+  const removed = current.filter(
+    (b) => b.blockerId === blockerId && b.blockedId === blockedId
+  );
+  const next = current.filter(
     (b) => !(b.blockerId === blockerId && b.blockedId === blockedId)
   );
+  for (const edge of removed) {
+    pendingBlockAdds.delete(edge.id);
+    pendingBlockDeletes.add(edge.id);
+    void deleteBlockFromCloud(edge.id).finally(() => {
+      pendingBlockDeletes.delete(edge.id);
+    });
+  }
   writeBlocks(next);
 }
 

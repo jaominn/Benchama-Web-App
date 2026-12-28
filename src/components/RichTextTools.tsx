@@ -246,7 +246,7 @@ export function RichTextToolbar({
           style={{
             fontFamily:
               activeFont === 'serif'
-                ? '"Noto Serif Thai", Georgia, serif'
+                ? '"Google Sans", "Google Sans Display", "Noto Sans Thai", sans-serif'
                 : '"Noto Sans Thai", "Noto Sans", sans-serif',
           }}
         >
@@ -254,47 +254,22 @@ export function RichTextToolbar({
         </button>
 
         {/* Font size selector */}
-        <div className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setShowSizeMenu((v) => !v);
-              setShowLinkForm(false);
-              setShowTableForm(false);
-            }}
-            title="ขนาดตัวอักษร"
-            aria-label="ขนาดตัวอักษร"
-            className={`${btnCls} px-2 text-[11.5px] font-medium`}
-          >
-            <Type className="w-3.5 h-3.5" />
-            <span>ขนาด</span>
-          </button>
-          {showSizeMenu && (
-            <div className="animate-benchama-modal absolute left-0 top-full mt-1.5 z-30 w-36 rounded-[22px] bg-white border border-[#e2e8f0] shadow-lg p-1.5 flex flex-col gap-0.5">
-              {(['h1', 'h2', 'body', 'sm'] as SizeChoice[]).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => applySize(sz)}
-                  className="text-left px-3 py-1.5 rounded-[16px] text-[#24292f] hover:bg-[#eff5ff] hover:text-[#1477ff] cursor-pointer transition-colors"
-                  style={{
-                    fontSize:
-                      sz === 'h1'
-                        ? 15
-                        : sz === 'h2'
-                          ? 13.5
-                          : sz === 'sm'
-                            ? 11
-                            : 12.5,
-                    fontWeight: sz === 'h1' || sz === 'h2' ? 700 : 400,
-                  }}
-                >
-                  {SIZE_LABELS[sz]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setShowSizeMenu((v) => !v);
+            setShowLinkForm(false);
+            setShowTableForm(false);
+          }}
+          title="ขนาดตัวอักษร"
+          aria-label="ขนาดตัวอักษร"
+          aria-expanded={showSizeMenu}
+          className={`${btnCls} px-2 text-[11.5px] font-medium ${showSizeMenu ? 'bg-white text-[var(--app-accent)]' : ''}`}
+        >
+          <Type className="w-3.5 h-3.5" />
+          <span>ขนาด</span>
+        </button>
 
         <span className="w-px h-5 bg-[#d7e0ea] mx-0.5 shrink-0" />
 
@@ -405,6 +380,34 @@ export function RichTextToolbar({
           )}
         </button>
       </div>
+
+      {/* Inline Font Size Picker (outside overflow-x-auto so never clipped) */}
+      {showSizeMenu && (
+        <div className="animate-benchama-card rounded-[20px] bg-white border border-[#e2e8f0] shadow-md p-2 flex flex-wrap items-center gap-1.5">
+          {(['h1', 'h2', 'body', 'sm'] as SizeChoice[]).map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applySize(sz)}
+              className="px-3.5 py-2 rounded-full bg-[#f4f7fb] text-[#24292f] hover:bg-[#eff5ff] hover:text-[var(--app-accent)] active:scale-95 cursor-pointer transition-all"
+              style={{
+                fontSize:
+                  sz === 'h1'
+                    ? 15
+                    : sz === 'h2'
+                      ? 13.5
+                      : sz === 'sm'
+                        ? 11.5
+                        : 13,
+                fontWeight: sz === 'h1' || sz === 'h2' ? 700 : 500,
+              }}
+            >
+              {SIZE_LABELS[sz]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Inline Link Form */}
       {showLinkForm && (
@@ -675,7 +678,7 @@ function appendInlineBBCodeNodes(
     } else if (simpleTag === 'serif') {
       const el = document.createElement('span');
       el.dataset.rtFont = 'serif';
-      el.style.fontFamily = '"Noto Serif Thai", Georgia, serif';
+      el.style.fontFamily = '"Google Sans", "Google Sans Display", "Noto Sans Thai", sans-serif';
       appendInlineBBCodeNodes(el, simpleInner, mentionHandles);
       parent.appendChild(el);
     } else if (simpleTag === 'sans') {
@@ -1659,7 +1662,7 @@ export function RichTextEditor({
         span.dataset.rtFont = choice;
         span.style.fontFamily =
           choice === 'serif'
-            ? '"Noto Serif Thai", Georgia, serif'
+            ? '"Google Sans", "Google Sans Display", "Noto Sans Thai", sans-serif'
             : '"Noto Sans Thai", "Noto Sans", sans-serif';
         return span;
       },
@@ -2020,60 +2023,29 @@ export function RichTextEditor({
             style={{
               fontFamily:
                 activeFont === 'serif'
-                  ? '"Noto Serif Thai", Georgia, serif'
-                  : 'inherit',
+                  ? '"Google Sans", "Google Sans Display", "Noto Sans Thai", sans-serif'
+                  : '"Noto Sans Thai", "Noto Sans", sans-serif',
             }}
           >
             {FONT_LABELS[activeFont]}
           </button>
 
           {/* Font size selector */}
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setShowSizeMenu((v) => !v);
-                setShowLinkForm(false);
-              }}
-              title="ขนาดตัวอักษร"
-              aria-label="ขนาดตัวอักษร"
-              className={`${toolBtnCls(Boolean(formats.size && formats.size !== 'body') || showSizeMenu)} px-3 text-[12.5px]`}
-            >
-              <Type className="w-[17px] h-[17px]" />
-              <span>{formats.size ? SIZE_LABELS[formats.size] : 'ขนาด'}</span>
-            </button>
-            {showSizeMenu && (
-              <div className="animate-benchama-modal absolute left-0 top-full mt-1.5 z-40 w-40 rounded-[22px] bg-white border border-[#e2e8f0] shadow-xl p-1.5 flex flex-col gap-0.5">
-                {(['h1', 'h2', 'body', 'sm'] as SizeChoice[]).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => applySize(sz)}
-                    className={`text-left px-3 py-2.5 rounded-full cursor-pointer transition-colors ${
-                      formats.size === sz
-                        ? 'bg-[var(--app-accent-tint)] text-[var(--app-accent)]'
-                        : 'text-[#24292f] hover:bg-[#eff5ff] hover:text-[var(--app-accent)]'
-                    }`}
-                    style={{
-                      fontSize:
-                        sz === 'h1'
-                          ? 15.5
-                          : sz === 'h2'
-                            ? 14
-                            : sz === 'sm'
-                              ? 12
-                              : 13.5,
-                      fontWeight: sz === 'h1' || sz === 'h2' ? 700 : 500,
-                    }}
-                  >
-                    {SIZE_LABELS[sz]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setShowSizeMenu((v) => !v);
+              setShowLinkForm(false);
+            }}
+            title="ขนาดตัวอักษร"
+            aria-label="ขนาดตัวอักษร"
+            aria-expanded={showSizeMenu}
+            className={`${toolBtnCls(Boolean(formats.size && formats.size !== 'body') || showSizeMenu)} px-3 text-[12.5px]`}
+          >
+            <Type className="w-[17px] h-[17px]" />
+            <span>{formats.size ? SIZE_LABELS[formats.size] : 'ขนาด'}</span>
+          </button>
         </div>
 
         <span className="w-px h-6 bg-[#d2dce7] mx-0.5 shrink-0" />
@@ -2164,6 +2136,38 @@ export function RichTextEditor({
           </button>
         </div>
       </div>
+
+      {/* Inline Font Size Picker (outside overflow-x-auto so never clipped) */}
+      {showSizeMenu && (
+        <div className="animate-benchama-card rounded-[22px] bg-white border border-[#dce6f2] shadow-[0_8px_24px_rgba(15,23,42,0.08)] p-2 flex flex-wrap items-center gap-1.5">
+          {(['h1', 'h2', 'body', 'sm'] as SizeChoice[]).map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applySize(sz)}
+              className={`px-3.5 py-2 rounded-full cursor-pointer transition-all active:scale-95 ${
+                formats.size === sz
+                  ? 'bg-[var(--app-accent)] text-white shadow-[0_3px_10px_var(--app-accent-shadow)]'
+                  : 'bg-[#f4f7fb] text-[#24292f] hover:bg-[#eff5ff] hover:text-[var(--app-accent)]'
+              }`}
+              style={{
+                fontSize:
+                  sz === 'h1'
+                    ? 15.5
+                    : sz === 'h2'
+                      ? 14
+                      : sz === 'sm'
+                        ? 12
+                        : 13.5,
+                fontWeight: sz === 'h1' || sz === 'h2' ? 700 : 500,
+              }}
+            >
+              {SIZE_LABELS[sz]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Inline Link Form */}
       {showLinkForm && (
@@ -2492,7 +2496,7 @@ function renderInlineRichText(
       m.node = (
         <span
           key={`${keyPrefix}-sf-${idx}`}
-          style={{ fontFamily: '"Noto Serif Thai", Georgia, serif' }}
+          style={{ fontFamily: '"Google Sans", "Google Sans Display", "Noto Sans Thai", sans-serif' }}
         >
           {renderInlineRichText(simpleInner, `${keyPrefix}-sfi-${idx}`, accountsMap)}
         </span>
@@ -2501,7 +2505,7 @@ function renderInlineRichText(
       m.node = (
         <span
           key={`${keyPrefix}-sn-${idx}`}
-          style={{ fontFamily: 'var(--font-sans)' }}
+          style={{ fontFamily: '"Noto Sans Thai", "Noto Sans", sans-serif' }}
         >
           {renderInlineRichText(simpleInner, `${keyPrefix}-sni-${idx}`, accountsMap)}
         </span>

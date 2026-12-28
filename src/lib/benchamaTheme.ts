@@ -4,10 +4,18 @@ export type AppThemeId =
   | 'lavender'
   | 'peach'
   | 'butter'
+  | 'benchamagold'
   | 'royal'
+  | 'benchamaroyal'
   | 'obsidian'
   | 'nebula';
-export type AppBgTextureId = 'none' | 'aurora' | 'grid' | 'bubbles';
+export type AppBgTextureId =
+  | 'none'
+  | 'grid'
+  | 'aurora'
+  | 'bubbles'
+  | 'waves'
+  | 'diagonal';
 export type AppLanguage = 'th' | 'en';
 export type CardFoilId =
   | 'aurora'
@@ -24,7 +32,14 @@ export type CardFoilId =
   | 'velvet'
   | 'prism';
 
-export type CardTextureId = 'dots' | 'smooth' | 'grid' | 'waves';
+export type CardTextureId =
+  | 'dots'
+  | 'smooth'
+  | 'grid'
+  | 'waves'
+  | 'hologram'
+  | 'linen'
+  | 'diamond';
 export type CardStyleId = 'classic' | 'ticket' | 'receipt';
 
 export interface ThemePreferences {
@@ -40,6 +55,7 @@ export const APP_THEMES: Array<{
   id: AppThemeId;
   label: string;
   swatch: string;
+  swatchCss?: string;
   accent: string;
   badgeOnly?: boolean;
 }> = [
@@ -48,7 +64,21 @@ export const APP_THEMES: Array<{
   { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
   { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
   { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', accent: '#c98100' },
-  { id: 'royal', label: 'เบญจมฯ รอยัล', swatch: '#3b82f6', accent: '#1d4ed8', badgeOnly: true },
+  {
+    id: 'benchamagold',
+    label: 'เบญจมฯ โกลด์',
+    swatch: '#e0a926',
+    swatchCss: 'linear-gradient(135deg, #b45309 0%, #eab308 50%, #fef08a 100%)',
+    accent: '#a16207',
+  },
+  { id: 'royal', label: 'เบญจมฯ บลู', swatch: '#3b82f6', accent: '#1d4ed8', badgeOnly: true },
+  {
+    id: 'benchamaroyal',
+    label: 'เบญจมฯ รอยัล',
+    swatch: '#4f46e5',
+    swatchCss: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 42%, #818cf8 74%, #fde68a 100%)',
+    accent: '#312e81',
+  },
   { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', accent: '#0f172a', badgeOnly: true },
   { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', accent: '#b45309', badgeOnly: true },
 ];
@@ -60,6 +90,13 @@ export const APP_BG_TEXTURES: Array<{
   descTh: string;
   descEn: string;
 }> = [
+  {
+    id: 'grid',
+    labelTh: 'ลายตาราง',
+    labelEn: 'Grid',
+    descTh: 'เส้นตารางจางๆ เลื่อนเบาๆ',
+    descEn: 'Subtle drifting lines',
+  },
   {
     id: 'none',
     labelTh: 'พื้นเรียบ',
@@ -75,18 +112,25 @@ export const APP_BG_TEXTURES: Array<{
     descEn: 'Soft glowing waves',
   },
   {
-    id: 'grid',
-    labelTh: 'กริดเคลื่อนไหว',
-    labelEn: 'Moving Grid',
-    descTh: 'เส้นตารางจางๆ เลื่อนเบาๆ',
-    descEn: 'Subtle drifting lines',
-  },
-  {
     id: 'bubbles',
     labelTh: 'ละอองดาว',
     labelEn: 'Floating Dots',
     descTh: 'จุดประกายลอยไปมา',
     descEn: 'Gentle floating orbs',
+  },
+  {
+    id: 'waves',
+    labelTh: 'คลื่นสายลม',
+    labelEn: 'Silk Waves',
+    descTh: 'คลื่นเส้นโค้งนุ่มลอยช้าๆ',
+    descEn: 'Soft layered curved waves',
+  },
+  {
+    id: 'diagonal',
+    labelTh: 'เส้นเฉียง',
+    labelEn: 'Diagonal Lines',
+    descTh: 'ลายเส้นทแยงบางเรียบหรู',
+    descEn: 'Minimal drifting pinstripes',
   },
 ];
 
@@ -196,6 +240,9 @@ export const CARD_TEXTURES: Array<{
   { id: 'smooth', label: 'เรียบใส' },
   { id: 'grid', label: 'ตารางมินิมอล' },
   { id: 'waves', label: 'คลื่นฟอยล์' },
+  { id: 'hologram', label: 'โฮโลแกรม' },
+  { id: 'linen', label: 'ผ้าลินิน' },
+  { id: 'diamond', label: 'เพชรเหลี่ยม' },
 ];
 
 export const CARD_STYLES: Array<{
@@ -210,7 +257,7 @@ export const CARD_STYLES: Array<{
 
 export const DEFAULT_THEME_PREFS: ThemePreferences = {
   appTheme: 'sky',
-  appBgTexture: 'none',
+  appBgTexture: 'grid',
   appLanguage: 'th',
   cardFoil: 'aurora',
   cardTexture: 'dots',

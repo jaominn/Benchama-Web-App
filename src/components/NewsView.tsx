@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Heart,
+  ImagePlus,
+  MessageCircle,
   Newspaper,
-  X,
+  Play,
+  Share2,
 } from './AppIcons';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { useAppLanguage } from '../lib/benchamaI18n';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 import {
   fetchFacebookNews,
   fetchMoreFacebookNews,
   getCachedFacebookNews,
+  getNewsImages,
   getPreviewCarouselNews,
   getRecentNews,
   NEWS_SOURCE_LABELS,
@@ -110,6 +116,393 @@ export function NewsImage({
       onError={() => setFailed(true)}
       className={className}
     />
+  );
+}
+
+export function formatVideoDuration(ms?: number | null): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return null;
+  const totalSec = Math.max(1, Math.round(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatCompactEngagement(value?: number): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+  if (value >= 10000) return `${(value / 1000).toFixed(0)}k`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(value);
+}
+
+export function NewsEngagementBar({
+  item,
+  className = '',
+}: {
+  item: Pick<NewsItem, 'reactionCount' | 'commentCount' | 'shareCount'>;
+  className?: string;
+}) {
+  const reactions = formatCompactEngagement(item.reactionCount);
+  const comments = formatCompactEngagement(item.commentCount);
+  const shares = formatCompactEngagement(item.shareCount);
+  if (!reactions && !comments && !shares) return null;
+
+  return (
+    <div className={`flex flex-wrap items-center gap-3.5 text-[12px] font-semibold text-[#64748b] tabular-nums ${className}`}>
+      {reactions && (
+        <span className="inline-flex items-center gap-1">
+          <Heart className="w-3.5 h-3.5 text-rose-500" />
+          <span>{reactions}</span>
+        </span>
+      )}
+      {comments && (
+        <span className="inline-flex items-center gap-1">
+          <MessageCircle className="w-3.5 h-3.5 text-[#5f7690]" />
+          <span>{comments}</span>
+        </span>
+      )}
+      {shares && (
+        <span className="inline-flex items-center gap-1">
+          <Share2 className="w-3.5 h-3.5 text-[#5f7690]" />
+          <span>{shares}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function NewsMediaCarousel({
+  item,
+  href,
+  maxHeightClass = 'max-h-[380px]',
+  roundedClass = '',
+}: {
+  item: NewsItem;
+  href: string;
+  maxHeightClass?: string;
+  roundedClass?: string;
+}) {
+  const images = getNewsImages(item);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
+  const didSwipeRef = useRef(false);
+
+  useEffect(() => {
+    setActiveIndex(0);
+    setDragOffset(0);
+    setIsDragging(false);
+  }, [item.id]);
+
+  if (images.length === 0) return null;
+
+  const isMulti = images.length > 1;
+  const safeIndex = Math.min(activeIndex, images.length - 1);
+  const isVideo = item.attachmentType === 'video';
+  const durationLabel = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
+  const totalAlbumCount =
+    typeof item.albumPhotoCount === 'number' && item.albumPhotoCount > images.length
+      ? item.albumPhotoCount
+      : images.length;
+
+  const goPrev = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
+  };
+
+  const goNext = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setActiveIndex((prev) => (prev + 1) % images.length);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (!isMulti) return;
+    const t = e.touches[0];
+    dragStartRef.current = { x: t.clientX, y: t.clientY, locked: null };
+    didSwipeRef.current = false;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (!start.locked) {
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        start.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      } else {
+        return;
+      }
+    }
+    if (start.locked === 'x') {
+      setIsDragging(true);
+      setDragOffset(Math.max(-140, Math.min(140, dx)));
+      if (Math.abs(dx) > 10) didSwipeRef.current = true;
+    }
+  };
+
+  const handleTouchEnd = () => {
+    const start = dragStartRef.current;
+    dragStartRef.current = null;
+    if (!start || start.locked !== 'x') {
+      setIsDragging(false);
+      setDragOffset(0);
+      return;
+    }
+    if (dragOffset <= -42) {
+      setActiveIndex((prev) => (prev + 1) % images.length);
+    } else if (dragOffset >= 42) {
+      setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
+    }
+    setIsDragging(false);
+    setDragOffset(0);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div
+        className={`relative w-full overflow-hidden bg-slate-100 select-none ${isMulti ? 'touch-pan-y' : ''} ${roundedClass}`}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+      >
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => {
+            if (didSwipeRef.current) {
+              e.preventDefault();
+              didSwipeRef.current = false;
+            }
+          }}
+          className="block w-full"
+        >
+          <div
+            className="flex w-full"
+            style={{
+              transform: `translate3d(calc(-${safeIndex * 100}% + ${dragOffset}px), 0, 0)`,
+              transition: isDragging
+                ? 'none'
+                : 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            {images.map((src, idx) => (
+              <div key={`${item.id}-img-${idx}`} className="w-full shrink-0 bg-slate-100 flex items-center justify-center">
+                <NewsImage
+                  src={src}
+                  alt={images.length > 1 ? `${item.title} (${idx + 1}/${images.length})` : item.title}
+                  className={`w-full ${maxHeightClass} object-cover block`}
+                />
+              </div>
+            ))}
+          </div>
+
+          {isVideo && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
+              <span className="w-14 h-14 rounded-full bg-black/55 backdrop-blur-md text-white shadow-[0_8px_24px_rgba(0,0,0,0.3)] flex items-center justify-center">
+                <Play className="w-6 h-6 ml-0.5" />
+              </span>
+            </div>
+          )}
+        </a>
+
+        {isVideo && (
+          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
+            <Play className="w-3 h-3" />
+            <span>{durationLabel ?? 'วิดีโอ'}</span>
+          </div>
+        )}
+
+        {!isVideo && isMulti && (
+          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
+            <ImagePlus className="w-3 h-3" />
+            <span>
+              {safeIndex + 1}/{images.length}
+              {totalAlbumCount > images.length ? ` (จาก ${totalAlbumCount} รูป)` : ''}
+            </span>
+          </div>
+        )}
+
+        {isMulti && (
+          <>
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label="รูปก่อนหน้า"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white backdrop-blur-md shadow-[0_4px_12px_rgba(15,23,42,0.18)] text-[#1e293b] flex items-center justify-center cursor-pointer active:scale-95 transition"
+            >
+              <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label="รูปถัดไป"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white backdrop-blur-md shadow-[0_4px_12px_rgba(15,23,42,0.18)] text-[#1e293b] flex items-center justify-center cursor-pointer active:scale-95 transition"
+            >
+              <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
+            </button>
+          </>
+        )}
+      </div>
+
+      {isMulti && (
+        <div className="flex items-center justify-center gap-1.5 px-1">
+          {images.map((_, dotIdx) => (
+            <button
+              key={`${item.id}-dot-${dotIdx}`}
+              type="button"
+              aria-label={`ดูรูปที่ ${dotIdx + 1}`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setActiveIndex(dotIdx);
+              }}
+              className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                dotIdx === safeIndex
+                  ? 'w-5 bg-[var(--app-accent)]'
+                  : 'w-1.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Full-screen dedicated article reader page (no popup dialog, no tabs).
+ */
+export function NewsArticlePage({
+  item,
+  onClose,
+}: {
+  item: NewsItem;
+  onClose: () => void;
+}) {
+  const { isClosing, triggerClose } = useAnimatedClose(onClose);
+  const sourceTitle = NEWS_SOURCE_TITLES[item.source];
+  const targetUrl = safeExternalNewsUrl(item.url, SOCIAL_LINKS[item.source].facebook);
+  const imgs = getNewsImages(item);
+  const isVideo = item.attachmentType === 'video';
+  const durationLabel = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
+  const totalPhotos = Math.max(imgs.length, item.albumPhotoCount ?? 0);
+  const isAlbum = !isVideo && (totalPhotos > 1 || item.attachmentType === 'album');
+
+  return (
+    <ViewportPortal lockScroll>
+      <div
+        role="region"
+        aria-label={item.title}
+        className={`fixed inset-0 z-[105] benchama-backdrop flex flex-col ${
+          isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+        }`}
+      >
+        <header
+          className="px-4 sm:px-6 pb-3 shrink-0"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+        >
+          <div className="max-w-[720px] mx-auto flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={triggerClose}
+              aria-label="ย้อนกลับ"
+              className="w-[48px] h-[48px] benchama-capsule flex items-center justify-center text-[#1e293b] cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-6 h-6" />
+            </button>
+            <div className="text-center min-w-0">
+              <h1 className="text-[17.5px] font-bold text-[#1e293b] truncate leading-tight">
+                {sourceTitle}
+              </h1>
+              {!item.isPhotoOnly && (
+                <p className="text-[11.5px] text-[#5f7690] truncate">
+                  {formatThaiDateTimeShort(item.dateIso)}
+                </p>
+              )}
+            </div>
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="เปิดโพสต์ต้นทางบน Facebook"
+              className="w-[48px] h-[48px] benchama-capsule flex items-center justify-center text-[#1e293b] shrink-0"
+            >
+              <ExternalLink className="w-5 h-5" />
+            </a>
+          </div>
+        </header>
+
+        <div
+          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-2 pb-20 benchama-edge-fade-y"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
+        >
+          <article className="max-w-[720px] mx-auto benchama-card overflow-hidden animate-benchama-card">
+            <NewsMediaCarousel
+              item={item}
+              href={targetUrl}
+              maxHeightClass="max-h-[460px]"
+            />
+            <div className="p-5 sm:p-6 space-y-3.5">
+              <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[#64748b]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#313538] font-bold text-[11.5px]">
+                  {NEWS_SOURCE_LABELS[item.source]}
+                </span>
+                {isVideo && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#eef5ff] text-[var(--app-accent)] font-bold text-[11.5px]">
+                    <Play className="w-3 h-3" />
+                    <span>{durationLabel ? `วิดีโอ · ${durationLabel}` : 'วิดีโอ'}</span>
+                  </span>
+                )}
+                {isAlbum && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#f5f6f8] text-[#313538] font-bold text-[11.5px]">
+                    <ImagePlus className="w-3 h-3" />
+                    <span>{totalPhotos} รูป</span>
+                  </span>
+                )}
+              </div>
+
+              <h2 className="text-[20px] sm:text-[22px] font-bold text-[#1e293b] leading-snug">
+                {item.title}
+              </h2>
+
+              <p className="text-[15px] text-[#334155] leading-relaxed whitespace-pre-line">
+                {item.summary}
+              </p>
+
+              <NewsEngagementBar item={item} className="pt-1" />
+
+              <div className="pt-2">
+                <a
+                  href={targetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="benchama-primary-btn w-full h-[48px] text-[14.5px] font-bold flex items-center justify-center gap-2"
+                >
+                  <span>
+                    {isVideo ? 'เปิดดูวิดีโอบน Facebook' : 'เปิดดูโพสต์ต้นทางบน Facebook'}
+                  </span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </ViewportPortal>
   );
 }
 
@@ -276,15 +669,23 @@ export function FeaturedNewsPreviewCard({
   }
 
   const sourceLabel = NEWS_SOURCE_LABELS[current.source];
-  const fallbackUrl = SOCIAL_LINKS[current.source].facebook;
-  const targetUrl = safeExternalNewsUrl(current.url, fallbackUrl);
+  const currentImages = getNewsImages(current);
+  const currentIsVideo = current.attachmentType === 'video';
+  const currentVideoDuration = currentIsVideo ? formatVideoDuration(current.videoDurationMs) : null;
+  const currentPhotoCount = Math.max(currentImages.length, current.albumPhotoCount ?? 0);
+  const currentIsAlbum = !currentIsVideo && (currentPhotoCount > 1 || current.attachmentType === 'album');
+  const parsedDate = new Date(current.dateIso);
+  const dateLabel =
+    !current.isPhotoOnly && !Number.isNaN(parsedDate.getTime())
+      ? `${parsedDate.getFullYear()}.${String(parsedDate.getMonth() + 1).padStart(2, '0')}.${String(parsedDate.getDate()).padStart(2, '0')}`
+      : null;
 
   return (
     <div className="space-y-2.5">
-      <div className="h-9 flex items-center justify-between gap-2 px-1">
-        <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
+      <div className="min-h-[48px] flex items-center justify-between gap-2 px-1">
+        <h2 className="text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
         {items.length > 1 && (
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -292,9 +693,9 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev - 1 + items.length) % items.length);
               }}
               aria-label="ข่าวก่อนหน้า"
-              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_20px_-3px_rgba(15,23,42,0.08)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
+              className="w-[48px] h-[48px] benchama-capsule text-[#313538] flex items-center justify-center cursor-pointer"
             >
-              <ChevronLeft className="w-[18px] h-[18px]" />
+              <ChevronLeft className="w-6 h-6" />
             </button>
             <button
               type="button"
@@ -303,16 +704,23 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev + 1) % items.length);
               }}
               aria-label="ข่าวถัดไป"
-              className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_20px_-3px_rgba(15,23,42,0.08)] text-[#334155] flex items-center justify-center cursor-pointer benchama-press"
+              className="w-[48px] h-[48px] benchama-capsule text-[#313538] flex items-center justify-center cursor-pointer"
             >
-              <ChevronRight className="w-[18px] h-[18px]" />
+              <ChevronRight className="w-6 h-6" />
             </button>
           </div>
         )}
       </div>
 
       <article
-        className="benchama-card overflow-hidden select-none touch-pan-y"
+        onClick={() => {
+          if (didSwipeRef.current) {
+            didSwipeRef.current = false;
+            return;
+          }
+          setDetailItem(current);
+        }}
+        className="benchama-card overflow-hidden select-none touch-pan-y cursor-pointer"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -332,152 +740,80 @@ export function FeaturedNewsPreviewCard({
               : 'animate-benchama-news-next'
           }
         >
-          <a
-            href={targetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              if (didSwipeRef.current) {
-                e.preventDefault();
-                didSwipeRef.current = false;
-              }
-            }}
-            className="block relative w-full h-[185px] sm:h-[215px] md:h-[235px] lg:h-[250px] bg-gradient-to-br from-[#e0efff] to-[#f8fafc] overflow-hidden"
-          >
-            {current.imageUrl ? (
+          {/* Clean unobstructed photo */}
+          <div className="relative w-full h-[196px] sm:h-[220px] md:h-[240px] bg-[#eef2f6] overflow-hidden">
+            {currentImages[0] ? (
               <NewsImage
-                src={current.imageUrl}
+                src={currentImages[0]}
                 alt={current.title}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-[#93c5fd]">
-                <Newspaper className="w-12 h-12" />
+              <div className="w-full h-full flex items-center justify-center text-[#94a3b8]">
+                <Newspaper className="w-10 h-10" />
               </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent pointer-events-none" />
-            <div className="absolute top-3 left-3 flex items-center gap-1.5">
-              <span className="px-3 py-1 rounded-full bg-white/85 backdrop-blur-md text-[11.5px] font-bold text-[var(--app-accent)] shadow-xs">
-                แนะนำข่าวสาร · {sourceLabel}
-              </span>
-            </div>
-            <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/45 text-white text-[11px] font-semibold tabular-nums">
-              {currentIdx + 1}/{items.length}
-            </div>
-            <p className="absolute bottom-3 left-3.5 right-3.5 text-white text-[16px] sm:text-[17.5px] font-bold leading-snug line-clamp-2 drop-shadow-xs">
-              {current.title}
-            </p>
-          </a>
+            {currentIsVideo && (
+              <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
+                <span className="w-12 h-12 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center">
+                  <Play className="w-5 h-5 ml-0.5" />
+                </span>
+              </div>
+            )}
+          </div>
 
-          <div className="p-4 space-y-3">
-            <p className="text-[13.5px] text-[#475569] leading-relaxed line-clamp-2">
-              {current.summary}
-            </p>
-
-            <div className="flex items-center gap-2">
-              <a
-                href={targetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="benchama-primary-btn h-10 px-4 text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
-              >
-                <span>เปิดโพสต์ต้นทาง</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setDetailItem(current)}
-                aria-label="ดูรายละเอียดข่าว"
-                className="w-10 h-10 rounded-full bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569] shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex items-center justify-center cursor-pointer benchama-press shrink-0"
-              >
-                <AlertCircle className="w-4.5 h-4.5" />
-              </button>
-              {onOpenSource && (
-                <button
-                  type="button"
-                  onClick={() => onOpenSource(current.source)}
-                  className="h-10 px-4 rounded-full bg-[#eef5ff] hover:bg-[#e1eeff] text-[var(--app-accent)] shadow-[0_1px_3px_rgba(20,119,255,0.06)] text-[13.5px] font-bold cursor-pointer shrink-0 benchama-press"
-                >
-                  ดูทั้งหมด
-                </button>
+          {/* Clean, breathable text block */}
+          <div className="px-5 pt-4 pb-5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-[#64748b]">
+              <p className="truncate">
+                <span className="font-semibold text-[#313538]">{sourceLabel}</span>
+                {dateLabel && <span> · {dateLabel}</span>}
+                {currentIsVideo && <span> · วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}</span>}
+                {currentIsAlbum && <span> · {currentPhotoCount} รูป</span>}
+              </p>
+              {items.length > 1 && (
+                <span className="text-[12px] text-[#94a3b8] tabular-nums shrink-0">
+                  {currentIdx + 1}/{items.length}
+                </span>
               )}
             </div>
 
-            {items.length > 1 && (
-              <div className="flex items-center justify-center gap-1.5 pt-0.5">
-                {items.map((it, dotIdx) => (
-                  <button
-                    key={it.id}
-                    type="button"
-                    aria-label={`ไปที่ข่าวที่ ${dotIdx + 1}`}
-                    onClick={() => setIndex(dotIdx)}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      dotIdx === currentIdx
-                        ? 'w-5 bg-[var(--app-accent)]'
-                        : 'w-1.5 bg-[#cbd5e1]'
-                    }`}
-                  />
-                ))}
-              </div>
+            <h3 className="text-[17px] sm:text-[18px] font-bold text-[#14202c] leading-snug line-clamp-2">
+              {current.title}
+            </h3>
+
+            {current.summary && (
+              <p className="text-[14px] text-[#55697e] leading-relaxed line-clamp-2">
+                {current.summary}
+              </p>
             )}
           </div>
         </div>
       </article>
 
+      {items.length > 1 && (
+        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+          {items.map((it, dotIdx) => (
+            <button
+              key={it.id}
+              type="button"
+              aria-label={`ไปที่ข่าวที่ ${dotIdx + 1}`}
+              onClick={() => setIndex(dotIdx)}
+              className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                dotIdx === currentIdx
+                  ? 'w-5 bg-[var(--app-accent)]'
+                  : 'w-1.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+
       {detailItem && (
-        <ViewportPortal lockScroll>
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setDetailItem(null)}
-            className="fixed inset-0 z-[100] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="benchama-card w-full max-w-[420px] p-5 space-y-3 max-h-[85dvh] overflow-y-auto"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="text-[16.5px] font-bold text-[#1e293b] leading-snug">
-                  {detailItem.title}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setDetailItem(null)}
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  <X className="w-4.5 h-4.5" />
-                </button>
-              </div>
-              {detailItem.imageUrl && (
-                <NewsImage
-                  src={detailItem.imageUrl}
-                  alt={detailItem.title}
-                  className="w-full max-h-[320px] rounded-2xl object-cover bg-slate-100"
-                />
-              )}
-              {!detailItem.isPhotoOnly && (
-                <p className="text-[12px] text-[#64748b]">
-                  เผยแพร่เมื่อ {formatThaiDateTimeShort(detailItem.dateIso)}
-                </p>
-              )}
-              <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
-                {detailItem.summary}
-              </p>
-              <a
-                href={safeExternalNewsUrl(
-                  detailItem.url,
-                  SOCIAL_LINKS[detailItem.source].facebook
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="benchama-primary-btn w-full h-10 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
-              >
-                <span>เปิดดูโพสต์ต้นทางบน Facebook</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            </div>
-          </div>
-        </ViewportPortal>
+        <NewsArticlePage
+          item={detailItem}
+          onClose={() => setDetailItem(null)}
+        />
       )}
     </div>
   );
@@ -488,46 +824,62 @@ export function HomeNewsSection({
 }: {
   onOpenSource: (source: NewsSource) => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <section className="space-y-3">
       <FeaturedNewsPreviewCard onOpenSource={onOpenSource} />
 
-      <div className="benchama-edge-fade-x-mobile -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 pt-2 pb-4 -mt-1 -mb-2 md:p-0 md:m-0 overflow-x-auto md:overflow-visible benchama-no-scrollbar">
-        <div className="flex md:grid md:grid-cols-3 items-stretch gap-2.5 min-w-max md:min-w-0">
-          <button
-            type="button"
-            onClick={() => onOpenSource('pr')}
-            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
-          >
-            <span className="w-9 h-9 rounded-full bg-[#ecfdf5] text-[#059669] flex items-center justify-center shrink-0">
-              <Newspaper className="w-4.5 h-4.5" />
-            </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
-              ข่าวประชาสัมพันธ์
-            </span>
-          </button>
+      <div className="benchama-edge-fade-x-mobile -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 pt-2.5 pb-6 -mt-1 -mb-4 md:p-0 md:m-0 overflow-x-auto md:overflow-visible benchama-no-scrollbar">
+        <div className="flex md:grid md:grid-cols-3 items-stretch gap-3 min-w-max md:min-w-0">
           <button
             type="button"
             onClick={() => onOpenSource('school')}
-            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
+            className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer shrink-0"
           >
-            <span className="w-9 h-9 rounded-full bg-[#fef9c3] text-[#b45309] flex items-center justify-center shrink-0">
-              <Newspaper className="w-4.5 h-4.5" />
+            <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+              <Newspaper className="w-5 h-5" strokeWidth={2.2} />
             </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
-              ข่าวสารเบญจม
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold text-[#2b3036] leading-tight whitespace-nowrap md:truncate">
+                {t('ข่าวสารเบญจม', 'School News')}
+              </span>
+              <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 whitespace-nowrap md:truncate">
+                {t('เพจโรงเรียน', 'Official page')}
+              </span>
             </span>
           </button>
           <button
             type="button"
             onClick={() => onOpenSource('council')}
-            className="benchama-pill-card px-4 md:px-3.5 py-3 text-left hover:bg-[#f8fbff] benchama-press cursor-pointer flex items-center gap-2.5 shrink-0 min-w-0"
+            className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer shrink-0"
           >
-            <span className="w-9 h-9 rounded-full bg-[#eef5ff] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-              <Newspaper className="w-4.5 h-4.5" />
+            <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
+              <Newspaper className="w-5 h-5" strokeWidth={2.2} />
             </span>
-            <span className="text-[13.5px] font-bold text-[#1e293b] leading-tight whitespace-nowrap md:truncate">
-              ข่าวสารจากสภานักเรียน
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold text-[#2b3036] leading-tight whitespace-nowrap md:truncate">
+                {t('สภานักเรียนฯ', 'Student Council')}
+              </span>
+              <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 whitespace-nowrap md:truncate">
+                {t('กิจกรรม & ประกาศ', 'Events & notices')}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSource('pr')}
+            className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer shrink-0"
+          >
+            <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+              <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-bold text-[#2b3036] leading-tight whitespace-nowrap md:truncate">
+                {t('ประชาสัมพันธ์', 'PR Club')}
+              </span>
+              <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 whitespace-nowrap md:truncate">
+                {t('ข่าวเพจชุมนุมฯ', 'Club updates')}
+              </span>
             </span>
           </button>
         </div>
@@ -546,6 +898,7 @@ export function NewsModal({
   onClose: () => void;
 }) {
   const [showSocialPicker, setShowSocialPicker] = useState(false);
+  const [selectedArticle, setSelectedArticle] = useState<NewsItem | null>(null);
   const { snapshot, loading, refresh } = useLiveNews();
   const [visibleCount, setVisibleCount] = useState(INITIAL_BATCH_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -583,13 +936,18 @@ export function NewsModal({
     return () => observer.disconnect();
   }, [hasLocalMore, hasRemoteMore, loadingMore, source]);
 
+  const { isClosing, triggerClose } = useAnimatedClose(onClose);
   const title = NEWS_SOURCE_TITLES[source];
   const fallbackFbUrl = SOCIAL_LINKS[source].facebook;
   const officialFbUrl = safeExternalNewsUrl(meta?.canonicalUrl || meta?.shareUrl, fallbackFbUrl);
 
   return (
     <ViewportPortal lockScroll>
-      <div className="fixed inset-0 z-[95] benchama-backdrop flex flex-col animate-benchama-slide-right">
+      <div
+        className={`fixed inset-0 z-[95] benchama-backdrop flex flex-col ${
+          isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+        }`}
+      >
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
@@ -597,25 +955,25 @@ export function NewsModal({
           <div className="max-w-[700px] mx-auto flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={triggerClose}
               aria-label="ย้อนกลับ"
-              className="w-11 h-11 rounded-full bg-white/85 backdrop-blur-md shadow-[0_6px_18px_rgba(15,23,42,0.1)] flex items-center justify-center text-[#1e293b] cursor-pointer"
+              className="w-[48px] h-[48px] benchama-capsule flex items-center justify-center text-[#1e293b] cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
             </button>
             <div className="text-center min-w-0">
               <h1 className="text-[18px] font-bold text-[#1e293b] truncate">{title}</h1>
               <p className="text-[11.5px] text-[#5f7690]">
-                {meta?.mode === 'graph'
-                  ? 'โพสต์ล่าสุดจากเพจ Facebook'
-                  : 'ภาพอัปเดตล่าสุดจากเพจ Facebook'}
+                {allItems.length > 0 && allItems.every((i) => i.isPhotoOnly)
+                  ? 'ภาพอัปเดตล่าสุดจากเพจ Facebook'
+                  : 'โพสต์และวิดีโอล่าสุดจากเพจ Facebook'}
               </p>
             </div>
             {source === 'council' ? (
               <button
                 type="button"
                 onClick={() => setShowSocialPicker(true)}
-                className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[12.5px] font-bold shrink-0 cursor-pointer"
+                className="benchama-primary-btn h-[42px] px-4 text-[13px] font-bold shrink-0 cursor-pointer"
               >
                 ดูทั้งหมด
               </button>
@@ -624,7 +982,7 @@ export function NewsModal({
                 href={officialFbUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[12.5px] font-bold shrink-0 flex items-center"
+                className="benchama-primary-btn h-[42px] px-4 text-[13px] font-bold shrink-0 flex items-center"
               >
                 ดูทั้งหมด
               </a>
@@ -683,7 +1041,7 @@ export function NewsModal({
               </div>
             )}
 
-            {meta?.mode === 'public_preview' && (
+            {allItems.length > 0 && allItems.every((i) => i.isPhotoOnly) && (
               <p className="px-2 text-[12px] text-[#64748b] leading-relaxed">
                 Facebook แสดงเฉพาะภาพอัปเดตล่าสุดเมื่อดึงข้อมูลโดยไม่เข้าสู่ระบบ แตะที่แต่ละรายการเพื่อเปิดดูโพสต์ฉบับเต็มบนเพจ Facebook
               </p>
@@ -719,48 +1077,77 @@ export function NewsModal({
               </div>
             ) : (
               <>
-                {items.map((item) => (
-                  <article key={item.id} className="benchama-card overflow-hidden">
-                    {item.imageUrl && (
-                      <a
-                        href={safeExternalNewsUrl(item.url, officialFbUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="block"
-                      >
-                        <NewsImage
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="w-full max-h-[380px] object-cover bg-slate-100"
-                        />
-                      </a>
-                    )}
-                    <div className="p-4 sm:p-5 space-y-2">
-                      {!item.isPhotoOnly && (
-                        <p className="text-[11.5px] font-medium text-[#64748b]">
-                          {formatThaiDateTimeShort(item.dateIso)}
-                        </p>
-                      )}
-                      <h3 className="text-[15.5px] font-bold text-[#1e293b] leading-snug">
-                        {item.title}
-                      </h3>
-                      <p className="text-[13.5px] text-[#475569] leading-relaxed whitespace-pre-line">
-                        {item.summary}
-                      </p>
-                      <div className="pt-1">
-                        <a
-                          href={safeExternalNewsUrl(item.url, officialFbUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--app-accent)]"
+                {items.map((item) => {
+                  const postUrl = safeExternalNewsUrl(item.url, officialFbUrl);
+                  const imgs = getNewsImages(item);
+                  const isVideo = item.attachmentType === 'video';
+                  const durationLabel = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
+                  const totalPhotos = Math.max(imgs.length, item.albumPhotoCount ?? 0);
+                  const isAlbum = !isVideo && (totalPhotos > 1 || item.attachmentType === 'album');
+
+                  return (
+                    <article key={item.id} className="benchama-card overflow-hidden">
+                      <NewsMediaCarousel
+                        item={item}
+                        href={postUrl}
+                        maxHeightClass="max-h-[420px]"
+                      />
+                      <div className="p-4 sm:p-5 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-[#64748b]">
+                          {!item.isPhotoOnly && (
+                            <span>{formatThaiDateTimeShort(item.dateIso)}</span>
+                          )}
+                          {isVideo && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eef5ff] text-[var(--app-accent)] font-bold text-[11px]">
+                              <Play className="w-2.5 h-2.5" />
+                              <span>{durationLabel ? `วิดีโอ · ${durationLabel}` : 'วิดีโอ'}</span>
+                            </span>
+                          )}
+                          {isAlbum && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] font-bold text-[11px]">
+                              <ImagePlus className="w-2.5 h-2.5" />
+                              <span>{totalPhotos} รูป</span>
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedArticle(item)}
+                          className="block w-full text-left space-y-2 cursor-pointer"
                         >
-                          <span>เปิดดูโพสต์บน Facebook</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+                          <h3 className="text-[15.5px] font-bold text-[#1e293b] leading-snug hover:text-[var(--app-accent)] transition-colors">
+                            {item.title}
+                          </h3>
+                          <p className="text-[13.5px] text-[#475569] leading-relaxed whitespace-pre-line line-clamp-4">
+                            {item.summary}
+                          </p>
+                        </button>
+                        <NewsEngagementBar item={item} className="pt-0.5" />
+                        <div className="pt-1 flex flex-wrap items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedArticle(item)}
+                            className="inline-flex items-center gap-1 text-[13px] font-bold text-[#1e293b] hover:text-[var(--app-accent)] cursor-pointer"
+                          >
+                            <span>อ่านรายละเอียด</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                          <a
+                            href={postUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--app-accent)]"
+                          >
+                            <span>
+                              {isVideo ? 'เปิดดูวิดีโอบน Facebook' : 'เปิดดูโพสต์บน Facebook'}
+                            </span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
 
                 <div ref={sentinelRef} className="py-4 flex flex-col items-center gap-2 text-center">
                   {loadingMore || hasLocalMore ? (
@@ -783,6 +1170,13 @@ export function NewsModal({
             )}
           </div>
         </div>
+
+        {selectedArticle && (
+          <NewsArticlePage
+            item={selectedArticle}
+            onClose={() => setSelectedArticle(null)}
+          />
+        )}
 
         {showSocialPicker && (
           <div

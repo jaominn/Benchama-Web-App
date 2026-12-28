@@ -16,6 +16,7 @@ import {
   resolveDataVisibility,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { ViewportPortal } from './ViewportPortal';
 import {
   ATTENDANCE_META,
@@ -282,57 +283,38 @@ export function ActivityHistoryModal({
 
         {/* Sub-tabs */}
         {visibleTabs.length > 0 && (
-        <div
-          role="tablist"
-          className={`grid gap-1 p-1 rounded-full bg-[#eef2f6] mb-4 ${
-            visibleTabs.length === 1
-              ? 'grid-cols-1'
-              : visibleTabs.length === 2
-                ? 'grid-cols-2'
-                : 'grid-cols-3'
-          }`}
-        >
-          {(
-            [
-              {
-                id: 'attendance',
-                label: `การมาเรียน (${summary.attendanceRecords.length})`,
-              },
-              {
-                id: 'completed',
-                label: `ทำแล้ว (${summary.completedTasks.length})`,
-              },
-              {
-                id: 'created',
-                label: `งานที่เพิ่ม (${summary.createdTasks.length})`,
-              },
-            ] as Array<{ id: ActivityTabKey; label: string }>
-          )
-            .filter((item) => visibleTabs.includes(item.id))
-            .map((item) => {
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setTab(item.id);
-                  setShowAttForm(false);
-                  setEditingTaskId(null);
-                }}
-                className={`h-[36px] px-2 rounded-full text-[12px] sm:text-[12.5px] font-semibold transition-all whitespace-nowrap truncate cursor-pointer tabular-nums ${
-                  active
-                    ? 'bg-white text-[#2b3036] shadow-sm'
-                    : 'text-[#607286] hover:text-[#2b3036]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+          <div className="mb-4">
+            <SpringSegmentedTabs
+              layout="grid"
+              size="sm"
+              ariaLabel="สลับดูประวัติการมาเรียนและงาน"
+              value={tab}
+              onChange={(nextTab) => {
+                setTab(nextTab);
+                setShowAttForm(false);
+                setEditingTaskId(null);
+              }}
+              items={(
+                [
+                  {
+                    id: 'attendance',
+                    label: `การมาเรียน`,
+                    count: summary.attendanceRecords.length,
+                  },
+                  {
+                    id: 'completed',
+                    label: `ทำแล้ว`,
+                    count: summary.completedTasks.length,
+                  },
+                  {
+                    id: 'created',
+                    label: `งานที่เพิ่ม`,
+                    count: summary.createdTasks.length,
+                  },
+                ] as Array<{ id: ActivityTabKey; label: string; count: number }>
+              ).filter((item) => visibleTabs.includes(item.id))}
+            />
+          </div>
         )}
 
         {/* Scrollable Content */}

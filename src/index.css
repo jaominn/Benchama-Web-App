@@ -102,6 +102,20 @@
   --app-card-shadow: rgba(168, 107, 0, 0.1);
 }
 
+:root[data-app-theme="benchamagold"] {
+  --app-bg-1: #e5b130;
+  --app-bg-2: #f4d16c;
+  --app-bg-3: #fbeaab;
+  --app-bg-4: #fffbf0;
+  --app-accent: #a16207;
+  --app-accent-hover: #854d0e;
+  --app-accent-soft: #facc15;
+  --app-accent-tint: #fef9c3;
+  --app-accent-ring: rgba(161, 98, 7, 0.34);
+  --app-accent-shadow: rgba(161, 98, 7, 0.24);
+  --app-card-shadow: rgba(146, 64, 14, 0.12);
+}
+
 /* Badge-only Special Themes */
 :root[data-app-theme="royal"] {
   --app-bg-1: #3b82f6;
@@ -115,6 +129,20 @@
   --app-accent-ring: rgba(29, 78, 216, 0.34);
   --app-accent-shadow: rgba(29, 78, 216, 0.25);
   --app-card-shadow: rgba(29, 78, 216, 0.11);
+}
+
+:root[data-app-theme="benchamaroyal"] {
+  --app-bg-1: #4f63e7;
+  --app-bg-2: #8a9bff;
+  --app-bg-3: #d8ddff;
+  --app-bg-4: #f7f3ff;
+  --app-accent: #312e81;
+  --app-accent-hover: #252267;
+  --app-accent-soft: #a5b4fc;
+  --app-accent-tint: #eef2ff;
+  --app-accent-ring: rgba(49, 46, 129, 0.36);
+  --app-accent-shadow: rgba(49, 46, 129, 0.26);
+  --app-card-shadow: rgba(49, 46, 129, 0.14);
 }
 
 :root[data-app-theme="obsidian"] {
@@ -271,11 +299,33 @@
   background: #ffffff;
   border-radius: var(--radius-card);
   box-shadow:
-    0 1px 3px rgba(15, 23, 42, 0.035),
-    0 8px 20px -4px rgba(15, 23, 42, 0.065);
+    0 2px 8px rgba(15, 23, 42, 0.04),
+    0 10px 26px -2px var(--app-card-shadow);
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
     background-color 160ms ease,
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.benchama-capsule {
+  background: #ffffff;
+  border-radius: 9999px;
+  box-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.04),
+    0 10px 28px var(--app-card-shadow);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.benchama-capsule:hover:not(:disabled) {
+  background-color: #f7fbff;
+  box-shadow:
+    0 3px 10px rgba(15, 23, 42, 0.05),
+    0 12px 30px var(--app-card-shadow);
+}
+
+.benchama-capsule:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .benchama-input {
@@ -365,19 +415,26 @@
 
 @keyframes benchama-slide-right-enter {
   from {
-    opacity: 0;
-    transform: translate3d(22px, 0, 0);
+    transform: translate3d(100%, 0, 0);
   }
   to {
-    opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes benchama-slide-right-exit {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
   }
 }
 
 @keyframes benchama-slide-left-enter {
   from {
     opacity: 0;
-    transform: translate3d(-22px, 0, 0);
+    transform: translate3d(-24px, 0, 0);
   }
   to {
     opacity: 1;
@@ -471,9 +528,10 @@
 
 .benchama-spring-pill {
   transition:
-    transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    width 480ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 180ms ease;
+    transform 440ms cubic-bezier(0.22, 1.28, 0.36, 1),
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+  will-change: transform, width;
 }
 
 .animate-benchama-card {
@@ -497,11 +555,20 @@
 }
 
 .animate-benchama-slide-right {
-  animation: benchama-slide-right-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  box-shadow: -14px 0 38px rgba(15, 23, 42, 0.14);
+  animation: benchama-slide-right-enter 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  will-change: transform;
+}
+
+.animate-benchama-slide-right-exit {
+  box-shadow: -14px 0 38px rgba(15, 23, 42, 0.14);
+  animation: benchama-slide-right-exit 255ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  will-change: transform;
+  pointer-events: none;
 }
 
 .animate-benchama-slide-left {
-  animation: benchama-slide-left-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-slide-left-enter 300ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
 }
 
 .animate-benchama-sheet {
@@ -1080,6 +1147,65 @@
     );
 }
 
+.student-id-texture--hologram {
+  background-image:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.36) 0px,
+      rgba(125, 211, 252, 0.28) 6px,
+      rgba(244, 114, 182, 0.26) 12px,
+      rgba(253, 224, 71, 0.28) 18px,
+      rgba(134, 239, 172, 0.26) 24px,
+      rgba(167, 139, 250, 0.28) 30px,
+      rgba(255, 255, 255, 0.36) 36px
+    ),
+    repeating-linear-gradient(
+      -35deg,
+      rgba(255, 255, 255, 0.22) 0px,
+      rgba(255, 255, 255, 0.22) 1px,
+      transparent 1px,
+      transparent 7px
+    );
+  mix-blend-mode: overlay;
+  opacity: 0.92;
+}
+
+.student-id-texture--linen {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(71, 85, 105, 0.055) 0px,
+      rgba(71, 85, 105, 0.055) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.student-id-texture--diamond {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.36) 0px,
+      rgba(255, 255, 255, 0.36) 1px,
+      transparent 1px,
+      transparent 12px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(51, 65, 85, 0.07) 0px,
+      rgba(51, 65, 85, 0.07) 1px,
+      transparent 1px,
+      transparent 12px
+    );
+}
+
 /* Shaped card faces (ticket & receipt): disable rectangular box-shadow and keep 3D culling spotless */
 .student-id-face--shaped {
   box-shadow: none;
@@ -1305,6 +1431,7 @@
   .animate-benchama-page,
   .animate-benchama-tab-panel,
   .animate-benchama-slide-right,
+  .animate-benchama-slide-right-exit,
   .animate-benchama-slide-left,
   .animate-benchama-sheet,
   .animate-benchama-modal,
@@ -1425,6 +1552,58 @@
   animation: benchama-bg-bubbles-drift 18s linear infinite;
 }
 
+@keyframes benchama-bg-waves-drift {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 140px 40px, -120px -40px;
+  }
+}
+
+@keyframes benchama-bg-diagonal-drift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 48px 48px;
+  }
+}
+
+.benchama-bg-texture--waves {
+  background-image:
+    repeating-radial-gradient(
+      circle at 0% 100%,
+      rgba(255, 255, 255, 0.34) 0px,
+      rgba(255, 255, 255, 0.34) 2px,
+      transparent 2px,
+      transparent 28px
+    ),
+    repeating-radial-gradient(
+      circle at 100% 0%,
+      color-mix(in srgb, var(--app-accent) 11%, transparent) 0px,
+      color-mix(in srgb, var(--app-accent) 11%, transparent) 1.5px,
+      transparent 1.5px,
+      transparent 34px
+    );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-waves-drift 20s ease-in-out infinite alternate;
+}
+
+.benchama-bg-texture--diagonal {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--app-accent) 9%, transparent) 0px,
+    color-mix(in srgb, var(--app-accent) 9%, transparent) 1.25px,
+    transparent 1.25px,
+    transparent 20px
+  );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-diagonal-drift 12s linear infinite;
+}
+
 /* Mini swatch previews for General Settings */
 .benchama-bg-preview {
   position: relative;
@@ -1461,6 +1640,30 @@
     radial-gradient(circle at 72% 68%, color-mix(in srgb, var(--app-accent) 18%, transparent) 0 3.5px, transparent 4.5px);
   background-size: 32px 32px, 44px 44px;
   animation: benchama-bg-bubbles-drift 8s linear infinite;
+}
+
+.benchama-bg-preview--waves::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.48) 0px, rgba(255, 255, 255, 0.48) 1.5px, transparent 1.5px, transparent 11px),
+    repeating-radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--app-accent) 18%, transparent) 0px, color-mix(in srgb, var(--app-accent) 18%, transparent) 1px, transparent 1px, transparent 14px);
+  animation: benchama-bg-waves-drift 9s ease-in-out infinite alternate;
+}
+
+.benchama-bg-preview--diagonal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--app-accent) 16%, transparent) 0px,
+    color-mix(in srgb, var(--app-accent) 16%, transparent) 1.25px,
+    transparent 1.25px,
+    transparent 9px
+  );
+  animation: benchama-bg-diagonal-drift 7s linear infinite;
 }
 
 /* ---------- Animated DM Chat Theme Overlays ---------- */

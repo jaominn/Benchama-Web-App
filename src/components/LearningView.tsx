@@ -12,6 +12,8 @@ import {
 } from './AppIcons';
 import type { BenchamaAccount } from '../lib/benchamaAuth';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { useAppLanguage } from '../lib/benchamaI18n';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 import {
   addKnowledgeItem,
   deleteKnowledgeItem,
@@ -44,6 +46,8 @@ export function LearningView({
   initialTab = 'camp',
   onClose,
 }: LearningViewProps) {
+  const { t } = useAppLanguage();
+  const { isClosing, triggerClose } = useAnimatedClose(onClose);
   const [tab, setTab] = useState<KnowledgeCategory>(initialTab);
   const [queryText, setQueryText] = useState('');
   const [sectorFilter, setSectorFilter] = useState<'all' | OrgSector>('all');
@@ -136,7 +140,11 @@ export function LearningView({
 
   return (
     <ViewportPortal lockScroll>
-      <div className="fixed inset-0 z-[90] benchama-backdrop flex flex-col">
+      <div
+        className={`fixed inset-0 z-[90] benchama-backdrop flex flex-col ${
+          isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+        }`}
+      >
         {/* Top bar */}
         <header
           className="px-4 sm:px-6 pb-3 shrink-0"
@@ -145,13 +153,15 @@ export function LearningView({
           <div className="max-w-[760px] mx-auto flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={onClose}
-              aria-label="ย้อนกลับ"
-              className="w-11 h-11 rounded-full bg-white/95 shadow-[0_6px_18px_rgba(15,23,42,0.1)] flex items-center justify-center text-[#1e293b] active:scale-95 transition cursor-pointer shrink-0"
+              onClick={triggerClose}
+              aria-label={t('ย้อนกลับ', 'Back')}
+              className="w-[48px] h-[48px] benchama-capsule flex items-center justify-center text-[#1e293b] cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
             </button>
-            <h1 className="text-[19px] font-bold text-[#1e293b] truncate">การเรียนรู้</h1>
+            <h1 className="text-[19px] font-bold text-[#1e293b] truncate">
+              {t('การเรียนรู้', 'Learning')}
+            </h1>
             {canAddInCurrentTab ? (
               <button
                 type="button"
@@ -159,13 +169,13 @@ export function LearningView({
                   setSubType(tab === 'exam' ? 'exam' : 'camp');
                   setComposerOpen(true);
                 }}
-                aria-label="เพิ่มรายการใหม่"
-                className="w-11 h-11 rounded-full bg-[var(--app-accent)] text-white shadow-[0_6px_18px_var(--app-accent-shadow)] flex items-center justify-center active:scale-95 transition cursor-pointer shrink-0"
+                aria-label={t('เพิ่มรายการใหม่', 'Add new item')}
+                className="w-[48px] h-[48px] benchama-primary-btn flex items-center justify-center cursor-pointer shrink-0"
               >
-                <Plus className="w-5 h-5" />
+                <Plus className="w-6 h-6" strokeWidth={2.5} />
               </button>
             ) : (
-              <div className="w-11 h-11 shrink-0" />
+              <div className="w-[48px] h-[48px] shrink-0" />
             )}
           </div>
 
@@ -173,41 +183,44 @@ export function LearningView({
           <div className="max-w-[760px] mx-auto mt-3">
             <SpringSegmentedTabs
               layout="grid"
-              size="sm"
+              size="md"
               tone="solid"
-              ariaLabel="สลับหมวดการเรียนรู้"
+              ariaLabel={t('สลับหมวดการเรียนรู้', 'Switch learning category')}
               value={tab}
               onChange={setTab}
               items={[
-                { id: 'camp', label: 'ค่ายเก็บผลงาน' },
-                { id: 'exam', label: 'คลังข้อสอบ' },
-                { id: 'community', label: 'จากชุมชน' },
+                { id: 'camp', label: t('ค่ายเก็บผลงาน', 'Camps') },
+                { id: 'exam', label: t('คลังข้อสอบ', 'Exams') },
+                { id: 'community', label: t('จากชุมชน', 'Community') },
               ]}
             />
           </div>
 
           {/* Search + Filter */}
-          <div className="max-w-[760px] mx-auto mt-2.5 flex items-center gap-2">
+          <div className="max-w-[760px] mx-auto mt-2.5 flex items-center gap-2.5">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#7c8c9e] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-[18px] h-[18px] text-[#7c8c9e] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="ค้นหาค่าย ข้อสอบ สายการเรียน แท็ก..."
-                className="w-full h-10 pl-10 pr-4 rounded-full bg-white/95 text-[14px] text-[#1e293b] shadow-[0_4px_12px_rgba(15,23,42,0.05)] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
+                placeholder={t(
+                  'ค้นหาค่าย ข้อสอบ สายการเรียน แท็ก...',
+                  'Search camps, exams, tracks, tags...'
+                )}
+                className="w-full h-[46px] pl-11 pr-4 rounded-full bg-white text-[14.5px] text-[#1e293b] shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_28px_var(--app-card-shadow)] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
               />
             </div>
             <button
               type="button"
               onClick={() => setShowFilters((p) => !p)}
-              className={`h-10 px-4 rounded-full text-[13px] font-semibold shrink-0 cursor-pointer transition ${
+              className={`h-[46px] px-5 rounded-full text-[13.5px] font-bold shrink-0 cursor-pointer transition ${
                 showFilters || sectorFilter !== 'all' || subTypeFilter !== 'all'
-                  ? 'bg-[var(--app-accent)] text-white'
-                  : 'bg-white/95 text-[#334155] shadow-[0_4px_12px_rgba(15,23,42,0.05)]'
+                  ? 'benchama-primary-btn'
+                  : 'benchama-capsule text-[#334155]'
               }`}
             >
-              ตัวกรอง
+              {t('ตัวกรอง', 'Filters')}
             </button>
           </div>
 
@@ -224,7 +237,13 @@ export function LearningView({
                       : 'bg-[#f1f5f9] text-[#475569]'
                   }`}
                 >
-                  {sec === 'all' ? 'ทุกสังกัด' : SECTOR_LABELS[sec]}
+                  {sec === 'all'
+                    ? t('ทุกสังกัด', 'All orgs')
+                    : sec === 'public'
+                      ? t('หน่วยงานรัฐ', 'Public')
+                      : sec === 'private'
+                        ? t('เอกชน', 'Private')
+                        : t('อื่นๆ', 'Other')}
                 </button>
               ))}
               {tab === 'community' &&
@@ -240,10 +259,10 @@ export function LearningView({
                     }`}
                   >
                     {st === 'all'
-                      ? 'ทั้งหมด'
+                      ? t('ทั้งหมด', 'All')
                       : st === 'camp'
-                        ? 'ค่ายเก็บกิจกรรม'
-                        : 'คลังข้อสอบ'}
+                        ? t('ค่ายเก็บกิจกรรม', 'Camps')
+                        : t('คลังข้อสอบ', 'Exams')}
                   </button>
                 ))}
             </div>
@@ -387,25 +406,41 @@ export function LearningView({
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="learning-composer-title"
             onClick={() => setComposerOpen(false)}
-            className="fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-4 overflow-y-auto"
+            className="animate-benchama-backdrop fixed inset-0 z-[95] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-4 overflow-y-auto"
           >
             <form
+              id="learning-composer-form"
               onSubmit={handleSubmit}
               onClick={(e) => e.stopPropagation()}
-              className="benchama-card my-auto w-full max-w-[440px] p-5 sm:p-6 space-y-3"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:p-6 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-[18px] font-bold text-[#1e293b]">
-                  เพิ่มรายการการเรียนรู้
-                </h2>
+              <div className="flex items-center justify-between gap-2 pb-1">
                 <button
                   type="button"
                   onClick={() => setComposerOpen(false)}
-                  aria-label="ปิด"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                 >
-                  <X className="w-5 h-5" />
+                  ยกเลิก
+                </button>
+                <h2
+                  id="learning-composer-title"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
+                >
+                  {tab === 'exam'
+                    ? 'เพิ่มคลังข้อสอบ'
+                    : tab === 'camp'
+                      ? 'เพิ่มค่ายใหม่'
+                      : subType === 'exam'
+                        ? 'เพิ่มคลังข้อสอบ'
+                        : 'เพิ่มค่ายใหม่'}
+                </h2>
+                <button
+                  type="submit"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0 shadow-[0_6px_18px_var(--app-accent-shadow)]"
+                >
+                  โพสต์
                 </button>
               </div>
 
@@ -491,12 +526,6 @@ export function LearningView({
                 placeholder="แท็กเพิ่มเติม (คั่นด้วยจุลภาค เช่น TCAS, AI)"
                 className="benchama-input w-full h-10 px-3.5 text-[13px]"
               />
-              <button
-                type="submit"
-                className="benchama-primary-btn w-full h-11 text-[14.5px] font-bold cursor-pointer"
-              >
-                โพสต์ลงการเรียนรู้
-              </button>
             </form>
           </div>
         )}

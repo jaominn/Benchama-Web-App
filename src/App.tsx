@@ -47,6 +47,16 @@ import {
 import { replaceProfileStarsFromCloud } from './lib/benchamaStars';
 import { replaceDirectMessagesFromCloud } from './lib/benchamaDm';
 import { replaceSchoolHolidaysFromCloud } from './lib/benchamaHolidays';
+import {
+  migrateLocalSocialToCloud,
+  replaceBlocksFromCloud,
+  replaceFollowsFromCloud,
+} from './lib/benchamaSocial';
+import {
+  initKnowledgeCloudSync,
+  replaceKnowledgeFromCloud,
+} from './lib/benchamaKnowledge';
+import { replaceAnnouncementsFromCloud } from './lib/benchamaAnnouncements';
 import { fetchFacebookNews } from './lib/benchamaNews';
 import {
   deriveShareCode,
@@ -67,6 +77,7 @@ import {
 } from './lib/benchamaTheme';
 
 const CLOUD_MIGRATED_KEY = 'benchamaid_cloud_migrated_v1';
+const SOCIAL_MIGRATED_KEY = 'benchamaid_social_migrated_v1';
 
 type Screen = 'auth' | 'create-profile' | 'welcome' | 'home';
 
@@ -132,7 +143,7 @@ function AppContent() {
     (account ? resolveAppTheme(account.profile.appTheme) : 'sky');
   const activeAppBgTexture =
     previewAppBgTexture ??
-    (account ? resolveAppBgTexture(account.profile.appBgTexture) : 'none');
+    (account ? resolveAppBgTexture(account.profile.appBgTexture) : 'grid');
   const activeAppLanguage =
     previewAppLanguage ??
     (account ? resolveAppLanguage(account.profile.appLanguage) : 'th');
@@ -194,6 +205,7 @@ function AppContent() {
         for (const post of listPosts()) {
           void pushPostToCloud(post);
         }
+      }
       if (!localStorage.getItem(SOCIAL_MIGRATED_KEY)) {
         localStorage.setItem(SOCIAL_MIGRATED_KEY, '1');
         migrateLocalSocialToCloud();
@@ -239,6 +251,9 @@ function AppContent() {
       },
       onKnowledge: (cloudKnowledge) => {
         replaceKnowledgeFromCloud(cloudKnowledge);
+      },
+      onAnnouncements: (cloudAnnouncements) => {
+        replaceAnnouncementsFromCloud(cloudAnnouncements);
       },
     });
   }, [markBootFlag]);
@@ -416,6 +431,7 @@ function AppContent() {
         contentId={sharedContent.id}
         viewerAccount={account}
         countShareOnLoad
+        standalonePage
         onClose={handleExitSharedContent}
         onOpenRelated={(nextKind, nextId) =>
           setSharedContent({ kind: nextKind, id: nextId })
@@ -469,47 +485,49 @@ function AppContent() {
     screen === 'create-profile' && Boolean(createProfileTarget);
 
   return (
-    <main
-      className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 sm:px-8"
-      style={{
-        paddingTop: 'max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem))',
-        paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
-      }}
-    >
-      {isCreateProfile && createProfileTarget ? (
-        <div
-          key="create-profile"
-          className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[980px] flex flex-col"
-        >
-          <div className="mb-6 md:mb-8">
-            <BenchamaHeader size="auth" compact />
-          </div>
-          <CreateProfileCard
-            account={createProfileTarget}
-            isPendingRegistration={Boolean(pendingRegistration)}
-            onComplete={handleProfileComplete}
-            onBack={handleCreateProfileBack}
-          />
-        </div>
-      ) : (
-        <div
-          key={`${screen}-${authMode}`}
-          className="animate-benchama-page w-full max-w-[440px] md:max-w-[840px] lg:max-w-[980px] flex flex-col items-center md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:grid-cols-[minmax(0,1.08fr)_minmax(0,440px)] md:items-center md:gap-10 lg:gap-16"
-        >
-          <div className="mb-8 sm:mb-9 md:mb-0 md:pr-2">
-            <BenchamaHeader size="auth" align="responsive" />
-          </div>
-
-          <div className="w-full flex justify-center md:justify-end">
-            <AuthCard
-              mode={authMode}
-              onModeChange={setAuthMode}
-              onLoginSuccess={handleLoginSuccess}
-              onRegisterDraft={handleRegisterDraft}
+    <LanguageProvider lang={activeAppLanguage}>
+      <main
+        className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-5 sm:px-8"
+        style={{
+          paddingTop: 'max(2rem, calc(env(safe-area-inset-top, 0px) + 1.25rem))',
+          paddingBottom: 'max(2rem, calc(env(safe-area-inset-bottom, 0px) + 1.25rem))',
+        }}
+      >
+        {isCreateProfile && createProfileTarget ? (
+          <div
+            key="create-profile"
+            className="animate-benchama-page w-full max-w-[440px] md:max-w-[880px] lg:max-w-[980px] flex flex-col"
+          >
+            <div className="mb-6 md:mb-8">
+              <BenchamaHeader size="auth" compact />
+            </div>
+            <CreateProfileCard
+              account={createProfileTarget}
+              isPendingRegistration={Boolean(pendingRegistration)}
+              onComplete={handleProfileComplete}
+              onBack={handleCreateProfileBack}
             />
           </div>
-        </div>
-      )}
-    </main>
+        ) : (
+          <div
+            key={`${screen}-${authMode}`}
+            className="animate-benchama-page w-full max-w-[440px] md:max-w-[840px] lg:max-w-[980px] flex flex-col items-center md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:grid-cols-[minmax(0,1.08fr)_minmax(0,440px)] md:items-center md:gap-10 lg:gap-16"
+          >
+            <div className="mb-8 sm:mb-9 md:mb-0 md:pr-2">
+              <BenchamaHeader size="auth" align="responsive" />
+            </div>
+
+            <div className="w-full flex justify-center md:justify-end">
+              <AuthCard
+                mode={authMode}
+                onModeChange={setAuthMode}
+                onLoginSuccess={handleLoginSuccess}
+                onRegisterDraft={handleRegisterDraft}
+              />
+            </div>
+          </div>
+        )}
+      </main>
+    </LanguageProvider>
   );
 }

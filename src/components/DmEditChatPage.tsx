@@ -32,6 +32,7 @@ import {
 } from '../lib/benchamaStars';
 import { DmThemeBackdrop } from './DmThemeBackdrop';
 import { VerifiedBadge } from './VerifiedBadge';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 
 interface DmEditChatPageProps {
   account: BenchamaAccount;
@@ -54,7 +55,8 @@ export function DmEditChatPage({
   onOpenProfile,
   onNotice,
 }: DmEditChatPageProps) {
-  const [subView, setSubView] = useState<'main' | 'theme'>('main');
+  const { isClosing, triggerClose } = useAnimatedClose(onBack);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [nicknameInput, setNicknameInput] = useState(() =>
     getDmNickname(account.id, peer.id)
   );
@@ -134,7 +136,9 @@ export function DmEditChatPage({
 
   return (
     <div
-      className={`animate-benchama-slide-right fixed inset-0 z-[72] flex flex-col overflow-hidden ${
+      className={`${
+        isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+      } fixed inset-0 z-[72] flex flex-col overflow-hidden ${
         activePreset?.bgCss || chatTheme.presetId === 'custom'
           ? ''
           : 'benchama-backdrop'
@@ -159,22 +163,16 @@ export function DmEditChatPage({
         <DmThemeBackdrop animationKey={activePreset?.animationKey} />
       )}
 
-      {/* Fixed transparent header (no background strip) */}
+      {/* Non-fixed header inside slide layer */}
       <header
-        className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 pb-2"
+        className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
       >
         <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
           <button
             type="button"
-            onClick={() => {
-              if (subView === 'theme') {
-                setSubView('main');
-              } else {
-                onBack();
-              }
-            }}
-            aria-label={subView === 'theme' ? 'กลับไปหน้าแก้ไขแชต' : 'กลับไปหน้าแชต'}
+            onClick={triggerClose}
+            aria-label="กลับไปหน้าแชต"
             className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
               isDarkTheme
                 ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
@@ -190,7 +188,7 @@ export function DmEditChatPage({
                 : 'text-[#1e293b] drop-shadow-[0_1px_4px_rgba(255,255,255,0.8)]'
             }`}
           >
-            {subView === 'theme' ? 'เปลี่ยนธีมแชต' : 'แก้ไขแชต'}
+            แก้ไขแชต
           </h2>
           <div className="w-[48px] shrink-0" aria-hidden="true" />
         </div>
@@ -198,15 +196,12 @@ export function DmEditChatPage({
 
       {/* Main content area — completely replaces chat messages */}
       <div
-        className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-6 pb-10"
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-3"
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top, 0px) + 5.25rem)',
           paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',
         }}
       >
         <div className="w-full max-w-[540px] mx-auto space-y-4">
-          {subView === 'main' ? (
-            <>
               {/* Profile Summary Card */}
               <div className="rounded-[28px] bg-white/95 backdrop-blur-md shadow-[0_16px_42px_rgba(15,23,42,0.12)] p-6 text-center">
                 <div className="relative w-24 h-24 mx-auto mb-3.5">
@@ -310,7 +305,7 @@ export function DmEditChatPage({
                 {/* Change Chat Theme */}
                 <button
                   type="button"
-                  onClick={() => setSubView('theme')}
+                  onClick={() => setThemeOpen(true)}
                   className="w-full px-3.5 py-3.5 rounded-[18px] hover:bg-[#f4f7fb] flex items-center gap-3.5 text-left transition cursor-pointer"
                 >
                   <span
@@ -400,115 +395,208 @@ export function DmEditChatPage({
                   )}
                 </div>
               </div>
-            </>
-          ) : (
-            /* Theme Picker Gallery Sub-view */
-            <div className="rounded-[28px] bg-white/95 backdrop-blur-md shadow-[0_16px_42px_rgba(15,23,42,0.14)] p-5 space-y-4">
-              <div>
-                <h3 className="text-[16px] font-bold text-[#1e293b]">
-                  เลือกธีมพื้นหลังแชต
-                </h3>
-                <p className="text-[12.5px] text-[#64748b] mt-0.5">
-                  รวมธีมสีพาสเทล ธีมมีลวดลายเคลื่อนไหว และธีมคริสต์มาสหิมะตก
-                </p>
-              </div>
+        </div>
+      </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                {DM_THEME_PRESETS.map((preset) => {
-                  const active = chatTheme.presetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        onApplyTheme({
-                          presetId: preset.id,
-                          accentColor: null,
-                          bgImageDataUrl: null,
-                        })
-                      }
-                      className={`group flex flex-col items-center gap-1.5 p-1.5 rounded-[22px] transition active:scale-95 cursor-pointer ${
-                        active ? 'bg-[#eef5ff] ring-2 ring-[#1477ff]' : 'hover:bg-slate-50'
-                      }`}
-                    >
-                      <div
-                        className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden shadow-xs ring-1 ring-black/5"
-                        style={{
-                          backgroundImage: preset.bgCss || preset.swatchCss,
-                        }}
-                      >
-                        <DmThemeBackdrop
-                          animationKey={preset.animationKey}
-                          compact
-                        />
-                        {active && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1477ff] text-white flex items-center justify-center shadow-sm">
-                            <Check className="w-3 h-3" strokeWidth={3} />
-                          </span>
-                        )}
-                        {preset.badge && (
-                          <span className="absolute bottom-1 left-1.5 text-[13px] drop-shadow-xs">
-                            {preset.badge}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[12px] font-semibold text-[#334155] truncate w-full text-center">
-                        {preset.label}
-                      </span>
-                    </button>
-                  );
-                })}
+      {themeOpen && (
+        <DmThemePickerOverlay
+          chatTheme={chatTheme}
+          isDarkTheme={isDarkTheme}
+          themeBgStyle={themeBgStyle}
+          animationKey={activePreset?.animationKey}
+          onApplyTheme={onApplyTheme}
+          onPickWallpaper={onPickWallpaper}
+          onBack={() => setThemeOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
 
-                {/* Custom wallpaper upload tile */}
-                <button
-                  type="button"
-                  onClick={onPickWallpaper}
-                  className={`flex flex-col items-center gap-1.5 p-1.5 rounded-[22px] transition active:scale-95 cursor-pointer ${
-                    chatTheme.presetId === 'custom'
-                      ? 'bg-[#eef5ff] ring-2 ring-[#1477ff]'
-                      : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[#f1f5f9] border border-dashed border-[#93c5fd] flex items-center justify-center text-[#1477ff]">
-                    {chatTheme.bgImageDataUrl ? (
-                      <img
-                        src={chatTheme.bgImageDataUrl}
-                        alt="ภาพพื้นหลังกำหนดเอง"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <ImageIcon className="w-6 h-6" />
-                    )}
-                    {chatTheme.presetId === 'custom' && (
-                      <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1477ff] text-white flex items-center justify-center shadow-sm">
-                        <Check className="w-3 h-3" strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[12px] font-semibold text-[#334155] truncate w-full text-center">
-                    อัปโหลดรูป
-                  </span>
-                </button>
-              </div>
+function DmThemePickerOverlay({
+  chatTheme,
+  isDarkTheme,
+  themeBgStyle,
+  animationKey,
+  onApplyTheme,
+  onPickWallpaper,
+  onBack,
+}: {
+  chatTheme: DmThreadTheme;
+  isDarkTheme: boolean;
+  themeBgStyle: React.CSSProperties | undefined;
+  animationKey?: string;
+  onApplyTheme: (theme: DmThreadTheme) => void;
+  onPickWallpaper: () => void;
+  onBack: () => void;
+}) {
+  const { isClosing, triggerClose } = useAnimatedClose(onBack);
 
-              {(chatTheme.presetId !== 'default' || chatTheme.bgImageDataUrl) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onApplyTheme({
-                      presetId: 'default',
-                      accentColor: null,
-                      bgImageDataUrl: null,
-                    })
-                  }
-                  className="w-full h-[42px] rounded-full border border-[#d6dfe9] bg-white hover:bg-slate-50 text-[#475569] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>รีเซ็ตธีมเริ่มต้น</span>
-                </button>
-              )}
+  return (
+    <div
+      className={`${
+        isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
+      } fixed inset-0 z-30 flex flex-col overflow-hidden ${
+        themeBgStyle ? '' : 'benchama-backdrop'
+      }`}
+      style={themeBgStyle}
+    >
+      {chatTheme.presetId === 'custom' && chatTheme.bgImageDataUrl ? (
+        <>
+          <img
+            src={chatTheme.bgImageDataUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 w-full h-full object-cover"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 bg-slate-950/35"
+          />
+        </>
+      ) : (
+        <DmThemeBackdrop animationKey={animationKey as never} />
+      )}
+
+      <header
+        className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+      >
+        <div className="relative w-full max-w-[540px] mx-auto min-h-[56px] flex items-center justify-between">
+          <button
+            type="button"
+            onClick={triggerClose}
+            aria-label="กลับไปหน้าแก้ไขแชต"
+            className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
+              isDarkTheme
+                ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
+                : 'bg-white/95 hover:bg-white text-[#2b3036]'
+            }`}
+          >
+            <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
+          </button>
+          <h2
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 max-w-[calc(100%-128px)] text-[18px] sm:text-[20px] font-bold tracking-[-0.01em] truncate text-center ${
+              isDarkTheme
+                ? 'text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]'
+                : 'text-[#1e293b] drop-shadow-[0_1px_4px_rgba(255,255,255,0.8)]'
+            }`}
+          >
+            เปลี่ยนธีมแชต
+          </h2>
+          <div className="w-[48px] shrink-0" aria-hidden="true" />
+        </div>
+      </header>
+
+      <div
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-3"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)' }}
+      >
+        <div className="w-full max-w-[540px] mx-auto">
+          <div className="rounded-[28px] bg-white/95 backdrop-blur-md shadow-[0_16px_42px_rgba(15,23,42,0.14)] p-5 space-y-4">
+            <div>
+              <h3 className="text-[16px] font-bold text-[#1e293b]">
+                เลือกธีมพื้นหลังแชต
+              </h3>
+              <p className="text-[12.5px] text-[#64748b] mt-0.5">
+                รวมธีมสีพาสเทล ธีมมีลวดลายเคลื่อนไหว และธีมคริสต์มาสหิมะตก
+              </p>
             </div>
-          )}
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {DM_THEME_PRESETS.map((preset) => {
+                const active = chatTheme.presetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      onApplyTheme({
+                        presetId: preset.id,
+                        accentColor: null,
+                        bgImageDataUrl: null,
+                      })
+                    }
+                    className={`group flex flex-col items-center gap-1.5 p-1.5 rounded-[22px] transition active:scale-95 cursor-pointer ${
+                      active ? 'bg-[#eef5ff] ring-2 ring-[#1477ff]' : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <div
+                      className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden shadow-xs ring-1 ring-black/5"
+                      style={{
+                        backgroundImage: preset.bgCss || preset.swatchCss,
+                      }}
+                    >
+                      <DmThemeBackdrop
+                        animationKey={preset.animationKey}
+                        compact
+                      />
+                      {active && (
+                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1477ff] text-white flex items-center justify-center shadow-sm">
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                      )}
+                      {preset.badge && (
+                        <span className="absolute bottom-1 left-1.5 text-[13px] drop-shadow-xs">
+                          {preset.badge}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[12px] font-semibold text-[#334155] truncate w-full text-center">
+                      {preset.label}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={onPickWallpaper}
+                className={`flex flex-col items-center gap-1.5 p-1.5 rounded-[22px] transition active:scale-95 cursor-pointer ${
+                  chatTheme.presetId === 'custom'
+                    ? 'bg-[#eef5ff] ring-2 ring-[#1477ff]'
+                    : 'hover:bg-slate-50'
+                }`}
+              >
+                <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden bg-[#f1f5f9] border border-dashed border-[#93c5fd] flex items-center justify-center text-[#1477ff]">
+                  {chatTheme.bgImageDataUrl ? (
+                    <img
+                      src={chatTheme.bgImageDataUrl}
+                      alt="ภาพพื้นหลังกำหนดเอง"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-6 h-6" />
+                  )}
+                  {chatTheme.presetId === 'custom' && (
+                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1477ff] text-white flex items-center justify-center shadow-sm">
+                      <Check className="w-3 h-3" strokeWidth={3} />
+                    </span>
+                  )}
+                </div>
+                <span className="text-[12px] font-semibold text-[#334155] truncate w-full text-center">
+                  อัปโหลดรูป
+                </span>
+              </button>
+            </div>
+
+            {(chatTheme.presetId !== 'default' || chatTheme.bgImageDataUrl) && (
+              <button
+                type="button"
+                onClick={() =>
+                  onApplyTheme({
+                    presetId: 'default',
+                    accentColor: null,
+                    bgImageDataUrl: null,
+                  })
+                }
+                className="w-full h-[42px] rounded-full border border-[#d6dfe9] bg-white hover:bg-slate-50 text-[#475569] text-[14px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>รีเซ็ตธีมเริ่มต้น</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -61,7 +61,12 @@
         "createdAt": { "type": "string", "maxLength": 40 },
         "editedAt": { "type": "string", "maxLength": 40 },
         "completions": { "type": "array" },
-        "reactions": { "type": "array" }
+        "reactions": { "type": "array" },
+        "comments": { "type": "array" },
+        "shareCount": { "type": "number" },
+        "roomSyncCode": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "verifiedOnly": { "type": "boolean" }
       },
       "required": [
         "id",
@@ -89,6 +94,7 @@
         "attachedTaskId": { "type": "string", "maxLength": 128 },
         "attachedCard": { "type": "string", "enum": ["profile", "stars"] },
         "shareCount": { "type": "number" },
+        "verifiedOnly": { "type": "boolean" },
         "reactions": { "type": "array" },
         "comments": { "type": "array" },
         "createdAt": { "type": "string", "maxLength": 40 },
@@ -169,10 +175,18 @@
         "avatarDataUrl": { "type": "string", "maxLength": 260000 },
         "cardBgDataUrl": { "type": "string", "maxLength": 320000 },
         "cardBackBgDataUrl": { "type": "string", "maxLength": 320000 },
-        "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter"] },
-        "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral"] },
-        "cardTexture": { "type": "string", "enum": ["dots", "smooth", "grid", "waves"] },
+        "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter", "benchamagold", "royal", "benchamaroyal", "obsidian", "nebula"] },
+        "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral", "hologram", "velvet", "prism"] },
+        "cardTexture": { "type": "string", "enum": ["dots", "smooth", "grid", "waves", "hologram", "linen", "diamond"] },
         "cardStyle": { "type": "string", "enum": ["classic", "ticket", "receipt"] },
+        "shareBgMode": { "type": "string", "enum": ["gradient", "pastel", "dark", "transparent", "custom"] },
+        "shareBgDataUrl": { "type": "string", "maxLength": 320000 },
+        "customSyncCode": { "type": "string", "maxLength": 32 },
+        "badgeType": { "type": "string", "enum": ["none", "teacher", "official", "test", "council", "president", "admin"] },
+        "grantedBadges": { "type": "array" },
+        "showBadge": { "type": "boolean" },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "starCount": { "type": "number" },
         "todayStatus": { "type": "string", "enum": ["present", "absent", "late", "holiday", "other"] },
         "todayUpdatedAt": { "type": "string", "maxLength": 40 },
         "savedAt": { "type": "string", "maxLength": 40 }
@@ -191,6 +205,79 @@
         "cardStyle",
         "savedAt"
       ]
+    },
+    "FollowEdge": {
+      "title": "FollowEdge",
+      "description": "Directional follow relationship between two BenchamaID accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "followerId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "followingId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "followerId", "followingId", "createdAt"]
+    },
+    "BlockEdge": {
+      "title": "BlockEdge",
+      "description": "Directional block relationship between two BenchamaID accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockerId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "blockerId", "blockedId", "createdAt"]
+    },
+    "KnowledgeItem": {
+      "title": "KnowledgeItem",
+      "description": "Camp, exam bank, or community learning post shared in LearningView.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["camp", "exam", "community"] },
+        "subType": { "type": "string", "enum": ["camp", "exam"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studyTrack": { "type": "string", "maxLength": 200 },
+        "link": { "type": "string", "maxLength": 500 },
+        "applyPeriod": { "type": "string", "maxLength": 120 },
+        "announceDate": { "type": "string", "maxLength": 120 },
+        "sector": { "type": "string", "enum": ["public", "private", "other"] },
+        "tags": { "type": "array" },
+        "likedBy": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "category", "subType", "title", "description", "authorHandle", "authorAccountId", "tags", "likedBy", "createdAt"]
+    },
+    "AppMetaSentinel": {
+      "title": "AppMetaSentinel",
+      "description": "One-time seeding flag document.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["seeded", "seededAt"]
+    },
+    "AnnouncementItem": {
+      "title": "AnnouncementItem",
+      "description": "Official Home screen announcements posted by @benchamarachuthit, @studentcouncil, or @publicrelations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "authorHandle": { "type": "string", "enum": ["benchamarachuthit", "studentcouncil", "publicrelations"] },
+        "authorDisplayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAccountId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "title", "body", "authorHandle", "authorDisplayName", "authorAccountId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -225,6 +312,26 @@
     "/sharedCards/{code}": {
       "schema": { "$ref": "#/entities/PublicCardSnapshot" },
       "description": "Publicly shared BenchamaID card snapshots accessible by short link."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Follow relationships between accounts."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockEdge" },
+      "description": "Block relationships between accounts."
+    },
+    "/knowledge/{itemId}": {
+      "schema": { "$ref": "#/entities/KnowledgeItem" },
+      "description": "Learning camps, exam banks, and community resources."
+    },
+    "/appMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/AppMetaSentinel" },
+      "description": "One-time app seeding sentinel documents."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/AnnouncementItem" },
+      "description": "Official announcements displayed at the top of the Home screen."
     }
   }
 }

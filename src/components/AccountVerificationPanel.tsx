@@ -342,8 +342,6 @@ export function AccountVerificationPanel({
           </p>
           <ul className="text-[12.5px] text-[#334155] space-y-1 list-disc pl-4 leading-relaxed">
             <li>{t('เปลี่ยนข้อความรหัส BJM0R00C ที่แสดงบนบัตรได้อิสระ (ข้อมูลห้องเรียนยังซิงค์ตามรหัสเดิม)', 'Customize BJM0R00C display code on card (syncs using original room code)')}</li>
-            <li>{t('ปลดล็อกธีมแอปพิเศษ 3 แบบ (เบญจมฯ รอยัล, ออบซิเดียน, เนบิวลาโกลด์)', 'Unlock 3 special app themes')}</li>
-            <li>{t('ปลดล็อกฟอยล์การ์ดพิเศษ 3 แบบ (โฮโลแกรม VIP, กำมะหยี่มิดไนท์, ปริซึมโกลด์)', 'Unlock 3 special card foils')}</li>
             <li>{t('กำหนดแสดง/ซ่อนเหรียญตราหลังชื่อ และเปิด/ปิดเมนูดูเหรียญตราบนโปรไฟล์', 'Toggle badge visibility and profile badge showcase')}</li>
           </ul>
         </div>

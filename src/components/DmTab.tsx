@@ -37,6 +37,7 @@ import {
   Star,
   Trash2,
   User,
+  Users,
   X,
 } from './AppIcons';
 import {
@@ -49,6 +50,7 @@ import {
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import { useAppLanguage } from '../lib/benchamaI18n';
+import { useAnimatedClose } from '../lib/useAnimatedClose';
 import {
   ATTENDANCE_META,
   getTodayAttendance,
@@ -105,6 +107,13 @@ import {
   formatStarCount,
   getProfileStarCount,
 } from '../lib/benchamaStars';
+import {
+  GROUPS_UPDATED_EVENT,
+  listGroupsForAccount,
+  type DmGroupChat,
+} from '../lib/benchamaGroups';
+import { CreateGroupPage, GroupChatOverlay } from './CreateGroupPage';
+import { DiscoverPeoplePage } from './DiscoverPeoplePage';
 import { DmEditChatPage } from './DmEditChatPage';
 import { DmEmojiModal } from './DmEmojiModal';
 import {
@@ -187,9 +196,19 @@ export function DmTab({
   const [starVersion, setStarVersion] = useState(0);
   const [actionThread, setActionThread] = useState<DmThreadSummary | null>(null);
   const [inboxNotice, setInboxNotice] = useState<string | null>(null);
+  const [showDiscoverPeople, setShowDiscoverPeople] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [groupsVersion, setGroupsVersion] = useState(0);
 
   useEffect(() => {
     return subscribeAccountsUpdated(() => setAccountsVersion((v) => v + 1));
+  }, []);
+
+  useEffect(() => {
+    const onGroups = () => setGroupsVersion((v) => v + 1);
+    window.addEventListener(GROUPS_UPDATED_EVENT, onGroups);
+    return () => window.removeEventListener(GROUPS_UPDATED_EVENT, onGroups);
   }, []);
 
   useEffect(() => {
@@ -227,6 +246,16 @@ export function DmTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account.id, dmVersion]);
 
+  const groups = useMemo<DmGroupChat[]>(() => {
+    return listGroupsForAccount(account.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account.id, groupsVersion]);
+
+  const activeGroup = useMemo(
+    () => (activeGroupId ? groups.find((g) => g.id === activeGroupId) ?? null : null),
+    [groups, activeGroupId]
+  );
+
   const activePeer = initialPeerAccountId
     ? accountsById.get(initialPeerAccountId) ?? null
     : null;
@@ -245,8 +274,26 @@ export function DmTab({
     );
   }
 
+  if (activeGroup) {
+    return (
+      <GroupChatOverlay
+        account={account}
+        group={activeGroup}
+        accountsById={accountsById}
+        onBack={() => setActiveGroupId(null)}
+      />
+    );
+  }
+
+  const totalChatCount = threads.length + groups.length;
+
   return (
-    <PullToRefresh onRefresh={() => setDmVersion((v) => v + 1)}>
+    <PullToRefresh
+      onRefresh={() => {
+        setDmVersion((v) => v + 1);
+        setGroupsVersion((v) => v + 1);
+      }}
+    >
       <ViewportPortal>
         <header
           className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6"
@@ -259,21 +306,33 @@ export function DmTab({
                 {t('ข้อความ', 'Messages')}
               </h1>
               <p className="mt-0.5 text-[13.5px] text-[#5c6d80] tabular-nums">
-                {threads.length > 0
-                  ? t(`${threads.length} แชท`, `${threads.length} chats`)
+                {totalChatCount > 0
+                  ? t(`${totalChatCount} แชท`, `${totalChatCount} chats`)
                   : t('ส่งข้อความส่วนตัว', 'Direct messages')}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={onGoToSearch}
-              aria-label={t('ค้นผู้คน', 'Find people')}
-              title={t('ค้นผู้คน', 'Find people')}
-              className="pointer-events-auto benchama-primary-btn w-[42px] h-[42px] inline-flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
-            >
-              <SearchUicon className="w-4.5 h-4.5" strokeWidth={2.5} />
-            </button>
+            <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowCreateGroup(true)}
+                aria-label={t('สร้างกลุ่ม', 'Create Group')}
+                title={t('สร้างกลุ่ม', 'Create Group')}
+                className="w-[48px] h-[48px] rounded-full bg-white text-[#1e293b] shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(15,23,42,0.09)] ring-1 ring-white/80 hover:bg-[#f8fbff] active:scale-[0.92] transition-all duration-200 inline-flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Users className="w-[21px] h-[21px]" strokeWidth={2.2} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowDiscoverPeople(true)}
+                aria-label={t('ค้นพบผู้คน', 'Discover People')}
+                title={t('ค้นพบผู้คน', 'Discover People')}
+                className="benchama-primary-btn w-[48px] h-[48px] inline-flex items-center justify-center shrink-0 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
+              >
+                <SearchUicon className="w-[21px] h-[21px]" strokeWidth={2.5} />
+              </button>
+            </div>
           </div>
         </header>
       </ViewportPortal>
@@ -282,26 +341,67 @@ export function DmTab({
         className="w-full max-w-[440px] md:max-w-[760px] mx-auto px-5 sm:px-6 pb-28"
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6rem)' }}
       >
-
-        {threads.length === 0 ? (
+        {totalChatCount === 0 ? (
           <div className="min-h-[55vh] flex flex-col items-center justify-center px-6 text-center">
             <span className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
               <Send className="w-7 h-7" strokeWidth={1.8} />
             </span>
             <p className="text-[17px] font-bold text-[#1e293b]">
-              ยังไม่มีข้อความ
+              {t('ยังไม่มีข้อความ', 'No messages yet')}
             </p>
-            <button
-              type="button"
-              onClick={onGoToSearch}
-              className="mt-5 h-[42px] px-6 rounded-full border border-[#d6dfe8] bg-white hover:bg-[#f4f7fb] text-[14px] font-semibold text-[#2b3036] inline-flex items-center gap-2 transition-colors cursor-pointer"
-            >
-              <SearchUicon className="w-4 h-4" strokeWidth={2.4} />
-              <span>{t('ค้นผู้คน', 'Find people')}</span>
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowDiscoverPeople(true)}
+                className="benchama-capsule h-[48px] px-5 text-[14.5px] font-semibold text-[#2b3036] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <SearchUicon className="w-[18px] h-[18px]" strokeWidth={2.4} />
+                <span>{t('ค้นพบผู้คน', 'Discover People')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCreateGroup(true)}
+                className="benchama-capsule h-[48px] px-5 text-[14.5px] font-semibold text-[#2b3036] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Users className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                <span>{t('สร้างกลุ่ม', 'Create Group')}</span>
+              </button>
+            </div>
           </div>
         ) : (
           <ul className="space-y-2.5 benchama-stagger">
+            {groups.map((grp) => {
+              const lastMsg = grp.messages[grp.messages.length - 1];
+              return (
+                <li key={grp.id}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveGroupId(grp.id)}
+                    className="w-full benchama-card animate-benchama-card px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#fcfdff] active:scale-[0.99] transition cursor-pointer"
+                  >
+                    <span className="w-12 h-12 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
+                      <Users className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[15.5px] font-bold text-[#1e293b] truncate">
+                          {grp.name}
+                        </p>
+                        <span className="text-[11.5px] text-[#94a3b8] shrink-0 tabular-nums">
+                          {formatShortTime(lastMsg?.createdAtMs ?? grp.createdAtMs)}
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-[#64748b] truncate mt-0.5">
+                        {lastMsg
+                          ? lastMsg.text
+                          : t(`กลุ่ม · สมาชิก ${grp.memberIds.length} คน`, `Group · ${grp.memberIds.length} members`)}
+                      </p>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+
             {threads.map((thread) => {
               const peer = accountsById.get(thread.peerAccountId);
               if (!peer) return null;
@@ -320,6 +420,29 @@ export function DmTab({
           </ul>
         )}
       </div>
+
+      {showDiscoverPeople && (
+        <DiscoverPeoplePage
+          account={account}
+          onBack={() => setShowDiscoverPeople(false)}
+          onStartChat={(peerId) => {
+            setShowDiscoverPeople(false);
+            onPeerChange(peerId);
+          }}
+        />
+      )}
+
+      {showCreateGroup && (
+        <CreateGroupPage
+          account={account}
+          onBack={() => setShowCreateGroup(false)}
+          onCreated={(created) => {
+            setShowCreateGroup(false);
+            setGroupsVersion((v) => v + 1);
+            setActiveGroupId(created.id);
+          }}
+        />
+      )}
 
       {/* Long-press / ••• Inbox Actions Sheet (Pin up to 3 & Delete/Hide history) */}
       {actionThread && (() => {
@@ -632,6 +755,8 @@ function DmChatOverlay({
   onBack: () => void;
   onOpenPeer: (peerAccountId: string) => void;
 }) {
+  const { t } = useAppLanguage();
+  const { isClosing, triggerClose } = useAnimatedClose(onBack);
   const [text, setText] = useState('');
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<DmFileAttachment | null>(null);
@@ -731,6 +856,41 @@ function DmChatOverlay({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const attachBtnRef = useRef<HTMLButtonElement | null>(null);
   const endOfMessagesRef = useRef<HTMLDivElement | null>(null);
+
+  // Track iOS/mobile visualViewport so header stays locked at top & composer sits flush above keyboard
+  const [viewportBox, setViewportBox] = useState<{
+    top: number;
+    height: number;
+    keyboardOpen: boolean;
+  } | null>(null);
+  const [slideDone, setSlideDone] = useState(false);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlideDone(true), 420);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const keyboardOpen = window.innerHeight - vv.height > 110;
+      setViewportBox({
+        top: Math.max(0, Math.round(vv.offsetTop)),
+        height: Math.round(vv.height),
+        keyboardOpen,
+      });
+    };
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, []);
 
   useEffect(() => {
     const bump = () => setContentVersion((v) => v + 1);
@@ -1115,17 +1275,50 @@ function DmChatOverlay({
   const isDarkTheme = Boolean(
     activePreset?.isDark || (chatTheme.presetId === 'custom' && chatTheme.bgImageDataUrl)
   );
-  const themeBgStyle =
-    chatTheme.presetId === 'custom'
+  const isKeyboardOpen = Boolean(viewportBox?.keyboardOpen);
+
+  // Match document/body background while DM thread is open so no blue bar shows behind the translucent iOS keyboard
+  useEffect(() => {
+    const prevHtmlBg = document.documentElement.style.backgroundColor;
+    const prevBodyBg = document.body?.style.backgroundColor ?? '';
+    const fillBg = isDarkTheme ? '#0f172a' : '#ffffff';
+    document.documentElement.style.backgroundColor = fillBg;
+    if (document.body) {
+      document.body.style.backgroundColor = fillBg;
+    }
+    return () => {
+      document.documentElement.style.backgroundColor = prevHtmlBg;
+      if (document.body) {
+        document.body.style.backgroundColor = prevBodyBg;
+      }
+    };
+  }, [isDarkTheme]);
+
+  const themeBgStyle: React.CSSProperties = {
+    ...(chatTheme.presetId === 'custom'
       ? { backgroundColor: '#0f172a' }
       : activePreset?.bgCss
         ? { backgroundImage: activePreset.bgCss }
-        : undefined;
+        : undefined),
+    ...(viewportBox
+      ? {
+          top: `${viewportBox.top}px`,
+          height: `${viewportBox.height}px`,
+          bottom: 'auto',
+        }
+      : undefined),
+  };
 
   return (
     <ViewportPortal lockScroll>
       <div
-        className={`animate-benchama-slide-right fixed inset-0 z-50 flex flex-col ${
+        className={`${
+          isClosing
+            ? 'animate-benchama-slide-right-exit '
+            : slideDone
+              ? ''
+              : 'animate-benchama-slide-right '
+        }fixed inset-x-0 top-0 bottom-0 z-50 flex flex-col overflow-hidden ${
           activePreset?.bgCss || chatTheme.presetId === 'custom'
             ? ''
             : 'benchama-backdrop'
@@ -1159,16 +1352,16 @@ function DmChatOverlay({
           tabIndex={-1}
         />
 
-        {/* Fixed transparent top bar */}
+        {/* Fixed top profile header locked inside visualViewport column */}
         <header
-          className="fixed top-0 inset-x-0 z-20 pointer-events-none px-5 sm:px-6 pb-2 transition-colors"
+          className="relative z-20 shrink-0 pointer-events-none px-5 sm:px-6 pb-2 transition-colors"
           style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
         >
           <div className="w-full max-w-[720px] mx-auto min-h-[56px] flex items-center gap-2.5">
             <button
               type="button"
-              onClick={onBack}
-              aria-label="กลับหน้ารวมแชท"
+              onClick={triggerClose}
+              aria-label={t('กลับหน้ารวมแชท', 'Back to messages')}
               className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
                   ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
@@ -1225,7 +1418,7 @@ function DmChatOverlay({
                   {peerActiveNow ? (
                     <>
                       <span className="w-1.5 h-1.5 rounded-full bg-[#22c55e] shrink-0" />
-                      <span>กำลังใช้งาน</span>
+                      <span>{t('กำลังใช้งาน', 'Active now')}</span>
                     </>
                   ) : (
                     <span className="truncate">
@@ -1240,7 +1433,7 @@ function DmChatOverlay({
             <button
               type="button"
               onClick={() => setShowThemeSheet(true)}
-              aria-label="แก้ไขแชต"
+              aria-label={t('แก้ไขแชต', 'Chat settings')}
               className={`pointer-events-auto w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 active:scale-[0.94] transition-all cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
                   ? 'bg-slate-900/60 hover:bg-slate-900/80 text-white'
@@ -1254,11 +1447,7 @@ function DmChatOverlay({
 
         {/* Messages stream */}
         <div
-          className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-5"
-          style={{
-            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)',
-            paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.75rem)',
-          }}
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-3"
           onClick={() => {
             if (showAttachSheet) setShowAttachSheet(false);
           }}
@@ -1271,7 +1460,7 @@ function DmChatOverlay({
                     isDarkTheme ? 'text-white/80' : 'text-[#64748b]'
                   }`}
                 >
-                  เริ่มส่งข้อความถึง {peerName}
+                  {t(`เริ่มส่งข้อความถึง ${peerName}`, `Say hi to ${peerName}`)}
                 </p>
               </div>
             ) : (
@@ -1320,41 +1509,7 @@ function DmChatOverlay({
           </div>
         </div>
 
-        {/* Share notice toast (floating above composer capsule) */}
-        {shareNotice && (
-          <div
-            className="fixed inset-x-0 z-[80] px-4 flex justify-center pointer-events-none"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5rem)' }}
-          >
-            <div className="rounded-full bg-[#166534] text-white px-4 py-1.5 text-[13px] font-semibold shadow-lg">
-              {shareNotice}
-            </div>
-          </div>
-        )}
-
-        {/* Error banner (floating above composer capsule) */}
-        {errorMsg && (
-          <div
-            className="fixed inset-x-0 z-[80] px-4 pointer-events-auto"
-            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5rem)' }}
-          >
-            <div
-              role="alert"
-              className="w-full max-w-[720px] mx-auto flex items-center gap-2 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] px-3.5 py-2 text-[13px] text-[#b42318] shadow-md"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span className="flex-1">{errorMsg}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMsg(null)}
-                aria-label="ปิด"
-                className="p-0.5 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Share notice toast and error banner moved inside composer column so they stay anchored above the keyboard */}
 
         {/* + Attach & Share Sheet rendered inside ViewportPortal so messages can NEVER cover or block taps */}
         {showAttachSheet && (
@@ -1390,7 +1545,7 @@ function DmChatOverlay({
                   className="h-11 px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <ImageIcon className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                  <span>รูปภาพ</span>
+                  <span>{t('รูปภาพ', 'Photo')}</span>
                 </button>
                 <button
                   type="button"
@@ -1401,14 +1556,14 @@ function DmChatOverlay({
                   className="h-11 px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#222831] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Paperclip className="w-4 h-4 text-[#64748b] shrink-0" />
-                  <span>แนบไฟล์</span>
+                  <span>{t('แนบไฟล์', 'File')}</span>
                 </button>
               </div>
 
               {/* Row 2: BenchamaID status & star cards */}
               <div className="pt-2.5 border-t border-slate-100">
                 <p className="text-[12px] font-semibold text-[#64748b] mb-2 pl-1">
-                  แชร์สถานะและข้อมูล BenchamaID
+                  {t('แชร์สถานะและข้อมูล BenchamaID', 'Share BenchamaID cards')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1504,12 +1659,42 @@ function DmChatOverlay({
           </ViewportPortal>
         )}
 
-        {/* Floating Frosted-Glass Capsule Composer (NO bottom strip bar) */}
+        {/* Floating Frosted-Glass Capsule Composer anchored flush above keyboard */}
         <div
-          className="fixed bottom-0 inset-x-0 z-30 pointer-events-none px-3.5 sm:px-5"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)' }}
+          className="relative z-30 shrink-0 pointer-events-none px-3.5 sm:px-5 pt-1"
+          style={{
+            paddingBottom: isKeyboardOpen
+              ? '8px'
+              : 'calc(env(safe-area-inset-bottom, 0px) + 0.85rem)',
+          }}
         >
           <div className="w-full max-w-[720px] mx-auto relative pointer-events-auto">
+            {shareNotice && (
+              <div className="absolute bottom-full inset-x-0 mb-2 flex justify-center pointer-events-none">
+                <div className="rounded-full bg-[#166534] text-white px-4 py-1.5 text-[13px] font-semibold shadow-lg">
+                  {shareNotice}
+                </div>
+              </div>
+            )}
+            {errorMsg && (
+              <div className="absolute bottom-full inset-x-0 mb-2 pointer-events-auto">
+                <div
+                  role="alert"
+                  className="w-full flex items-center gap-2 rounded-2xl bg-[#fff1f2] border border-[#fecdd3] px-3.5 py-2 text-[13px] text-[#b42318] shadow-md"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="flex-1">{errorMsg}</span>
+                  <button
+                    type="button"
+                    onClick={() => setErrorMsg(null)}
+                    aria-label={t('ปิด', 'Close')}
+                    className="p-0.5 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Hidden file inputs */}
             <input
               ref={imageInputRef}
@@ -1624,7 +1809,9 @@ function DmChatOverlay({
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={handleComposerKeyDown}
                   rows={1}
-                  placeholder="ส่งข้อความ..."
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  placeholder={t('ส่งข้อความ...', 'Message...')}
                   maxLength={2000}
                   className={`flex-1 min-w-0 max-h-[110px] py-[7px] px-1.5 bg-transparent text-[15px] resize-none focus:outline-none leading-snug ${
                     isDarkTheme
@@ -1939,27 +2126,23 @@ function DmChatOverlay({
 
         {/* Full-screen shared post / task detail view */}
         {openedSharedContent && (
-          <ViewportPortal lockScroll>
-            <div className="fixed inset-0 z-[92] overflow-hidden benchama-backdrop">
-              <SharedContentDetailView
-                kind={openedSharedContent.kind}
-                contentId={openedSharedContent.id}
-                viewerAccount={account}
-                onClose={() => setOpenedSharedContent(null)}
-                onOpenRelated={(nextKind, nextId) =>
-                  setOpenedSharedContent({ kind: nextKind, id: nextId })
-                }
-                onOpenProfile={(target) => {
-                  const resolved =
-                    typeof target === 'string' ? accountsById.get(target) ?? null : target;
-                  if (resolved) {
-                    setOpenedSharedContent(null);
-                    setPreviewProfile(resolved);
-                  }
-                }}
-              />
-            </div>
-          </ViewportPortal>
+          <SharedContentDetailView
+            kind={openedSharedContent.kind}
+            contentId={openedSharedContent.id}
+            viewerAccount={account}
+            onClose={() => setOpenedSharedContent(null)}
+            onOpenRelated={(nextKind, nextId) =>
+              setOpenedSharedContent({ kind: nextKind, id: nextId })
+            }
+            onOpenProfile={(target) => {
+              const resolved =
+                typeof target === 'string' ? accountsById.get(target) ?? null : target;
+              if (resolved) {
+                setOpenedSharedContent(null);
+                setPreviewProfile(resolved);
+              }
+            }}
+          />
         )}
 
         {/* Full-screen Edit Chat Page (•••) completely replaces chat stream */}

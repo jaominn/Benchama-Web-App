@@ -31,6 +31,7 @@ import {
   pushSharedCardToCloud,
   subscribeSharedCardFromCloud,
 } from './benchamaCloudSync';
+import { getProfileStarCount } from './benchamaStars';
 
 export interface PublicCardSnapshot {
   handle: string;
@@ -55,6 +56,8 @@ export interface PublicCardSnapshot {
   badgeType?: AccountBadgeType | 'none' | null;
   grantedBadges?: AccountBadgeType[];
   showBadge?: boolean;
+  accountId?: string;
+  starCount?: number;
   todayStatus: AttendanceStatus | null;
   todayUpdatedAt: string | null;
 }
@@ -220,6 +223,8 @@ export function buildPublicCardSnapshot(
     badgeType: account.profile.badgeType ?? null,
     grantedBadges: getAccountGrantedBadges(account),
     showBadge: account.profile.showBadge ?? true,
+    accountId: account.id,
+    starCount: getProfileStarCount(account.id),
     todayStatus: todayRecord?.status ?? null,
     todayUpdatedAt: todayRecord?.updatedAt ?? null,
   };
@@ -230,8 +235,13 @@ export function snapshotToAccount(snapshot: PublicCardSnapshot): {
   todayRecord: AttendanceRecord | null;
 } {
   const now = new Date().toISOString();
+  const realLocal = findAccountByHandle(snapshot.handle);
+  const resolvedId =
+    snapshot.accountId && /^[a-zA-Z0-9_-]{3,128}$/.test(snapshot.accountId)
+      ? snapshot.accountId
+      : realLocal?.id ?? `shared_${snapshot.handle.toLowerCase()}`;
   const account: BenchamaAccount = {
-    id: `shared_${snapshot.handle.toLowerCase()}`,
+    id: resolvedId,
     username: snapshot.handle.toLowerCase(),
     handle: snapshot.handle,
     salt: '',
@@ -367,6 +377,12 @@ function sanitizeSnapshot(raw: unknown): PublicCardSnapshot | null {
       ? obj.grantedBadges.filter((b): b is AccountBadgeType => isValidBadgeType(b))
       : [],
     showBadge: typeof obj.showBadge === 'boolean' ? obj.showBadge : true,
+    ...(typeof obj.accountId === 'string' && /^[a-zA-Z0-9_-]{3,128}$/.test(obj.accountId)
+      ? { accountId: obj.accountId }
+      : {}),
+    ...(typeof obj.starCount === 'number' && Number.isFinite(obj.starCount)
+      ? { starCount: Math.min(1_000_000, Math.max(0, Math.round(obj.starCount))) }
+      : {}),
     todayStatus,
     todayUpdatedAt:
       todayStatus && typeof obj.todayUpdatedAt === 'string'
@@ -494,12 +510,20 @@ export async function createShareLink(
   shareBg?: ShareBgOptions
 ): Promise<string> {
   const rawSnapshot = buildPublicCardSnapshot(account, todayRecord, shareBg);
-  const compactShareBg =
-    rawSnapshot.shareBgMode === 'custom' && rawSnapshot.shareBgDataUrl
-      ? await compactDataUrlForCloud(rawSnapshot.shareBgDataUrl)
-      : null;
+  const [compactAvatar, compactCardBg, compactCardBackBg, compactShareBg] =
+    await Promise.all([
+      compactDataUrlForCloud(rawSnapshot.avatarDataUrl, 160_000),
+      compactDataUrlForCloud(rawSnapshot.cardBgDataUrl, 220_000),
+      compactDataUrlForCloud(rawSnapshot.cardBackBgDataUrl, 220_000),
+      rawSnapshot.shareBgMode === 'custom' && rawSnapshot.shareBgDataUrl
+        ? compactDataUrlForCloud(rawSnapshot.shareBgDataUrl, 200_000)
+        : Promise.resolve(null),
+    ]);
   const snapshot: PublicCardSnapshot = {
     ...rawSnapshot,
+    avatarDataUrl: compactAvatar,
+    cardBgDataUrl: compactCardBg,
+    cardBackBgDataUrl: compactCardBackBg,
     shareBgDataUrl: compactShareBg,
   };
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
@@ -552,6 +576,8 @@ export async function createShareLink(
     badgeType: snapshot.badgeType ?? null,
     grantedBadges: snapshot.grantedBadges ?? [],
     showBadge: snapshot.showBadge ?? true,
+    ...(snapshot.accountId ? { accountId: snapshot.accountId } : {}),
+    ...(typeof snapshot.starCount === 'number' ? { starCount: snapshot.starCount } : {}),
     todayStatus: snapshot.todayStatus,
     todayUpdatedAt: snapshot.todayUpdatedAt,
   };
