@@ -10,11 +10,11 @@ import {
 import { SkeletonCard } from './Skeleton';
 import {
   Bookmark,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Heart,
   ImagePlus,
-  MessageCircle,
   MoreHorizontal,
   Newspaper,
   Play,
@@ -29,17 +29,31 @@ import {
   formatClassLabel,
   getAccountGrantedBadges,
   hasAnyBadge,
+  isModeratorDeleteAccount,
   listAllAccounts,
   OFFICIAL_SYSTEM_HANDLES,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import {
+  deleteTask,
   formatThaiDateTimeShort,
+  incrementTaskShareCount,
+  isTaskVisibleToRoom,
   listTasks,
+  toggleTaskCompletion,
+  toggleTaskReaction,
   type AttendanceRecord,
 } from '../lib/benchamaData';
-import { listPosts, type DiscussionPost } from '../lib/benchamaDiscussion';
+import {
+  deletePost,
+  incrementPostShareCount,
+  listPosts,
+  togglePostReaction,
+  votePostPoll,
+  type DiscussionPost,
+} from '../lib/benchamaDiscussion';
+import type { DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import {
@@ -84,7 +98,13 @@ import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
 import { stripRichTextTags } from './RichTextTools';
 import { SharedContentDetailView } from './SharedContentDetailView';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { SearchUicon } from './Uicons';
+import {
+  UnifiedKnowledgeCard,
+  UnifiedPostCard,
+  UnifiedTaskCard,
+} from './UnifiedFeedCards';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -528,9 +548,23 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
     kind: 'post' | 'task';
     id: string;
   } | null>(null);
+  const [shareState, setShareState] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+    card: DmSharedCard;
+  } | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
   const [visibleFeedCount, setVisibleFeedCount] = useState(FEED_BATCH_SIZE);
   const [loadingMoreNews, setLoadingMoreNews] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const canModDelete = isModeratorDeleteAccount(account.handle);
+  const isCampAccount =
+    account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
+    account.username.trim().toLowerCase().replace(/^@+/, '') === 'camp';
+  const viewerSyncCode = useMemo(
+    () => formatBaseRoomSyncCode(account.profile, account.handle),
+    [account.profile, account.handle]
+  );
 
   useEffect(() => {
     setScrollMaskOverride({ start: '10.05rem', end: '11.6rem' });
@@ -623,9 +657,19 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       if (councilNews[i]) interleavedNews.push(councilNews[i]);
     }
 
+    const accountsByHandle = new Map(
+      accounts.map((u) => [u.handle.toLowerCase(), u])
+    );
+    const tasksById = new Map(tasks.map((tk) => [tk.id, tk]));
+    const visibleTasks = tasks.filter((tk) =>
+      isTaskVisibleToRoom(tk, account.id, viewerSyncCode)
+    );
+
     return {
       accounts,
       accountsById,
+      accountsByHandle,
+      tasksById,
       officialSchool,
       officialCouncil,
       officialPr,
@@ -635,14 +679,14 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
       exams,
       community,
       posts: sortedPosts,
-      tasks,
+      tasks: visibleTasks,
       prNews,
       schoolNews,
       councilNews,
       news: interleavedNews,
       suggestedUsers,
     };
-  }, [account.id, version]);
+  }, [account.id, viewerSyncCode, version]);
 
   // Build rich interleaved discovery stream from content sources (no scattered profile cards)
   const discoveryStream = useMemo<DiscoveryFeedEntry[]>(() => {
@@ -1223,143 +1267,71 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                         const k = entry.item;
                         const saved = isInCollection(account.id, 'knowledge', k.id);
                         const liked = k.likedBy.includes(account.id);
+                        const kAuthor =
+                          data.accountsById.get(k.authorAccountId) ??
+                          data.accountsByHandle.get(k.authorHandle.toLowerCase()) ??
+                          null;
+                        const canDelete = k.authorAccountId === account.id || isCampAccount;
                         return (
-                          <article className="benchama-card !rounded-[22px] p-3.5 sm:p-4 space-y-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setOpenedKnowledge(k)}
-                              className="w-full text-left space-y-1.5 cursor-pointer"
-                            >
-                              <p
-                                className={`text-[11px] font-bold flex items-center gap-1 ${
-                                  k.category === 'camp'
-                                    ? 'text-[var(--app-accent)]'
-                                    : k.category === 'exam'
-                                      ? 'text-[#7c3aed]'
-                                      : 'text-[#059669]'
-                                }`}
-                              >
-                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {k.category === 'camp'
-                                    ? 'คลังค่าย'
-                                    : k.category === 'exam'
-                                      ? 'คลังข้อสอบ'
-                                      : 'จากชุมชน'}
-                                </span>
-                              </p>
-                              <h3 className="text-[14px] sm:text-[15px] font-bold text-[#1e293b] leading-snug line-clamp-2">
-                                {k.title}
-                              </h3>
-                              <p className="text-[12px] sm:text-[12.5px] text-[#475569] leading-relaxed line-clamp-3">
-                                {k.description}
-                              </p>
-                              {k.tags.length > 0 && (
-                                <div className="flex flex-wrap gap-1 pt-0.5">
-                                  {k.tags.slice(0, 3).map((tag) => (
-                                    <span
-                                      key={tag}
-                                      className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[10.5px] font-semibold"
-                                    >
-                                      #{tag}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </button>
-                            <div className="flex items-center gap-1.5 pt-0.5">
-                              <button
-                                type="button"
-                                onClick={() => toggleKnowledgeLike(k.id, account.id)}
-                                className={`h-8 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer benchama-press ${
-                                  liked
-                                    ? 'bg-rose-50 text-rose-600'
-                                    : 'bg-[#f1f5f9] text-[#475569]'
-                                }`}
-                              >
-                                <Heart className="w-3.5 h-3.5" />
-                                <span>{k.likedBy.length}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => toggleCollection(account.id, 'knowledge', k.id)}
-                                className={`h-8 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 cursor-pointer benchama-press ${
-                                  saved
-                                    ? 'bg-[#eef5ff] text-[var(--app-accent)]'
-                                    : 'bg-[#f1f5f9] text-[#475569]'
-                                }`}
-                              >
-                                <Bookmark className="w-3.5 h-3.5" />
-                                <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
-                              </button>
-                            </div>
-                          </article>
+                          <UnifiedKnowledgeCard
+                            item={k}
+                            author={kAuthor}
+                            liked={liked}
+                            saved={saved}
+                            canDelete={canDelete}
+                            onOpenDetail={() => setOpenedKnowledge(k)}
+                            onOpenProfile={(target) => openProfile(target)}
+                            onToggleLike={() => toggleKnowledgeLike(k.id, account.id)}
+                            onToggleSave={() => toggleCollection(account.id, 'knowledge', k.id)}
+                            onDelete={() => {
+                              deleteKnowledgeItem(k.id);
+                              setVersion((v) => v + 1);
+                            }}
+                            onOpenImages={(imgs, idx) =>
+                              setLightbox({ images: imgs, index: idx })
+                            }
+                          />
                         );
                       }
 
                       const p = entry.item;
-                      const author = entry.author;
-                      const authorName =
-                        author?.profile.displayName || author?.handle || 'ผู้ใช้ Benchama';
-                      const plain = stripRichTextTags(p.text).trim() || 'โพสต์รูปภาพ/ไฟล์';
+                      const author = entry.author ?? data.accountsById.get(p.createdByAccountId) ?? null;
+                      const attachedTask = p.attachedTaskId
+                        ? data.tasksById.get(p.attachedTaskId) ?? null
+                        : null;
+                      const isPostOwner = p.createdByAccountId === account.id;
                       return (
-                        <article className="benchama-card !rounded-[22px] p-3.5 sm:p-4 space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => author && openProfile(author)}
-                            className="flex items-center gap-2 min-w-0 w-full cursor-pointer"
-                          >
-                            <div className="w-8 h-8 rounded-full bg-[#eef5ff] flex items-center justify-center overflow-hidden shrink-0">
-                              {author?.profile.avatarDataUrl ? (
-                                <img
-                                  src={author.profile.avatarDataUrl}
-                                  alt={authorName}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <User className="w-4 h-4 text-[var(--app-accent)]" />
-                              )}
-                            </div>
-                            <div className="min-w-0 text-left">
-                              <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                                <span className="truncate">{authorName}</span>
-                                {author && (
-                                  <VerifiedBadge handle={author.handle} className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                              </p>
-                              <p className="text-[10.5px] text-[#64748b] truncate">
-                                {formatThaiDateTimeShort(p.createdAt)}
-                              </p>
-                            </div>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDetailTarget({ kind: 'post', id: p.id })}
-                            className="w-full text-left space-y-2 cursor-pointer"
-                          >
-                            <p className="text-[13px] text-[#1e293b] leading-relaxed line-clamp-3">
-                              {plain}
-                            </p>
-                            {p.imageDataUrl && (
-                              <img
-                                src={p.imageDataUrl}
-                                alt="ภาพประกอบโพสต์"
-                                loading="lazy"
-                                className="w-full h-auto max-h-[260px] rounded-2xl object-cover bg-slate-100"
-                              />
-                            )}
-                            <div className="flex items-center gap-3 text-[11.5px] text-[#64748b] pt-0.5">
-                              <span className="inline-flex items-center gap-1">
-                                <Heart className="w-3.5 h-3.5" />
-                                {(p.reactions ?? []).length}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                {p.comments.length}
-                              </span>
-                            </div>
-                          </button>
-                        </article>
+                        <UnifiedPostCard
+                          post={p}
+                          author={author}
+                          viewerAccount={account}
+                          accountsMap={data.accountsById}
+                          attachedTask={attachedTask}
+                          canDelete={isPostOwner || canModDelete}
+                          onOpenDetail={() => setDetailTarget({ kind: 'post', id: p.id })}
+                          onOpenProfile={(target) => openProfile(target)}
+                          onOpenTaskDetail={(taskId) =>
+                            setDetailTarget({ kind: 'task', id: taskId })
+                          }
+                          onToggleLike={() => {
+                            togglePostReaction(p.id, account.id);
+                            setVersion((v) => v + 1);
+                          }}
+                          onVotePoll={(optionId) => {
+                            votePostPoll(p.id, optionId, account.id);
+                            setVersion((v) => v + 1);
+                          }}
+                          onShare={(card) =>
+                            setShareState({ kind: 'post', id: p.id, card })
+                          }
+                          onOpenImage={(url) =>
+                            setLightbox({ images: [url], index: 0 })
+                          }
+                          onDelete={() => {
+                            deletePost(p.id, account.id, canModDelete);
+                            setVersion((v) => v + 1);
+                          }}
+                        />
                       );
                     }}
                   />
@@ -1472,88 +1444,170 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
             )}
 
             {results.camps.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-[13px] font-bold text-[#5f7690] px-1">
+              <div className="space-y-3">
+                <p className="text-[14px] font-bold text-[#5f7690] px-1">
                   คลังค่าย ({results.camps.length})
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-                {results.camps.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setOpenedKnowledge(c)}
-                    className="w-full benchama-card p-4 text-left hover:bg-[#f8fbff] cursor-pointer"
-                  >
-                    <p className="text-[14.5px] font-bold text-[#1e293b] truncate">{c.title}</p>
-                    <p className="text-[12.5px] text-[#64748b] line-clamp-2 mt-0.5">{c.description}</p>
-                  </button>
-                ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+                  {results.camps.map((c) => {
+                    const kAuthor =
+                      data.accountsById.get(c.authorAccountId) ??
+                      data.accountsByHandle.get(c.authorHandle.toLowerCase()) ??
+                      null;
+                    return (
+                      <UnifiedKnowledgeCard
+                        key={c.id}
+                        item={c}
+                        author={kAuthor}
+                        liked={c.likedBy.includes(account.id)}
+                        saved={isInCollection(account.id, 'knowledge', c.id)}
+                        canDelete={c.authorAccountId === account.id || isCampAccount}
+                        onOpenDetail={() => setOpenedKnowledge(c)}
+                        onOpenProfile={(target) => openProfile(target)}
+                        onToggleLike={() => toggleKnowledgeLike(c.id, account.id)}
+                        onToggleSave={() => toggleCollection(account.id, 'knowledge', c.id)}
+                        onDelete={() => {
+                          deleteKnowledgeItem(c.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onOpenImages={(imgs, idx) =>
+                          setLightbox({ images: imgs, index: idx })
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
 
             {results.exams.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-[13px] font-bold text-[#5f7690] px-1">
+              <div className="space-y-3">
+                <p className="text-[14px] font-bold text-[#5f7690] px-1">
                   คลังข้อสอบ ({results.exams.length})
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-                {results.exams.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setOpenedKnowledge(c)}
-                    className="w-full benchama-card p-4 text-left hover:bg-[#f8fbff] cursor-pointer"
-                  >
-                    <p className="text-[14.5px] font-bold text-[#1e293b] truncate">{c.title}</p>
-                    <p className="text-[12.5px] text-[#64748b] line-clamp-2 mt-0.5">{c.description}</p>
-                  </button>
-                ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+                  {results.exams.map((c) => {
+                    const kAuthor =
+                      data.accountsById.get(c.authorAccountId) ??
+                      data.accountsByHandle.get(c.authorHandle.toLowerCase()) ??
+                      null;
+                    return (
+                      <UnifiedKnowledgeCard
+                        key={c.id}
+                        item={c}
+                        author={kAuthor}
+                        liked={c.likedBy.includes(account.id)}
+                        saved={isInCollection(account.id, 'knowledge', c.id)}
+                        canDelete={c.authorAccountId === account.id || isCampAccount}
+                        onOpenDetail={() => setOpenedKnowledge(c)}
+                        onOpenProfile={(target) => openProfile(target)}
+                        onToggleLike={() => toggleKnowledgeLike(c.id, account.id)}
+                        onToggleSave={() => toggleCollection(account.id, 'knowledge', c.id)}
+                        onDelete={() => {
+                          deleteKnowledgeItem(c.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onOpenImages={(imgs, idx) =>
+                          setLightbox({ images: imgs, index: idx })
+                        }
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
 
             {results.posts.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-[13px] font-bold text-[#5f7690] px-1">
+              <div className="space-y-3">
+                <p className="text-[14px] font-bold text-[#5f7690] px-1">
                   โพสต์ ({results.posts.length})
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-                {results.posts.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setDetailTarget({ kind: 'post', id: p.id })}
-                    className="w-full benchama-card p-4 text-left hover:bg-[#f8fbff] cursor-pointer"
-                  >
-                    <p className="text-[14px] font-semibold text-[#1e293b] line-clamp-2">
-                      {stripRichTextTags(p.text).trim() || 'โพสต์รูปภาพ/ไฟล์'}
-                    </p>
-                  </button>
-                ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+                  {results.posts.map((p) => {
+                    const author = data.accountsById.get(p.createdByAccountId) ?? null;
+                    const attachedTask = p.attachedTaskId
+                      ? data.tasksById.get(p.attachedTaskId) ?? null
+                      : null;
+                    const isPostOwner = p.createdByAccountId === account.id;
+                    return (
+                      <UnifiedPostCard
+                        key={p.id}
+                        post={p}
+                        author={author}
+                        viewerAccount={account}
+                        accountsMap={data.accountsById}
+                        attachedTask={attachedTask}
+                        canDelete={isPostOwner || canModDelete}
+                        onOpenDetail={() => setDetailTarget({ kind: 'post', id: p.id })}
+                        onOpenProfile={(target) => openProfile(target)}
+                        onOpenTaskDetail={(taskId) =>
+                          setDetailTarget({ kind: 'task', id: taskId })
+                        }
+                        onToggleLike={() => {
+                          togglePostReaction(p.id, account.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onVotePoll={(optionId) => {
+                          votePostPoll(p.id, optionId, account.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onShare={(card) =>
+                          setShareState({ kind: 'post', id: p.id, card })
+                        }
+                        onOpenImage={(url) =>
+                          setLightbox({ images: [url], index: 0 })
+                        }
+                        onDelete={() => {
+                          deletePost(p.id, account.id, canModDelete);
+                          setVersion((v) => v + 1);
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
 
             {results.tasks.length > 0 && (
-              <div className="space-y-2.5">
-                <p className="text-[13px] font-bold text-[#5f7690] px-1">
+              <div className="space-y-3">
+                <p className="text-[14px] font-bold text-[#5f7690] px-1">
                   งานที่แชร์ร่วมกัน ({results.tasks.length})
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-                {results.tasks.map((tk) => (
-                  <button
-                    key={tk.id}
-                    type="button"
-                    onClick={() => setDetailTarget({ kind: 'task', id: tk.id })}
-                    className="w-full benchama-card p-4 text-left hover:bg-[#f8fbff] cursor-pointer"
-                  >
-                    <p className="text-[14.5px] font-bold text-[#1e293b] truncate">{tk.title}</p>
-                    {tk.subject && (
-                      <p className="text-[12px] text-[#64748b] mt-0.5">{tk.subject}</p>
-                    )}
-                  </button>
-                ))}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+                  {results.tasks.map((tk) => {
+                    const creator = data.accountsById.get(tk.createdByAccountId) ?? null;
+                    const isTaskOwner = tk.createdByAccountId === account.id;
+                    return (
+                      <UnifiedTaskCard
+                        key={tk.id}
+                        task={tk}
+                        creator={creator}
+                        viewerAccount={account}
+                        accountsMap={data.accountsById}
+                        canDelete={isTaskOwner || canModDelete}
+                        onOpenDetail={() => setDetailTarget({ kind: 'task', id: tk.id })}
+                        onOpenProfile={(target) => openProfile(target)}
+                        onToggleLike={() => {
+                          toggleTaskReaction(tk.id, account.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onToggleDone={() => {
+                          toggleTaskCompletion(tk.id, account.id);
+                          setVersion((v) => v + 1);
+                        }}
+                        onShare={(card) =>
+                          setShareState({ kind: 'task', id: tk.id, card })
+                        }
+                        onOpenImage={(url) =>
+                          setLightbox({ images: [url], index: 0 })
+                        }
+                        onDelete={() => {
+                          deleteTask(tk.id, account.id, canModDelete);
+                          setVersion((v) => v + 1);
+                        }}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1887,6 +1941,87 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                 </a>
               )}
             </div>
+          </div>
+        </ViewportPortal>
+      )}
+      {shareState && (
+        <ShareToDmPickerModal
+          currentAccount={account}
+          sharedCard={shareState.card}
+          title={shareState.kind === 'post' ? 'แชร์โพสต์ไปยังข้อความ' : 'แชร์งานไปยังข้อความ'}
+          onClose={() => setShareState(null)}
+          onSent={() => {
+            if (shareState.kind === 'post') {
+              incrementPostShareCount(shareState.id);
+            } else {
+              incrementTaskShareCount(shareState.id);
+            }
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+      {lightbox && (
+        <ViewportPortal lockScroll>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ดูรูปภาพขนาดใหญ่"
+            onClick={() => setLightbox(null)}
+            className="fixed inset-0 z-[120] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              aria-label="ปิดรูปภาพ"
+              className="fixed top-5 right-5 z-20 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            {lightbox.images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index:
+                              (prev.index - 1 + prev.images.length) %
+                              prev.images.length,
+                          }
+                        : null
+                    );
+                  }}
+                  aria-label="รูปก่อนหน้า"
+                  className="fixed left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightbox((prev) =>
+                      prev
+                        ? { ...prev, index: (prev.index + 1) % prev.images.length }
+                        : null
+                    );
+                  }}
+                  aria-label="รูปถัดไป"
+                  className="fixed right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+            <img
+              src={lightbox.images[lightbox.index]}
+              alt="รูปภาพขนาดใหญ่"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[85dvh] rounded-2xl object-contain shadow-2xl"
+            />
           </div>
         </ViewportPortal>
       )}

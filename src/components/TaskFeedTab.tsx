@@ -4,12 +4,7 @@ import {
   Check,
   Globe,
   ImagePlus,
-  MessageCircle,
-  MoreHorizontal,
-  Pencil,
   Plus,
-  Share2,
-  Trash2,
   User,
   Users,
   X,
@@ -28,7 +23,6 @@ import { useAppLanguage } from '../lib/benchamaI18n';
 import {
   createTask,
   deleteTask,
-  formatThaiDateFromKey,
   formatThaiDateTimeShort,
   getTodayDateKey,
   incrementTaskShareCount,
@@ -39,19 +33,19 @@ import {
   updateTask,
   type TaskItem,
 } from '../lib/benchamaData';
-import { buildTaskDmCard, type DmSharedCard } from '../lib/benchamaDm';
+import type { DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { DiscussionFeedView } from './DiscussionFeedView';
-import { HeartLikeControl } from './EmojiReactionBar';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { sendMentionNotifications } from './MentionTools';
-import { RichTextEditor, TruncatableRichText } from './RichTextTools';
+import { RichTextEditor } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { TaskCalendarView } from './TaskCalendarView';
+import { UnifiedTaskCard } from './UnifiedFeedCards';
 
 interface TaskFeedTabProps {
   account: BenchamaAccount;
@@ -70,7 +64,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const [accountsVersion, setAccountsVersion] = useState(0);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
   const [isComposePostOpen, setIsComposePostOpen] = useState(false);
   const [inspectTaskId, setInspectTaskId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<{
@@ -155,7 +148,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   };
 
   const openEditModal = (task: TaskItem) => {
-    setOpenMenuTaskId(null);
     setEditingTaskId(task.id);
     setTitle(task.title);
     setSubject(task.subject);
@@ -248,7 +240,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
   const canModDelete = isModeratorDeleteAccount(account.handle);
 
   const handleDeleteTask = (taskId: string) => {
-    setOpenMenuTaskId(null);
     setTasks(deleteTask(taskId, account.id, canModDelete));
     if (inspectTaskId === taskId) {
       setInspectTaskId(null);
@@ -376,279 +367,29 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
       ) : (
         <div className="max-w-[720px] mx-auto space-y-4 benchama-stagger">
           {visibleTasks.map((task) => {
-            const creator = accountsMap.get(task.createdByAccountId);
-            const creatorName =
-              creator?.profile.displayName || creator?.handle || 'ผู้ใช้';
-            const isDoneByMe = task.completions.some(
-              (c) => c.accountId === account.id
-            );
+            const creator = accountsMap.get(task.createdByAccountId) ?? null;
             const isOwner = task.createdByAccountId === account.id;
-            const previewCompletions = task.completions.slice(0, 3);
-            const commentCount = task.comments?.length ?? 0;
-            const shareCount = task.shareCount ?? 0;
 
             return (
-              <article
+              <UnifiedTaskCard
                 key={task.id}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement | null;
-                  if (
-                    target?.closest(
-                      'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
-                    )
-                  ) {
-                    return;
-                  }
-                  const sel = window.getSelection();
-                  if (sel && sel.type === 'Range' && sel.toString().length > 0) {
-                    return;
-                  }
-                  setDetailTarget({ kind: 'task', id: task.id });
-                }}
-                className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 sm:py-5 cursor-pointer"
-              >
-                {/* Author avatar + name + soft blue subject & due-date tags */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => openProfile(creator ?? task.createdByAccountId)}
-                      aria-label={`ดูโปรไฟล์ ${creatorName}`}
-                      className="w-11 h-11 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:ring-2 hover:ring-[var(--app-accent-soft)] transition-all"
-                    >
-                      {creator?.profile.avatarDataUrl ? (
-                        <img
-                          src={creator.profile.avatarDataUrl}
-                          alt={creatorName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-5 h-5 text-[#5c6d80]" />
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => openProfile(creator ?? task.createdByAccountId)}
-                        className="text-[15px] font-semibold text-[#7c8c9e] hover:text-[var(--app-accent)] hover:underline underline-offset-2 leading-snug cursor-pointer text-left inline-flex items-center gap-1 max-w-full min-w-0"
-                      >
-                        <span className="truncate">{creatorName}</span>
-                        <VerifiedBadge
-                          handle={creator?.handle}
-                          className="w-[14px] h-[14px]"
-                        />
-                      </button>
-                      {(task.subject.trim() || task.dueDate || task.isPublic) && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          {task.subject.trim() && (
-                            <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium">
-                              {task.subject}
-                            </span>
-                          )}
-                          {task.dueDate && (
-                            <span className="px-3 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[13px] font-medium tabular-nums">
-                              {formatThaiDateFromKey(task.dueDate)}
-                            </span>
-                          )}
-                          {task.isPublic && (
-                            <span
-                              title="สาธารณะ"
-                              aria-label="สาธารณะ"
-                              className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#ecfdf5] text-[#047857]"
-                            >
-                              <Globe className="w-3.5 h-3.5" />
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {(isOwner || canModDelete) && (
-                    <div className="relative shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenMenuTaskId((prev) =>
-                            prev === task.id ? null : task.id
-                          )
-                        }
-                        aria-label={`จัดการงาน ${task.title}`}
-                        aria-expanded={openMenuTaskId === task.id}
-                        className="w-9 h-9 -mr-1.5 -mt-1 rounded-full flex items-center justify-center text-[#8492a2] hover:text-[#2b3036] hover:bg-slate-100 transition-colors cursor-pointer"
-                      >
-                        <MoreHorizontal className="w-[19px] h-[19px]" />
-                      </button>
-
-                      {openMenuTaskId === task.id && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-30"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuTaskId(null);
-                            }}
-                          />
-                          <div
-                            role="menu"
-                            className="animate-benchama-modal origin-top-right absolute right-0 top-9 z-40 min-w-[148px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
-                          >
-                            {isOwner && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => openEditModal(task)}
-                                className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-4 h-4 text-[#5f7690]" />
-                                <span>แก้ไข</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => handleDeleteTask(task.id)}
-                              className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              <span>ลบทิ้ง</span>
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <h2 className="mt-3.5 text-[18px] leading-snug font-bold text-[#2b3036] break-words">
-                  {task.title}
-                </h2>
-
-                {task.description && (
-                  <TruncatableRichText
-                    text={task.description}
-                    accountsMap={accountsMap}
-                    className="mt-1.5 text-[14.5px] text-[#4b5b6c]"
-                    onSeeMore={() => setDetailTarget({ kind: 'task', id: task.id })}
-                  />
-                )}
-
-                {task.imageDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxImage(task.imageDataUrl ?? null)}
-                    className="mt-3 block w-full overflow-hidden rounded-2xl bg-[#f4f7fb] cursor-pointer"
-                  >
-                    <img
-                      src={task.imageDataUrl}
-                      alt={`รูปภาพประกอบงาน ${task.title}`}
-                      className="w-full max-h-[260px] object-cover hover:scale-[1.01] transition-transform"
-                    />
-                  </button>
-                )}
-
-                {task.editedAt && (
-                  <p className="mt-2.5 text-[12px] text-[#8492a2]">แก้ไขแล้ว</p>
-                )}
-
-                {/* Single footer row: 1st heart, 2nd icon-only tick, 3rd comment, 4th share | completed count */}
-                <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <HeartLikeControl
-                      currentAccountId={account.id}
-                      reactions={task.reactions}
-                      accountsMap={accountsMap}
-                      ownerAccountId={task.createdByAccountId}
-                      onToggleLike={() => handleTaskReact(task.id)}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleDone(task.id)}
-                      aria-pressed={isDoneByMe}
-                      aria-label={isDoneByMe ? 'ยกเลิกติ๊กว่าทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
-                      title={isDoneByMe ? 'ทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
-                      className={`w-[40px] h-[40px] rounded-full inline-flex items-center justify-center transition-all duration-150 active:scale-[0.92] shrink-0 cursor-pointer ${
-                        isDoneByMe
-                          ? 'bg-[#16a34a] text-white shadow-[0_3px_10px_rgba(22,163,74,0.25)]'
-                          : 'bg-[#eef5ff] hover:bg-[#e1eeff] text-[#1477ff]'
-                      }`}
-                    >
-                      <Check className="w-[18px] h-[18px]" strokeWidth={2.8} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setDetailTarget({ kind: 'task', id: task.id })}
-                      aria-label={
-                        commentCount > 0 ? `ความคิดเห็น ${commentCount}` : 'ความคิดเห็น'
-                      }
-                      className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                    >
-                      <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
-                      {commentCount > 0 && <span>{commentCount}</span>}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const card = buildTaskDmCard({
-                          taskId: task.id,
-                          authorAccountId: task.createdByAccountId,
-                          authorName: creatorName,
-                          authorHandle: creator?.handle || 'user',
-                          title: task.title,
-                          subject: task.subject,
-                          description: task.description,
-                          assignedDate: task.assignedDate,
-                          dueDate: task.dueDate,
-                        });
-                        setShareTaskState({ taskId: task.id, card });
-                      }}
-                      aria-label={
-                        shareCount > 0 ? `แชร์งาน (${shareCount})` : 'แชร์งาน'
-                      }
-                      className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                    >
-                      <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
-                      {shareCount > 0 && <span>{shareCount}</span>}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setInspectTaskId(task.id)}
-                    className="h-[40px] px-2.5 rounded-full hover:bg-slate-100 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#4e6073] transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
-                  >
-                    {previewCompletions.length > 0 ? (
-                      <span className="flex -space-x-2">
-                        {previewCompletions.map((c) => {
-                          const user = accountsMap.get(c.accountId);
-                          return (
-                            <span
-                              key={c.accountId}
-                              className="w-6 h-6 rounded-full bg-[#eef5ff] border-2 border-white flex items-center justify-center overflow-hidden shrink-0"
-                            >
-                              {user?.profile.avatarDataUrl ? (
-                                <img
-                                  src={user.profile.avatarDataUrl}
-                                  alt={user.profile.displayName || user.handle}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <User className="w-3.5 h-3.5 text-[#5a9fff]" />
-                              )}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    ) : (
-                      <Users className="w-4 h-4 text-[#7c8c9e]" />
-                    )}
-                    <span>ทำแล้ว {task.completions.length} คน</span>
-                  </button>
-                </div>
-              </article>
+                task={task}
+                creator={creator}
+                viewerAccount={account}
+                accountsMap={accountsMap}
+                canEdit={isOwner}
+                canDelete={isOwner || canModDelete}
+                onOpenDetail={() => setDetailTarget({ kind: 'task', id: task.id })}
+                onOpenProfile={(target) => openProfile(target)}
+                onToggleLike={() => handleTaskReact(task.id)}
+                onToggleDone={() => handleToggleDone(task.id)}
+                onShare={(card) => setShareTaskState({ taskId: task.id, card })}
+                onInspectCompletions={() => setInspectTaskId(task.id)}
+                onOpenImage={(url) => setLightboxImage(url)}
+                onEdit={() => openEditModal(task)}
+                onDelete={() => handleDeleteTask(task.id)}
+                className="animate-benchama-card sm:px-6"
+              />
             );
           })}
         </div>

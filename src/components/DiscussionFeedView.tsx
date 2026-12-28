@@ -2,47 +2,32 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import {
   AlertCircle,
   ClipboardList,
-  Download,
   FileText,
   IdCard,
   ImagePlus,
   List,
   MessageCircle,
-  MoreHorizontal,
   Paperclip,
-  Pencil,
   Plus,
-  Share2,
   Star,
   Trash2,
   User,
   X,
 } from './AppIcons';
-import { DmSharedCardBubble } from './DmSharedCardView';
-import { HeartLikeControl } from './EmojiReactionBar';
 import { sendMentionNotifications } from './MentionTools';
-import { RichTextEditor, TruncatableRichText } from './RichTextTools';
+import { RichTextEditor } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { ShareToDmPickerModal } from './ShareToDmPickerModal';
-import { VerifiedBadge } from './VerifiedBadge';
+import { UnifiedPostCard } from './UnifiedFeedCards';
 import { ViewportPortal } from './ViewportPortal';
 import {
   isModeratorDeleteAccount,
   resizeImageFileToDataUrl,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
-import {
-  formatThaiDateFromKey,
-  formatThaiDateTimeShort,
-  type TaskItem,
-} from '../lib/benchamaData';
-import {
-  buildPostDmCard,
-  buildProfileDmCard,
-  buildStarsDmCard,
-  type DmSharedCard,
-} from '../lib/benchamaDm';
+import { type TaskItem } from '../lib/benchamaData';
+import type { DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   createPost,
@@ -88,7 +73,6 @@ export function DiscussionFeedView({
   } | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
-  const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
   // Compose / Edit modal state
@@ -271,12 +255,10 @@ export function DiscussionFeedView({
   const canModDelete = isModeratorDeleteAccount(account.handle);
 
   const handleDeletePost = (postId: string) => {
-    setOpenMenuPostId(null);
     setPosts(deletePost(postId, account.id, canModDelete));
   };
 
   const handleStartEditPost = (post: DiscussionPost) => {
-    setOpenMenuPostId(null);
     setEditingPostId(post.id);
     setPostText(post.text);
     setPostImage(post.imageDataUrl);
@@ -356,350 +338,39 @@ export function DiscussionFeedView({
       ) : (
         <div className="max-w-[720px] mx-auto space-y-4 benchama-stagger">
           {posts.map((post) => {
-          const author = accountsMap.get(post.createdByAccountId);
-          const authorName =
-            author?.profile.displayName || author?.handle || 'ผู้ใช้';
-          const isOwner = post.createdByAccountId === account.id;
-          const attachedTask = post.attachedTaskId
-            ? tasksMap.get(post.attachedTaskId) ?? null
-            : null;
-          const shareCount = post.shareCount ?? 0;
+            const author = accountsMap.get(post.createdByAccountId) ?? null;
+            const isOwner = post.createdByAccountId === account.id;
+            const attachedTask = post.attachedTaskId
+              ? tasksMap.get(post.attachedTaskId) ?? null
+              : null;
 
-          return (
-            <article
-              key={post.id}
-              onClick={(e) => {
-                const target = e.target as HTMLElement | null;
-                if (
-                  target?.closest(
-                    'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
-                  )
-                ) {
-                  return;
+            return (
+              <UnifiedPostCard
+                key={post.id}
+                post={post}
+                author={author}
+                viewerAccount={account}
+                accountsMap={accountsMap}
+                attachedTask={attachedTask}
+                canEdit={isOwner}
+                canDelete={isOwner || canModDelete}
+                onOpenDetail={() => setDetailTarget({ kind: 'post', id: post.id })}
+                onOpenProfile={(target) => openProfile(target)}
+                onOpenTaskDetail={(taskId) =>
+                  setDetailTarget({ kind: 'task', id: taskId })
                 }
-                const sel = window.getSelection();
-                if (sel && sel.type === 'Range' && sel.toString().length > 0) {
-                  return;
+                onToggleLike={() => handleReact(post.id)}
+                onVotePoll={(optionId) =>
+                  setPosts(votePostPoll(post.id, optionId, account.id))
                 }
-                setDetailTarget({ kind: 'post', id: post.id });
-              }}
-              className="benchama-card animate-benchama-card px-5 py-5 sm:px-6 cursor-pointer"
-            >
-              {/* Author Header */}
-              <div className="flex items-start justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => openProfile(author ?? post.createdByAccountId)}
-                  className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
-                >
-                  <div className="w-10 h-10 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
-                    {author?.profile.avatarDataUrl ? (
-                      <img
-                        src={author.profile.avatarDataUrl}
-                        alt={authorName}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <User className="w-5 h-5 text-[#5a9fff]" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[15px] font-bold text-[#2b3036] hover:text-[var(--app-accent)] flex items-center gap-1 min-w-0 leading-tight">
-                      <span className="truncate">{authorName}</span>
-                      <VerifiedBadge
-                        handle={author?.handle}
-                        className="w-[15px] h-[15px]"
-                      />
-                      {author?.profile.classroom && (
-                        <span className="text-[12.5px] font-normal text-[#607286] shrink-0">
-                          · {author.profile.classroom}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[12px] text-[#6e7e91] tabular-nums">
-                      @{author?.handle || 'user'} ·{' '}
-                      {formatThaiDateTimeShort(post.createdAt)}
-                      {post.editedAt && (
-                        <span className="text-[#8492a2]"> (แก้ไขแล้ว)</span>
-                      )}
-                    </p>
-                  </div>
-                </button>
-
-                {(isOwner || canModDelete) && (
-                  <div className="relative shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenMenuPostId((prev) =>
-                          prev === post.id ? null : post.id
-                        )
-                      }
-                      aria-label="จัดการโพสต์"
-                      aria-expanded={openMenuPostId === post.id}
-                      className="w-8 h-8 -mr-1 -mt-1 rounded-full flex items-center justify-center text-[#8492a2] hover:text-[#2b3036] hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <MoreHorizontal className="w-[18px] h-[18px]" />
-                    </button>
-
-                    {openMenuPostId === post.id && (
-                      <>
-                        <div
-                          className="fixed inset-0 z-30"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenMenuPostId(null);
-                          }}
-                        />
-                        <div
-                          role="menu"
-                          className="animate-benchama-modal origin-top-right absolute right-0 top-8 z-40 min-w-[144px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
-                        >
-                          {isOwner && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => handleStartEditPost(post)}
-                              className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4 text-[#5f7690]" />
-                              <span>แก้ไข</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => handleDeletePost(post.id)}
-                            className="w-full h-9 px-3 rounded-[16px] flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                            <span>ลบทิ้ง</span>
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Post Body Text */}
-              {post.text && (
-                <TruncatableRichText
-                  text={post.text}
-                  accountsMap={accountsMap}
-                  className="mt-3 text-[15px] text-[#2e353d]"
-                  onSeeMore={() => setDetailTarget({ kind: 'post', id: post.id })}
-                />
-              )}
-
-              {/* Attached Image */}
-              {post.imageDataUrl && (
-                <button
-                  type="button"
-                  onClick={() => setLightboxImage(post.imageDataUrl)}
-                  className="mt-3 block w-full overflow-hidden rounded-2xl bg-[#f4f7fb] cursor-pointer"
-                >
-                  <img
-                    src={post.imageDataUrl}
-                    alt="รูปภาพประกอบโพสต์"
-                    className="w-full max-h-[320px] object-cover hover:scale-[1.01] transition-transform"
-                  />
-                </button>
-              )}
-
-              {/* Attached File */}
-              {post.fileAttachment && post.fileAttachment.dataUrl.startsWith('data:') && (
-                <a
-                  href={post.fileAttachment.dataUrl}
-                  download={post.fileAttachment.name}
-                  rel="noopener noreferrer"
-                  className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[#f4f7fb] hover:bg-[#ebf1f8] px-4 py-3 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-9 h-9 rounded-full bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0 shadow-sm">
-                      <FileText className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13.5px] font-semibold text-[#2b3036] truncate">
-                        {post.fileAttachment.name}
-                      </p>
-                      <p className="text-[11.5px] text-[#6d7e91] tabular-nums">
-                        {formatFileSize(post.fileAttachment.size)}
-                      </p>
-                    </div>
-                  </div>
-                  <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
-                </a>
-              )}
-
-              {/* Attached Task Preview (clickable to open Task Detail) */}
-              {post.attachedTaskId && (
-                <div className="mt-3">
-                  {attachedTask ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDetailTarget({ kind: 'task', id: attachedTask.id });
-                      }}
-                      className="block w-full text-left rounded-2xl bg-[#f5f9ff] hover:bg-[#ebf3ff] border border-[#dce9fb] px-4 py-3 transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <span className="w-8 h-8 rounded-full bg-white text-[var(--app-accent)] flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
-                          <ClipboardList className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
-                            งานที่แนบ{attachedTask.subject.trim() ? ` · ${attachedTask.subject}` : ''}
-                          </p>
-                          <p className="text-[14.5px] font-bold text-[#2b3036] break-words">
-                            {attachedTask.title}
-                          </p>
-                          <p className="text-[12px] text-[#5f7690] tabular-nums">
-                            {attachedTask.dueDate
-                              ? `กำหนดส่ง ${formatThaiDateFromKey(attachedTask.dueDate)}`
-                              : `สั่งงาน ${formatThaiDateFromKey(attachedTask.assignedDate)}`}
-                            {' · '}ทำแล้ว {attachedTask.completions.length} คน
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  ) : (
-                    <div className="rounded-2xl bg-[#f5f9ff] border border-[#dce9fb] px-4 py-3">
-                      <p className="text-[13px] text-[#6d7e91]">
-                        งานที่แนบไว้ถูกลบออกจากหน้างานแล้ว
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Poll Display */}
-              {post.poll && post.poll.options && post.poll.options.length > 0 && (
-                <div className="mt-3.5 rounded-2xl bg-[#f8fafc] border border-slate-200/80 p-4 space-y-3">
-                  {post.poll.question && (
-                    <p className="text-[14.5px] font-bold text-[#1e293b]">
-                      {post.poll.question}
-                    </p>
-                  )}
-                  <div className="space-y-2">
-                    {post.poll.options.map((opt) => {
-                      const totalVotes = post.poll!.options.reduce((acc, o) => acc + (o.votes?.length || 0), 0);
-                      const optVotes = opt.votes?.length || 0;
-                      const percentage = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
-                      const hasVotedThis = opt.votes?.includes(account.id);
-                      const highlightColor = opt.color || '#3b82f6';
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setPosts(votePostPoll(post.id, opt.id, account.id));
-                          }}
-                          className={`relative w-full text-left overflow-hidden rounded-xl border px-3.5 py-2.5 transition-all cursor-pointer ${
-                            hasVotedThis
-                              ? 'border-[var(--app-accent)] bg-[var(--app-accent-tint)] shadow-xs'
-                              : 'border-slate-200 bg-white hover:bg-slate-50'
-                          }`}
-                        >
-                          <div
-                            className="absolute inset-y-0 left-0 opacity-15 transition-all duration-300"
-                            style={{ width: `${percentage}%`, backgroundColor: highlightColor }}
-                          />
-                          <div className="relative flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className="w-3 h-3 rounded-full shrink-0 shadow-xs"
-                                style={{ backgroundColor: highlightColor }}
-                              />
-                              <span className="text-[13.5px] font-medium text-[#1e293b] truncate">
-                                {opt.text}
-                              </span>
-                              {hasVotedThis && (
-                                <span className="text-[11px] font-semibold text-[var(--app-accent)] shrink-0">
-                                  (คุณโหวตแล้ว)
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[12.5px] font-bold text-[#64748b] tabular-nums shrink-0">
-                              {optVotes} เสียง ({percentage}%)
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Attached BenchamaID / Star Card Preview */}
-              {post.attachedCard && author && (
-                <div className="mt-3 flex justify-start">
-                  <DmSharedCardBubble
-                    card={
-                      post.attachedCard === 'stars'
-                        ? buildStarsDmCard(author)
-                        : buildProfileDmCard(author)
-                    }
-                    accountsById={accountsMap}
-                    isMine={false}
-                    onOpenProfile={(target) => openProfile(target)}
-                  />
-                </div>
-              )}
-
-              {/* Reactions, Comments Popup & Share Summary Bar */}
-              <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <HeartLikeControl
-                  currentAccountId={account.id}
-                  reactions={post.reactions}
-                  accountsMap={accountsMap}
-                  ownerAccountId={post.createdByAccountId}
-                  onToggleLike={() => handleReact(post.id)}
-                />
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setDetailTarget({ kind: 'post', id: post.id })}
-                    aria-label={
-                      post.comments.length > 0
-                        ? `ความคิดเห็น ${post.comments.length}`
-                        : 'ความคิดเห็น'
-                    }
-                    className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                  >
-                    <MessageCircle className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
-                    {post.comments.length > 0 && <span>{post.comments.length}</span>}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const card = buildPostDmCard({
-                        postId: post.id,
-                        authorAccountId: post.createdByAccountId,
-                        authorName,
-                        authorHandle: author?.handle || 'user',
-                        text: post.text,
-                        hasImage: Boolean(post.imageDataUrl),
-                        hasFile: Boolean(post.fileAttachment),
-                        createdAt: post.createdAt,
-                      });
-                      setSharePostState({ postId: post.id, card });
-                    }}
-                    aria-label={
-                      shareCount > 0 ? `แชร์โพสต์ (${shareCount})` : 'แชร์โพสต์'
-                    }
-                    className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                  >
-                    <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
-                    {shareCount > 0 && <span>{shareCount}</span>}
-                  </button>
-                </div>
-              </div>
-            </article>
-          );
-        })}
+                onShare={(card) => setSharePostState({ postId: post.id, card })}
+                onOpenImage={(url) => setLightboxImage(url)}
+                onEdit={() => handleStartEditPost(post)}
+                onDelete={() => handleDeletePost(post.id)}
+                className="animate-benchama-card sm:px-6"
+              />
+            );
+          })}
         </div>
       )}
 

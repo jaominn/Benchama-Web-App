@@ -9,19 +9,14 @@ import {
 } from 'react';
 import {
   AlertCircle,
-  Check,
   ClipboardList,
-  Download,
   FileText,
   IdCard,
   ImagePlus,
-  MessageCircle,
-  MoreHorizontal,
+  Lock,
   Paperclip,
-  Pencil,
   Star,
   Trash2,
-  User,
   X,
 } from './AppIcons';
 import {
@@ -35,9 +30,8 @@ import {
 } from '../lib/benchamaAuth';
 import {
   deleteTask,
-  formatThaiDateFromKey,
-  formatThaiDateTimeShort,
   getTodayDateKey,
+  incrementTaskShareCount,
   listTasks,
   toggleTaskCompletion,
   toggleTaskReaction,
@@ -49,23 +43,24 @@ import {
   deletePost,
   fileToPostAttachment,
   formatFileSize,
+  incrementPostShareCount,
   listPosts,
   togglePostReaction,
   updatePost,
+  votePostPoll,
   type DiscussionPost,
   type PostAttachedCard,
   type PostFileAttachment,
 } from '../lib/benchamaDiscussion';
-import { buildProfileDmCard, buildStarsDmCard } from '../lib/benchamaDm';
-import { DmSharedCardBubble } from './DmSharedCardView';
-import { HeartLikeControl } from './EmojiReactionBar';
-import { RichTextEditor, TruncatableRichText } from './RichTextTools';
+import type { DmSharedCard } from '../lib/benchamaDm';
+import { RichTextEditor } from './RichTextTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
-import { VerifiedBadge } from './VerifiedBadge';
+import { UnifiedPostCard, UnifiedTaskCard } from './UnifiedFeedCards';
 import { ViewportPortal } from './ViewportPortal';
 import { setScrollMaskOverride } from './FixedHeaderFadeScrim';
 import { SharedContentDetailView } from './SharedContentDetailView';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 
 interface UserPostsSectionProps {
   targetAccount: BenchamaAccount;
@@ -98,14 +93,16 @@ export function UserPostsSection({
   const targetRoom = formatBaseRoomSyncCode(targetAccount.profile, targetAccount.handle);
   const viewerRoom = formatBaseRoomSyncCode(viewerAccount.profile, viewerAccount.handle);
   const isSameRoom = Boolean(targetRoom && viewerRoom && targetRoom === viewerRoom);
-  const canViewTasks = isOwner || (visibility.showCreatedTasks && isSameRoom);
+  const showTasksTab = isOwner || visibility.showCreatedTasks;
+  const canViewTasksContent = isOwner || (visibility.showCreatedTasks && isSameRoom);
+  const isDifferentRoomBlocked = !isOwner && showTasksTab && !isSameRoom;
   const canViewPosts = isOwner || visibility.showPosts;
 
   const [subTab, setSubTab] = useState<ProfileFeedTab>(() =>
-    canViewTasks ? 'tasks' : 'discussion'
+    canViewTasksContent ? 'tasks' : canViewPosts ? 'discussion' : 'tasks'
   );
   const effectiveSubTab: ProfileFeedTab =
-    subTab === 'tasks' && !canViewTasks
+    subTab === 'tasks' && !showTasksTab
       ? 'discussion'
       : subTab === 'discussion' && !canViewPosts
         ? 'tasks'
@@ -118,7 +115,11 @@ export function UserPostsSection({
     kind: 'post' | 'task';
     id: string;
   } | null>(null);
-  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [shareState, setShareState] = useState<{
+    kind: 'post' | 'task';
+    id: string;
+    card: DmSharedCard;
+  } | null>(null);
 
   // Edit task popup state
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -268,7 +269,7 @@ export function UserPostsSection({
     scrollContainerEl,
     stickyOffsetPx,
     onStickyChange,
-    canViewTasks,
+    showTasksTab,
     canViewPosts,
   ]);
 
@@ -311,8 +312,11 @@ export function UserPostsSection({
     : null;
 
   const userTasks = useMemo(
-    () => tasks.filter((t) => t.createdByAccountId === targetAccount.id),
-    [tasks, targetAccount.id]
+    () =>
+      canViewTasksContent
+        ? tasks.filter((t) => t.createdByAccountId === targetAccount.id)
+        : [],
+    [tasks, targetAccount.id, canViewTasksContent]
   );
 
   const userPosts = useMemo(
@@ -335,7 +339,6 @@ export function UserPostsSection({
   };
 
   const handleStartEditTask = (task: TaskItem) => {
-    setOpenMenuKey(null);
     setEditingTaskId(task.id);
     setEditTaskTitle(task.title);
     setEditTaskSubject(task.subject);
@@ -369,12 +372,10 @@ export function UserPostsSection({
   };
 
   const handleDeleteTask = (taskId: string) => {
-    setOpenMenuKey(null);
     setTasks(deleteTask(taskId, viewerAccount.id, canModDelete));
   };
 
   const handleStartEditPost = (post: DiscussionPost) => {
-    setOpenMenuKey(null);
     setEditingPostId(post.id);
     setEditPostText(post.text);
     setEditPostImage(post.imageDataUrl);
@@ -435,16 +436,15 @@ export function UserPostsSection({
   };
 
   const handleDeletePost = (postId: string) => {
-    setOpenMenuKey(null);
     setPosts(deletePost(postId, viewerAccount.id, canModDelete));
   };
 
-  if (!canViewTasks && !canViewPosts) {
+  if (!showTasksTab && !canViewPosts) {
     return null;
   }
 
   const segmentedBar =
-    canViewTasks && canViewPosts ? (
+    showTasksTab && canViewPosts ? (
       <SpringSegmentedTabs
         layout="grid"
         size="md"
@@ -452,15 +452,21 @@ export function UserPostsSection({
         value={effectiveSubTab}
         onChange={setSubTab}
         items={[
-          { id: 'tasks', label: 'งาน', count: userTasks.length },
+          {
+            id: 'tasks',
+            label: 'งาน',
+            count: canViewTasksContent ? userTasks.length : undefined,
+          },
           { id: 'discussion', label: 'พูดคุย', count: userPosts.length },
         ]}
       />
     ) : (
       <div className="p-1.5 rounded-full bg-[#e5ebf1]/95 backdrop-blur-md shadow-[0_2px_6px_rgba(15,23,42,0.04),0_8px_22px_-3px_rgba(34,102,184,0.09)] select-none">
         <div className="h-[42px] rounded-full bg-[var(--app-accent-soft)] shadow-[0_3px_10px_var(--app-accent-shadow)] text-white text-[15px] font-semibold flex items-center justify-center tabular-nums">
-          {canViewTasks
-            ? `งาน (${userTasks.length})`
+          {showTasksTab
+            ? canViewTasksContent
+              ? `งาน (${userTasks.length})`
+              : 'งาน'
             : `พูดคุย (${userPosts.length})`}
         </div>
       </div>
@@ -499,7 +505,16 @@ export function UserPostsSection({
       )}
 
       {effectiveSubTab === 'tasks' ? (
-        userTasks.length === 0 ? (
+        isDifferentRoomBlocked ? (
+          <div className="benchama-card px-5 py-10 flex flex-col items-center justify-center text-center gap-2.5">
+            <span className="w-11 h-11 rounded-full bg-[#f1f5f9] text-[#64748b] flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </span>
+            <p className="text-[15px] font-bold text-[#1e293b]">
+              คุณไม่ได้อยู่ในระดับชั้นเดียวกัน
+            </p>
+          </div>
+        ) : userTasks.length === 0 ? (
           <div className="px-4 py-10 text-center">
             <p className="text-[14px] text-[#5c6d80]">
               ยังไม่มีงานที่ {authorName} เพิ่มไว้
@@ -508,196 +523,26 @@ export function UserPostsSection({
         ) : (
           <div className="space-y-3">
             {userTasks.map((task) => {
-              const isDoneByMe = task.completions.some(
-                (c) => c.accountId === viewerAccount.id
-              );
               const isTaskOwner = task.createdByAccountId === viewerAccount.id;
-              const menuKey = `task:${task.id}`;
               return (
-                <article
+                <UnifiedTaskCard
                   key={task.id}
-                  onClick={(e) => {
-                    const target = e.target as HTMLElement | null;
-                    if (
-                      target?.closest(
-                        'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
-                      )
-                    ) {
-                      return;
-                    }
-                    const sel = window.getSelection();
-                    if (sel && sel.type === 'Range' && sel.toString().length > 0) {
-                      return;
-                    }
-                    setDetailTarget({ kind: 'task', id: task.id });
-                  }}
-                  className="benchama-card px-5 py-4 cursor-pointer"
-                >
-                  {/* Author avatar + name + soft blue subject & due pills */}
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="w-11 h-11 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0">
-                        {targetAccount.profile.avatarDataUrl ? (
-                          <img
-                            src={targetAccount.profile.avatarDataUrl}
-                            alt={authorName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <User className="w-5 h-5 text-[#5c6d80]" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[14.5px] font-semibold text-[#6e7e91] truncate leading-snug">
-                          {authorName}
-                        </p>
-                        {(task.subject.trim() || task.dueDate) && (
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            {task.subject.trim() && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium">
-                                {task.subject}
-                              </span>
-                            )}
-                            {task.dueDate && (
-                              <span className="px-2.5 py-0.5 rounded-full bg-[#dceeff] text-[#1e3a5f] text-[12.5px] font-medium tabular-nums">
-                                {formatThaiDateFromKey(task.dueDate)}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {(isTaskOwner || canModDelete) && (
-                      <div className="relative shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenMenuKey((prev) => (prev === menuKey ? null : menuKey));
-                          }}
-                          aria-label={`จัดการงาน ${task.title}`}
-                          aria-expanded={openMenuKey === menuKey}
-                          className="w-8 h-8 -mr-1 -mt-1 rounded-full flex items-center justify-center text-[#8492a2] hover:text-[#2b3036] hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="w-[18px] h-[18px]" />
-                        </button>
-
-                        {openMenuKey === menuKey && (
-                          <>
-                            <div
-                              className="fixed inset-0 z-30"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenMenuKey(null);
-                              }}
-                            />
-                            <div
-                              role="menu"
-                              className="animate-benchama-modal origin-top-right absolute right-0 top-8 z-40 min-w-[144px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
-                            >
-                              {isTaskOwner && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => handleStartEditTask(task)}
-                                  className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                                >
-                                  <Pencil className="w-4 h-4 text-[#5f7690]" />
-                                  <span>แก้ไข</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleDeleteTask(task.id)}
-                                className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                                <span>ลบทิ้ง</span>
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <h4 className="mt-3 text-[16.5px] font-bold text-[#2b3036] break-words">
-                    {task.title}
-                  </h4>
-
-                  {task.description && (
-                    <TruncatableRichText
-                      text={task.description}
-                      accountsMap={accountsMap}
-                      className="mt-1 text-[14px] text-[#4b5b6c]"
-                      onSeeMore={() => setDetailTarget({ kind: 'task', id: task.id })}
-                    />
-                  )}
-
-                  {task.imageDataUrl && (
-                    <div className="mt-2.5 overflow-hidden rounded-2xl bg-[#f4f7fb]">
-                      <img
-                        src={task.imageDataUrl}
-                        alt={`รูปภาพประกอบงาน ${task.title}`}
-                        className="w-full max-h-[220px] object-cover"
-                      />
-                    </div>
-                  )}
-
-                  {task.editedAt && (
-                    <p className="mt-2 text-[12px] text-[#8492a2]">แก้ไขแล้ว</p>
-                  )}
-
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <HeartLikeControl
-                        currentAccountId={viewerAccount.id}
-                        reactions={task.reactions}
-                        accountsMap={accountsMap}
-                        ownerAccountId={task.createdByAccountId}
-                        onToggleLike={() => handleTaskReact(task.id)}
-                        size="sm"
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => handleToggleDone(task.id)}
-                        aria-pressed={isDoneByMe}
-                        aria-label={isDoneByMe ? 'ยกเลิกติ๊กว่าทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
-                        title={isDoneByMe ? 'ทำแล้ว' : 'ติ๊กว่าทำแล้ว'}
-                        className={`w-[34px] h-[34px] rounded-full inline-flex items-center justify-center transition-all active:scale-[0.92] shrink-0 cursor-pointer ${
-                          isDoneByMe
-                            ? 'bg-[#16a34a] text-white'
-                            : 'bg-[#eef5ff] hover:bg-[#e1eeff] text-[#1477ff]'
-                        }`}
-                      >
-                        <Check className="w-4 h-4" strokeWidth={2.8} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDetailTarget({ kind: 'task', id: task.id })}
-                        aria-label={
-                          (task.comments?.length ?? 0) > 0
-                            ? `ความคิดเห็น ${task.comments?.length}`
-                            : 'ความคิดเห็น'
-                        }
-                        className="h-[34px] min-w-[34px] px-2.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1 text-[12.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={2.1} />
-                        {(task.comments?.length ?? 0) > 0 && (
-                          <span>{task.comments?.length}</span>
-                        )}
-                      </button>
-                    </div>
-
-                    <span className="text-[12.5px] font-medium text-[#5c6d80] tabular-nums">
-                      ทำแล้ว {task.completions.length} คน
-                    </span>
-                  </div>
-                </article>
+                  task={task}
+                  creator={targetAccount}
+                  viewerAccount={viewerAccount}
+                  accountsMap={accountsMap}
+                  canEdit={isTaskOwner}
+                  canDelete={isTaskOwner || canModDelete}
+                  onOpenDetail={() => setDetailTarget({ kind: 'task', id: task.id })}
+                  onOpenProfile={(target) => openProfile(target)}
+                  onToggleLike={() => handleTaskReact(task.id)}
+                  onToggleDone={() => handleToggleDone(task.id)}
+                  onShare={(card) =>
+                    setShareState({ kind: 'task', id: task.id, card })
+                  }
+                  onEdit={() => handleStartEditTask(task)}
+                  onDelete={() => handleDeleteTask(task.id)}
+                />
               );
             })}
           </div>
@@ -715,218 +560,32 @@ export function UserPostsSection({
               ? tasksMap.get(post.attachedTaskId) ?? null
               : null;
             const isPostOwner = post.createdByAccountId === viewerAccount.id;
-            const menuKey = `post:${post.id}`;
 
             return (
-              <article
+              <UnifiedPostCard
                 key={post.id}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement | null;
-                  if (
-                    target?.closest(
-                      'button, a, input, textarea, select, label, [role="button"], [role="menu"], form'
-                    )
-                  ) {
-                    return;
-                  }
-                  const sel = window.getSelection();
-                  if (sel && sel.type === 'Range' && sel.toString().length > 0) {
-                    return;
-                  }
-                  setDetailTarget({ kind: 'post', id: post.id });
-                }}
-                className="benchama-card px-5 py-4 cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-[#e8edf2] border border-[#d3dce6] flex items-center justify-center overflow-hidden shrink-0">
-                      {targetAccount.profile.avatarDataUrl ? (
-                        <img
-                          src={targetAccount.profile.avatarDataUrl}
-                          alt={authorName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-5 h-5 text-[#5c6d80]" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[14.5px] font-bold text-[#2b3036] flex items-center gap-1 min-w-0 leading-tight">
-                        <span className="truncate">{authorName}</span>
-                        <VerifiedBadge
-                          handle={targetAccount.handle}
-                          className="w-[15px] h-[15px]"
-                        />
-                      </p>
-                      <p className="text-[12px] text-[#6e7e91] tabular-nums">
-                        @{targetAccount.handle} ·{' '}
-                        {formatThaiDateTimeShort(post.createdAt)}
-                        {post.editedAt && (
-                          <span className="text-[#8492a2]"> (แก้ไขแล้ว)</span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  {(isPostOwner || canModDelete) && (
-                    <div className="relative shrink-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenMenuKey((prev) => (prev === menuKey ? null : menuKey));
-                        }}
-                        aria-label="จัดการโพสต์"
-                        aria-expanded={openMenuKey === menuKey}
-                        className="w-8 h-8 -mr-1 -mt-1 rounded-full flex items-center justify-center text-[#8492a2] hover:text-[#2b3036] hover:bg-slate-100 transition-colors cursor-pointer"
-                      >
-                        <MoreHorizontal className="w-[18px] h-[18px]" />
-                      </button>
-
-                      {openMenuKey === menuKey && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-30"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuKey(null);
-                            }}
-                          />
-                          <div
-                            role="menu"
-                            className="animate-benchama-modal origin-top-right absolute right-0 top-8 z-40 min-w-[144px] rounded-[22px] bg-white border border-slate-100 shadow-[0_14px_34px_rgba(15,23,42,0.14)] p-1.5 space-y-0.5"
-                          >
-                            {isPostOwner && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => handleStartEditPost(post)}
-                                className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#2b3036] hover:bg-[#f2f7ff] transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-4 h-4 text-[#5f7690]" />
-                                <span>แก้ไข</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => handleDeletePost(post.id)}
-                              className="w-full h-9 px-3 rounded-full flex items-center gap-2 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              <span>ลบทิ้ง</span>
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {post.text && (
-                  <TruncatableRichText
-                    text={post.text}
-                    accountsMap={accountsMap}
-                    className="mt-2.5 text-[14.5px] text-[#2e353d]"
-                    onSeeMore={() => setDetailTarget({ kind: 'post', id: post.id })}
-                  />
-                )}
-
-                {post.imageDataUrl && (
-                  <div className="mt-2.5 overflow-hidden rounded-2xl bg-[#f4f7fb]">
-                    <img
-                      src={post.imageDataUrl}
-                      alt="รูปภาพประกอบโพสต์"
-                      className="w-full max-h-[240px] object-cover"
-                    />
-                  </div>
-                )}
-
-                {post.fileAttachment && post.fileAttachment.dataUrl.startsWith('data:') && (
-                  <a
-                    href={post.fileAttachment.dataUrl}
-                    download={post.fileAttachment.name}
-                    rel="noopener noreferrer"
-                    className="mt-2.5 flex items-center justify-between gap-2.5 rounded-2xl bg-[#f4f7fb] hover:bg-[#ebf1f8] px-3.5 py-2.5 transition-colors"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-[#2b3036] truncate">
-                          {post.fileAttachment.name}
-                        </p>
-                        <p className="text-[11px] text-[#6d7e91] tabular-nums">
-                          {formatFileSize(post.fileAttachment.size)}
-                        </p>
-                      </div>
-                    </div>
-                    <Download className="w-4 h-4 text-[#5f7690] shrink-0" />
-                  </a>
-                )}
-
-                {attachedTask && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDetailTarget({ kind: 'task', id: attachedTask.id });
-                    }}
-                    className="mt-2.5 w-full text-left rounded-2xl bg-[#f5f9ff] hover:bg-[#ebf3ff] border border-[#dce9fb] px-3.5 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer"
-                  >
-                    <ClipboardList className="w-4 h-4 text-[var(--app-accent)] shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      {attachedTask.subject.trim() && (
-                        <p className="text-[11.5px] font-medium text-[var(--app-accent)]">
-                          {attachedTask.subject}
-                        </p>
-                      )}
-                      <p className="text-[13.5px] font-bold text-[#2b3036] truncate">
-                        {attachedTask.title}
-                      </p>
-                    </div>
-                  </button>
-                )}
-
-                {post.attachedCard && (
-                  <div className="mt-2.5 flex justify-start">
-                    <DmSharedCardBubble
-                      card={
-                        post.attachedCard === 'stars'
-                          ? buildStarsDmCard(targetAccount)
-                          : buildProfileDmCard(targetAccount)
-                      }
-                      accountsById={accountsMap}
-                      isMine={false}
-                      onOpenProfile={(accountId) => openProfile(accountId)}
-                    />
-                  </div>
-                )}
-
-                {/* Post Reactions & Comment link */}
-                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <HeartLikeControl
-                    currentAccountId={viewerAccount.id}
-                    reactions={post.reactions}
-                    accountsMap={accountsMap}
-                    ownerAccountId={post.createdByAccountId}
-                    onToggleLike={() => handlePostReact(post.id)}
-                    size="sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setDetailTarget({ kind: 'post', id: post.id })}
-                    aria-label={
-                      post.comments.length > 0
-                        ? `ความคิดเห็น ${post.comments.length}`
-                        : 'ความคิดเห็น'
-                    }
-                    className="h-[34px] min-w-[34px] px-2.5 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1 text-[12.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer tabular-nums whitespace-nowrap shrink-0"
-                  >
-                    <MessageCircle className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                    {post.comments.length > 0 && <span>{post.comments.length}</span>}
-                  </button>
-                </div>
-              </article>
+                post={post}
+                author={targetAccount}
+                viewerAccount={viewerAccount}
+                accountsMap={accountsMap}
+                attachedTask={attachedTask}
+                canEdit={isPostOwner}
+                canDelete={isPostOwner || canModDelete}
+                onOpenDetail={() => setDetailTarget({ kind: 'post', id: post.id })}
+                onOpenProfile={(target) => openProfile(target)}
+                onOpenTaskDetail={(taskId) =>
+                  setDetailTarget({ kind: 'task', id: taskId })
+                }
+                onToggleLike={() => handlePostReact(post.id)}
+                onVotePoll={(optionId) =>
+                  setPosts(votePostPoll(post.id, optionId, viewerAccount.id))
+                }
+                onShare={(card) =>
+                  setShareState({ kind: 'post', id: post.id, card })
+                }
+                onEdit={() => handleStartEditPost(post)}
+                onDelete={() => handleDeletePost(post.id)}
+              />
             );
           })}
         </div>
@@ -1380,6 +1039,24 @@ export function UserPostsSection({
           onOpenRelated={(nextKind, nextId) =>
             setDetailTarget({ kind: nextKind, id: nextId })
           }
+        />
+      )}
+
+      {shareState && (
+        <ShareToDmPickerModal
+          currentAccount={viewerAccount}
+          sharedCard={shareState.card}
+          title={shareState.kind === 'post' ? 'แชร์โพสต์ไปยังข้อความ' : 'แชร์งานไปยังข้อความ'}
+          onClose={() => setShareState(null)}
+          onSent={() => {
+            if (shareState.kind === 'post') {
+              incrementPostShareCount(shareState.id);
+              setPosts(listPosts());
+            } else {
+              incrementTaskShareCount(shareState.id);
+              setTasks(listTasks());
+            }
+          }}
         />
       )}
     </section>

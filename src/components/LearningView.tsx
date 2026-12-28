@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  Bookmark,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
-  Heart,
   ImagePlus,
   Plus,
   Search,
   Sparkles,
-  Trash2,
   X,
 } from './AppIcons';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import {
+  listAllAccounts,
+  subscribeAccountsUpdated,
+  type BenchamaAccount,
+} from '../lib/benchamaAuth';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import { useAnimatedClose } from '../lib/useAnimatedClose';
@@ -30,7 +30,9 @@ import {
   type KnowledgeSubType,
   type OrgSector,
 } from '../lib/benchamaKnowledge';
+import { useProfilePreview } from './ProfilePreviewContext';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
+import { UnifiedKnowledgeCard } from './UnifiedFeedCards';
 import { ViewportPortal } from './ViewportPortal';
 
 interface LearningViewProps {
@@ -39,18 +41,13 @@ interface LearningViewProps {
   onClose: () => void;
 }
 
-const SECTOR_LABELS: Record<OrgSector, string> = {
-  public: 'หน่วยงานรัฐ',
-  private: 'เอกชน',
-  other: 'อื่นๆ',
-};
-
 export function LearningView({
   account,
   initialTab = 'camp',
   onClose,
 }: LearningViewProps) {
   const { t } = useAppLanguage();
+  const { openProfile } = useProfilePreview();
   const { isClosing, triggerClose } = useAnimatedClose(onClose);
   const [tab, setTab] = useState<KnowledgeCategory>(initialTab);
   const [queryText, setQueryText] = useState('');
@@ -78,13 +75,27 @@ export function LearningView({
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
+    const unsubAcc = subscribeAccountsUpdated(bump);
     window.addEventListener(DATA_EVENTS.knowledge, bump);
     window.addEventListener(DATA_EVENTS.collections, bump);
     return () => {
+      unsubAcc();
       window.removeEventListener(DATA_EVENTS.knowledge, bump);
       window.removeEventListener(DATA_EVENTS.collections, bump);
     };
   }, []);
+
+  const { accountsById, accountsByHandle } = useMemo(() => {
+    void version;
+    const all = listAllAccounts();
+    const byId = new Map<string, BenchamaAccount>();
+    const byHandle = new Map<string, BenchamaAccount>();
+    for (const acc of all) {
+      byId.set(acc.id, acc);
+      byHandle.set(acc.handle.toLowerCase(), acc);
+    }
+    return { accountsById: byId, accountsByHandle: byHandle };
+  }, [version]);
 
   const isCampAccount =
     account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
@@ -337,166 +348,27 @@ export function LearningView({
                 const liked = item.likedBy.includes(account.id);
                 const saved = isInCollection(account.id, 'knowledge', item.id);
                 const canDelete = item.authorAccountId === account.id || isCampAccount;
+                const author =
+                  accountsById.get(item.authorAccountId) ??
+                  accountsByHandle.get(item.authorHandle.toLowerCase()) ??
+                  null;
                 return (
-                  <article key={item.id} className="benchama-card p-5 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#eff6ff] text-[var(--app-accent)]">
-                            {item.subType === 'camp' ? 'ค่ายเก็บกิจกรรม' : 'คลังข้อสอบ'}
-                          </span>
-                          {item.sector && (
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569]">
-                              {SECTOR_LABELS[item.sector]}
-                            </span>
-                          )}
-                          <span className="text-[11.5px] text-[#64748b]">
-                            @{item.authorHandle}
-                          </span>
-                        </div>
-                        <h3 className="text-[16.5px] font-bold text-[#1e293b] leading-snug">
-                          {item.title}
-                        </h3>
-                      </div>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            deleteKnowledgeItem(item.id);
-                            setVersion((v) => v + 1);
-                          }}
-                          aria-label="ลบรายการ"
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-
-                    {item.description && (
-                      <p className="text-[14px] text-[#475569] leading-relaxed">
-                        {item.description}
-                      </p>
-                    )}
-
-                    {Array.isArray(item.images) && item.images.length > 0 && (
-                      <div
-                        className={`grid gap-1.5 ${
-                          item.images.length === 1
-                            ? 'grid-cols-1'
-                            : item.images.length === 2
-                              ? 'grid-cols-2'
-                              : 'grid-cols-3'
-                        }`}
-                      >
-                        {item.images.slice(0, MAX_KNOWLEDGE_IMAGES).map((imgUrl, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() =>
-                              setLightbox({
-                                images: item.images!.slice(0, MAX_KNOWLEDGE_IMAGES),
-                                index: idx,
-                              })
-                            }
-                            aria-label={`ดูรูปภาพที่ ${idx + 1}`}
-                            className={`relative overflow-hidden rounded-2xl bg-[#eef2f6] cursor-pointer active:scale-[0.98] transition-transform ${
-                              item.images!.length === 1
-                                ? 'aspect-[16/10] max-h-[300px] w-full'
-                                : item.images!.length === 2
-                                  ? 'aspect-[4/3]'
-                                  : idx === 0 && item.images!.length === 4
-                                    ? 'col-span-3 aspect-[16/9]'
-                                    : idx === 0 && item.images!.length === 5
-                                      ? 'col-span-2 row-span-2 aspect-[4/3]'
-                                      : 'aspect-square'
-                            }`}
-                          >
-                            <img
-                              src={imgUrl}
-                              alt={`${item.title} (${idx + 1})`}
-                              loading="lazy"
-                              className="w-full h-full object-cover"
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-[#5f7690]">
-                      {item.studyTrack && <span>สายการเรียน: {item.studyTrack}</span>}
-                      {item.applyPeriod && <span>รับสมัคร: {item.applyPeriod}</span>}
-                      {item.announceDate && <span>ประกาศผล: {item.announceDate}</span>}
-                    </div>
-
-                    {item.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {item.tags.map((tg) => (
-                          <span
-                            key={tg}
-                            className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[#f8fafc] text-[#475569]"
-                          >
-                            #{tg}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => toggleKnowledgeLike(item.id, account.id)}
-                          className={`h-9 px-3 rounded-full text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer transition ${
-                            liked
-                              ? 'bg-rose-50 text-rose-600'
-                              : 'bg-[#f4f7fb] text-[#475569] hover:bg-slate-200/70'
-                          }`}
-                        >
-                          <Heart className="w-4 h-4" fill={liked ? 'currentColor' : 'none'} />
-                          <span className="tabular-nums">{item.likedBy.length}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleCollection(account.id, 'knowledge', item.id)}
-                          className={`h-9 px-3 rounded-full text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer transition ${
-                            saved
-                              ? 'bg-[#eff6ff] text-[var(--app-accent)]'
-                              : 'bg-[#f4f7fb] text-[#475569] hover:bg-slate-200/70'
-                          }`}
-                        >
-                          <Bookmark className="w-4 h-4" fill={saved ? 'currentColor' : 'none'} />
-                          <span>{saved ? 'บันทึกแล้ว' : 'คอลเลกชัน'}</span>
-                        </button>
-                      </div>
-                      {(() => {
-                        if (!item.link) return null;
-                        let safeLink: string | null = null;
-                        try {
-                          const parsed = new URL(item.link.trim());
-                          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-                            safeLink = parsed.toString();
-                          }
-                        } catch {
-                          safeLink = null;
-                        }
-                        if (!safeLink) return null;
-                        return (
-                          <a
-                            href={safeLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
-                          >
-                            <span>เปิดลิงก์</span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        );
-                      })()}
-                    </div>
-                  </article>
+                  <UnifiedKnowledgeCard
+                    key={item.id}
+                    item={item}
+                    author={author}
+                    liked={liked}
+                    saved={saved}
+                    canDelete={canDelete}
+                    onOpenProfile={(target) => openProfile(target)}
+                    onToggleLike={() => toggleKnowledgeLike(item.id, account.id)}
+                    onToggleSave={() => toggleCollection(account.id, 'knowledge', item.id)}
+                    onDelete={() => {
+                      deleteKnowledgeItem(item.id);
+                      setVersion((v) => v + 1);
+                    }}
+                    onOpenImages={(imgs, idx) => setLightbox({ images: imgs, index: idx })}
+                  />
                 );
               })
             )}
