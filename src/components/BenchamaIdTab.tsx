@@ -1644,7 +1644,7 @@ export function BenchamaIdTab({
                                   setCustomSyncCode(e.target.value);
                                   setSavedNotice(null);
                                 }}
-                                placeholder={`เช่น ${formatBaseRoomSyncCode(account.profile, account.handle) || 'BJM0R00C'} หรือคำที่ต้องการ`}
+                                placeholder="กรอกรหัสที่ต้องการแสดงบนการ์ด"
                                 className="benchama-input w-full h-[42px] px-4 text-[14px] bg-white"
                               />
                               <p className="text-[11.5px] text-[#64748b] pl-1">
@@ -1710,7 +1710,7 @@ export function BenchamaIdTab({
                                 setCustomButtonLabel(e.target.value);
                                 setSavedNotice(null);
                               }}
-                              placeholder="เช่น แบบสอบถาม, เยี่ยมชมเว็บไซต์, อ่านต่อ"
+                              placeholder="กรอกข้อความบนปุ่ม"
                               className="benchama-input w-full h-[42px] px-4 text-[14px] bg-[#e8edf2] focus:bg-[#eef3f7]"
                             />
                           </div>
@@ -1805,7 +1805,7 @@ export function BenchamaIdTab({
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 onChange={(e) => {
-                                  setUsernameDraft(e.target.value);
+                                  setUsernameDraft(e.target.value.toLowerCase());
                                   setUsernameError(null);
                                   setSavedNotice(null);
                                 }}

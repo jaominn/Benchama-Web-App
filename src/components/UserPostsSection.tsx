@@ -997,7 +997,7 @@ export function UserPostsSection({
                       setEditTaskTitle(e.target.value);
                       if (editTaskError) setEditTaskError(null);
                     }}
-                    placeholder="เช่น แบบฝึกหัดบทที่ 4"
+                    placeholder="กรอกชื่องาน"
                     className="benchama-input w-full h-[48px] px-5 text-[15px]"
                   />
                 </div>
@@ -1018,7 +1018,7 @@ export function UserPostsSection({
                       setEditTaskSubject(e.target.value);
                       if (editTaskError) setEditTaskError(null);
                     }}
-                    placeholder="เช่น คณิตศาสตร์"
+                    placeholder="กรอกรายวิชา"
                     className="benchama-input w-full h-[48px] px-5 text-[15px]"
                   />
                 </div>

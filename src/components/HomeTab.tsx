@@ -792,13 +792,7 @@ export function HomeTab({
                   setReason(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder={
-                  pendingStatus === 'absent'
-                    ? t('เช่น ป่วย, ลากิจธุระทางบ้าน', 'e.g. Sick, family matter')
-                    : pendingStatus === 'late'
-                      ? t('เช่น รถติด, มาช่วงบ่ายหลังหาหมอ', 'e.g. Traffic, doctor visit')
-                      : t('กรอกรายละเอียดเพิ่มเติม', 'Add more details')
-                }
+                placeholder={t('กรอกรายละเอียดเพิ่มเติม', 'Add more details')}
                 className="w-full rounded-[18px] bg-[#e8edf2] px-4 py-3 text-[15px] text-[#24292f] placeholder:text-[#8492a2] resize-none focus:outline-none focus:bg-[#eef3f7] focus:ring-[2.5px] focus:ring-[#1477ff]/35 transition-colors"
               />
             </div>
@@ -1368,8 +1362,8 @@ function AnnouncementComposerModal({
                   if (error) setError(null);
                 }}
                 placeholder={t(
-                  'เช่น ประกาศหยุดเรียนกรณีพิเศษ / แจ้งกำหนดการสอบ',
-                  'e.g. School closure notice / Exam schedule'
+                  'กรอกหัวข้อประกาศ',
+                  'Enter announcement title'
                 )}
                 className="w-full h-[46px] px-4 rounded-full bg-[#f1f5f9] text-[14.5px] text-[#1e293b] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
               />
@@ -1697,7 +1691,7 @@ function SchoolHolidayManagerModal({
                   maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="เช่น วันหยุดนักขัตฤกษ์, เข้าค่าย ม.4, เรียนชดเชย"
+                  placeholder="ระบุชื่อวันหยุดหรือหมายเหตุ"
                   className="w-full h-[40px] rounded-full bg-white border border-[#dce4ed] px-4 text-[14px] text-[#222831] placeholder:text-[#8492a2] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
                 />
               </div>

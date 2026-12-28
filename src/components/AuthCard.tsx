@@ -98,7 +98,13 @@ export function AuthCard({
 
       if (localExists) {
         setUsernameStatus('taken');
-        setError('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+        setError((prev) =>
+          prev === 'มีคนใช้แล้ว' ||
+          prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+          prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+            ? null
+            : prev
+        );
         return;
       }
 
@@ -107,7 +113,13 @@ export function AuthCard({
         if (cancelled) return;
         if (cloudAccount) {
           setUsernameStatus('taken');
-          setError('ชื่อผู้ใช้นี้มีคนใช้แล้ว');
+          setError((prev) =>
+            prev === 'มีคนใช้แล้ว' ||
+            prev === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
+            prev === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น'
+              ? null
+              : prev
+          );
           return;
         }
       } catch {
@@ -135,6 +147,9 @@ export function AuthCard({
     setError(null);
     setNotice(null);
     setPendingRecovery(null);
+    if (nextMode === 'register') {
+      setUsername((prev) => prev.toLowerCase());
+    }
     setPassword('');
     setConfirmPassword('');
     setResetKey('');
@@ -191,7 +206,16 @@ export function AuthCard({
           resetKey,
         });
         if (!res.ok) {
-          setError(res.error);
+          if (res.error === 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น') {
+            setUsernameStatus('taken');
+          } else if (
+            res.error ===
+            'ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข _ ขีด - และ . จุด เท่านั้น'
+          ) {
+            setUsernameStatus('invalid');
+          } else {
+            setError(res.error);
+          }
           return;
         }
         if (onRegisterDraft) {
@@ -379,7 +403,7 @@ export function AuthCard({
                   spellCheck={false}
                   value={username}
                   onChange={(e) => {
-                    setUsername(e.target.value);
+                    setUsername(e.target.value.toLowerCase());
                     if (
                       error === 'มีคนใช้แล้ว' ||
                       error === 'ชื่อผู้ใช้นี้มีคนใช้แล้ว' ||
@@ -388,7 +412,7 @@ export function AuthCard({
                       setError(null);
                     }
                   }}
-                  placeholder="เช่น somchai.b"
+                  placeholder="กรอกชื่อผู้ใช้"
                   className="benchama-input w-full h-[50px] pl-5 pr-12 text-[15.5px]"
                 />
                 <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none">

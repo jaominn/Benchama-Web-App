@@ -523,7 +523,7 @@ export function LearningView({
                 type="text"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
-                placeholder="แท็กเพิ่มเติม (คั่นด้วยจุลภาค เช่น TCAS, AI)"
+                placeholder="แท็กเพิ่มเติม (คั่นด้วยจุลภาค)"
                 className="benchama-input w-full h-10 px-3.5 text-[13px]"
               />
             </form>

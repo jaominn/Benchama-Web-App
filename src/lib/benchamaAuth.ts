@@ -1700,8 +1700,8 @@ export async function preparePendingAccount(params: {
       error: 'ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข _ ขีด - และ . จุด เท่านั้น',
     };
   }
-  const handle = rawUsername;
   const username = rawUsername.toLowerCase();
+  const handle = username;
 
   if (username.length < 3) {
     return { ok: false, error: 'ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร' };
@@ -2225,8 +2225,8 @@ export async function changeAccountUsername(params: {
   accountId: string;
   newUsername: string;
 }): Promise<{ ok: true; account: BenchamaAccount } | { ok: false; error: string }> {
-  const handle = cleanHandle(params.newUsername);
   const username = normalizeUsername(params.newUsername);
+  const handle = username;
 
   if (!username) {
     return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้' };

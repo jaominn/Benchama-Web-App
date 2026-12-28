@@ -165,7 +165,7 @@ export function CreateGroupPage({
                 }}
                 maxLength={50}
                 autoComplete="off"
-                placeholder={t('ชื่อกลุ่ม เช่น กลุ่มติวคณิต ม.4/1', 'Group name, e.g. Math Study')}
+                placeholder={t('ระบุชื่อกลุ่ม', 'Enter group name')}
                 className="w-full h-[46px] px-4 rounded-full bg-[#f4f7fb] text-[14.5px] text-[#1e293b] placeholder:text-[#94a3b8] outline-none focus:ring-2 focus:ring-[var(--app-accent-ring)]"
               />
               {selectedIds.length > 0 && (
