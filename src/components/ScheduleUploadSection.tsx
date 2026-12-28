@@ -1,4 +1,13 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -38,6 +47,102 @@ interface ScheduleUploadSectionProps {
   onClearScanError?: (kind: 'class' | 'exam') => void;
   compactMobile?: boolean;
   className?: string;
+}
+
+function BetaBadge({
+  label,
+  compact = false,
+}: {
+  label: string;
+  compact?: boolean;
+}) {
+  const [showNotice, setShowNotice] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placeBelow: boolean }>({
+    top: 0,
+    left: 0,
+    placeBelow: false,
+  });
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!showNotice) return;
+    const t = window.setTimeout(() => setShowNotice(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [showNotice]);
+
+  const handleTrigger = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      const placeBelow = rect.top < 72;
+      const centerX = rect.left + rect.width / 2;
+      const halfSafe = Math.min(118, Math.max(64, window.innerWidth / 2 - 12));
+      setCoords({
+        top: placeBelow ? rect.bottom + 8 : rect.top - 8,
+        left: Math.max(halfSafe, Math.min(window.innerWidth - halfSafe, centerX)),
+        placeBelow,
+      });
+      setShowNotice(true);
+    }
+  };
+
+  return (
+    <span className="inline-flex items-center shrink-0">
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={handleTrigger}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            handleTrigger(e);
+          }
+        }}
+        aria-expanded={showNotice}
+        aria-label={`ข้อมูลเวอร์ชันทดสอบ ${label}`}
+        className={`${
+          compact ? 'text-[9px] tracking-[0.03em]' : 'text-[9.5px] tracking-[0.04em]'
+        } px-1.5 py-[2px] rounded-[6px] bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] font-bold leading-none shrink-0 cursor-pointer select-none active:scale-90 transition-transform`}
+      >
+        BETA
+      </button>
+
+      {showNotice && (
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[200] pointer-events-auto"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowNotice(false);
+            }}
+          >
+            <div
+              className="fixed z-[201] pointer-events-none"
+              style={{
+                top: `${coords.top}px`,
+                left: `${coords.left}px`,
+                transform: coords.placeBelow
+                  ? 'translate3d(-50%, 0, 0)'
+                  : 'translate3d(-50%, -100%, 0)',
+              }}
+            >
+              <div
+                role="status"
+                className={`animate-benchama-modal ${
+                  coords.placeBelow ? 'origin-top' : 'origin-bottom'
+                } flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#dcfce7]/95 backdrop-blur-md text-[#166534] text-[12.5px] font-semibold shadow-[0_12px_28px_rgba(22,101,52,0.22)] ring-1 ring-[#86efac] whitespace-nowrap max-w-[calc(100vw-24px)]`}
+              >
+                <span className="px-1.5 py-[2px] rounded-full bg-[#16a34a] text-white text-[9.5px] font-bold tracking-[0.04em] leading-none shrink-0">
+                  BETA
+                </span>
+                <span>ยังเป็นเวอร์ชันทดสอบอยู่</span>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+    </span>
+  );
 }
 
 export function ScheduleUploadSection({
@@ -85,8 +190,6 @@ export function ScheduleUploadSection({
   } | null>(null);
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false);
   const [mobileModalKind, setMobileModalKind] = useState<'class' | 'exam' | null>(null);
-  const [compactBetaNotice, setCompactBetaNotice] = useState<'class' | 'exam' | null>(null);
-  const [cardBetaNotice, setCardBetaNotice] = useState<'class' | 'exam' | null>(null);
 
   const examFilter = useMemo(
     () =>
@@ -261,18 +364,7 @@ export function ScheduleUploadSection({
               <h2 className="text-[16px] font-bold text-[#2b3036] leading-tight truncate">
                 ตารางเรียน
               </h2>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCardBetaNotice((prev) => (prev === 'class' ? null : 'class'));
-                }}
-                aria-expanded={cardBetaNotice === 'class'}
-                aria-label="ข้อมูลเวอร์ชันทดสอบ ตารางเรียน"
-                className="px-1.5 py-[2px] rounded-[6px] bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] text-[9.5px] font-bold tracking-[0.04em] leading-none shrink-0 cursor-pointer active:scale-95 transition"
-              >
-                BETA
-              </button>
+              <BetaBadge label="ตารางเรียน" />
             </div>
             {classSch ? (
               <p className="text-[12.5px] text-[#5f7690] truncate tabular-nums">
@@ -311,26 +403,6 @@ export function ScheduleUploadSection({
           )}
         </div>
       </div>
-
-      {cardBetaNotice === 'class' && (
-        <div
-          role="status"
-          className="mt-3 rounded-[16px] bg-[#dcfce7] border border-[#86efac] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#166534] shrink-0"
-        >
-          <span>ยังเป็นเวอร์ชันทดสอบอยู่</span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardBetaNotice(null);
-            }}
-            aria-label="ปิดข้อความเวอร์ชันทดสอบ"
-            className="w-6 h-6 rounded-full hover:bg-[#bbf7d0] flex items-center justify-center text-[#166534] shrink-0 cursor-pointer transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       <div className={onCloseModal ? 'flex-1 overflow-y-auto pr-0.5 flex flex-col mt-4' : 'mt-4'}>
         {classError && (
@@ -543,18 +615,7 @@ export function ScheduleUploadSection({
               <h2 className="text-[16px] font-bold text-[#2b3036] leading-tight truncate">
                 ตารางสอบ
               </h2>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCardBetaNotice((prev) => (prev === 'exam' ? null : 'exam'));
-                }}
-                aria-expanded={cardBetaNotice === 'exam'}
-                aria-label="ข้อมูลเวอร์ชันทดสอบ ตารางสอบ"
-                className="px-1.5 py-[2px] rounded-[6px] bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] text-[9.5px] font-bold tracking-[0.04em] leading-none shrink-0 cursor-pointer active:scale-95 transition"
-              >
-                BETA
-              </button>
+              <BetaBadge label="ตารางสอบ" />
             </div>
             {examSch ? (
               <p className="text-[12.5px] text-[#5f7690] truncate tabular-nums">
@@ -594,26 +655,6 @@ export function ScheduleUploadSection({
           )}
         </div>
       </div>
-
-      {cardBetaNotice === 'exam' && (
-        <div
-          role="status"
-          className="mt-3 rounded-[16px] bg-[#dcfce7] border border-[#86efac] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#166534] shrink-0"
-        >
-          <span>ยังเป็นเวอร์ชันทดสอบอยู่</span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCardBetaNotice(null);
-            }}
-            aria-label="ปิดข้อความเวอร์ชันทดสอบ"
-            className="w-6 h-6 rounded-full hover:bg-[#bbf7d0] flex items-center justify-center text-[#166534] shrink-0 cursor-pointer transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       <div className={onCloseModal ? 'flex-1 overflow-y-auto pr-0.5 flex flex-col mt-4' : 'mt-4'}>
         {examError && (
@@ -773,121 +814,70 @@ export function ScheduleUploadSection({
 
       {/* Two compact capsules side by side (mobile, iPad & desktop when compactMobile is enabled) */}
       {compactMobile ? (
-        <div className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-3">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                setCardBetaNotice(null);
+        <div className="grid grid-cols-2 gap-3">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setMobileModalKind('class')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
                 setMobileModalKind('class');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setCardBetaNotice(null);
-                  setMobileModalKind('class');
-                }
-              }}
-              className="h-[54px] pl-[9px] pr-3.5 rounded-full bg-white hover:bg-[#f7fbff] shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] flex items-center gap-2.5 min-w-0 text-left active:scale-[0.97] transition-all cursor-pointer"
-            >
-              <span className="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                {isScanningClass ? (
-                  <Loader2 className="w-[17px] h-[17px] animate-spin" />
-                ) : (
-                  <BookOpen className="w-[17px] h-[17px]" strokeWidth={2.2} />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 min-w-0">
-                  <span className="text-[13px] font-bold text-[#2b3036] leading-tight truncate">
-                    ตารางเรียน
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCompactBetaNotice((prev) => (prev === 'class' ? null : 'class'));
-                    }}
-                    aria-expanded={compactBetaNotice === 'class'}
-                    aria-label="ข้อมูลเวอร์ชันทดสอบ ตารางเรียน"
-                    className="px-1.5 py-[2px] rounded-[6px] bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] text-[9px] font-bold tracking-[0.03em] leading-none shrink-0 cursor-pointer active:scale-95 transition"
-                  >
-                    BETA
-                  </button>
+              }
+            }}
+            className="h-[54px] pl-[9px] pr-3.5 rounded-full bg-white hover:bg-[#f7fbff] shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] flex items-center gap-2.5 min-w-0 text-left active:scale-[0.97] transition-all cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+              {isScanningClass ? (
+                <Loader2 className="w-[17px] h-[17px] animate-spin" />
+              ) : (
+                <BookOpen className="w-[17px] h-[17px]" strokeWidth={2.2} />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1 min-w-0">
+                <span className="text-[13px] font-bold text-[#2b3036] leading-tight truncate">
+                  ตารางเรียน
                 </span>
-                <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
-                  {classStatusLabel}
-                </span>
+                <BetaBadge label="ตารางเรียน" compact />
               </span>
-            </div>
-
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => {
-                setCardBetaNotice(null);
-                setMobileModalKind('exam');
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setCardBetaNotice(null);
-                  setMobileModalKind('exam');
-                }
-              }}
-              className="h-[54px] pl-[9px] pr-3.5 rounded-full bg-white hover:bg-[#fffdf5] shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] flex items-center gap-2.5 min-w-0 text-left active:scale-[0.97] transition-all cursor-pointer"
-            >
-              <span className="w-9 h-9 rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
-                {isScanningExam ? (
-                  <Loader2 className="w-[17px] h-[17px] animate-spin" />
-                ) : (
-                  <CalendarClock className="w-[17px] h-[17px]" strokeWidth={2.2} />
-                )}
+              <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                {classStatusLabel}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 min-w-0">
-                  <span className="text-[13px] font-bold text-[#2b3036] leading-tight truncate">
-                    ตารางสอบ
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCompactBetaNotice((prev) => (prev === 'exam' ? null : 'exam'));
-                    }}
-                    aria-expanded={compactBetaNotice === 'exam'}
-                    aria-label="ข้อมูลเวอร์ชันทดสอบ ตารางสอบ"
-                    className="px-1.5 py-[2px] rounded-[6px] bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#86efac] text-[#15803d] text-[9px] font-bold tracking-[0.03em] leading-none shrink-0 cursor-pointer active:scale-95 transition"
-                  >
-                    BETA
-                  </button>
-                </span>
-                <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
-                  {examStatusLabel}
-                </span>
-              </span>
-            </div>
+            </span>
           </div>
 
-          {compactBetaNotice && (
-            <div
-              role="status"
-              className="rounded-[18px] bg-[#dcfce7] border border-[#86efac] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#166534] animate-benchama-modal"
-            >
-              <span>
-                {compactBetaNotice === 'class' ? 'ตารางเรียน' : 'ตารางสอบ'}: ยังเป็นเวอร์ชันทดสอบอยู่
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setMobileModalKind('exam')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setMobileModalKind('exam');
+              }
+            }}
+            className="h-[54px] pl-[9px] pr-3.5 rounded-full bg-white hover:bg-[#fffdf5] shadow-[0_10px_28px_rgba(34,102,184,0.09),0_2px_8px_rgba(15,23,42,0.04)] flex items-center gap-2.5 min-w-0 text-left active:scale-[0.97] transition-all cursor-pointer"
+          >
+            <span className="w-9 h-9 rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
+              {isScanningExam ? (
+                <Loader2 className="w-[17px] h-[17px] animate-spin" />
+              ) : (
+                <CalendarClock className="w-[17px] h-[17px]" strokeWidth={2.2} />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1 min-w-0">
+                <span className="text-[13px] font-bold text-[#2b3036] leading-tight truncate">
+                  ตารางสอบ
+                </span>
+                <BetaBadge label="ตารางสอบ" compact />
               </span>
-              <button
-                type="button"
-                onClick={() => setCompactBetaNotice(null)}
-                aria-label="ปิดข้อความเวอร์ชันทดสอบ"
-                className="w-6 h-6 rounded-full hover:bg-[#bbf7d0] flex items-center justify-center text-[#166534] shrink-0 cursor-pointer transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+              <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                {examStatusLabel}
+              </span>
+            </span>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">
@@ -904,20 +894,11 @@ export function ScheduleUploadSection({
             role="dialog"
             aria-modal="true"
             aria-label={mobileModalKind === 'class' ? 'ตารางเรียน' : 'ตารางสอบ'}
-            onClick={() => {
-              setCardBetaNotice(null);
-              setMobileModalKind(null);
-            }}
+            onClick={() => setMobileModalKind(null)}
           >
             {mobileModalKind === 'class'
-              ? renderClassContent(() => {
-                  setCardBetaNotice(null);
-                  setMobileModalKind(null);
-                })
-              : renderExamContent(() => {
-                  setCardBetaNotice(null);
-                  setMobileModalKind(null);
-                })}
+              ? renderClassContent(() => setMobileModalKind(null))
+              : renderExamContent(() => setMobileModalKind(null))}
           </div>
         </ViewportPortal>
       )}

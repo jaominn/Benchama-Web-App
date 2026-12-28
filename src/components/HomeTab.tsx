@@ -705,7 +705,7 @@ export function HomeTab({
         {/* Top Priority #2: Move uploaded class schedule (or active exam day) to the very top of Home */}
         {pinScheduleTop && renderScheduleSection()}
 
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 lg:gap-6 md:items-stretch">
+        <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-6 md:items-stretch">
           {/* Left column on iPad: Featured news hero (50% width, flush height with right column) */}
           <div className="contents md:flex md:flex-col md:gap-5 md:min-w-0 md:min-h-0">
             <div className="order-1 w-full min-w-0 md:flex-1 md:flex md:flex-col md:min-h-0">
@@ -720,22 +720,15 @@ export function HomeTab({
                 <h2 className="text-[17.5px] font-bold text-[#1e293b] leading-none">
                   {t('การเรียนรู้', 'Learning')}
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => openLearningTab('community')}
-                  className="text-[12.5px] font-bold text-[var(--app-accent)] hover:opacity-80 cursor-pointer shrink-0"
-                >
-                  {t('จากชุมชน', 'Community')}
-                </button>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => openLearningTab('camp')}
                   className="group benchama-capsule w-full h-[62px] pl-[9px] pr-3.5 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
                 >
-                  <span className="w-[42px] h-[42px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                    <Sparkles className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                  <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5" strokeWidth={2.2} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
@@ -752,8 +745,8 @@ export function HomeTab({
                   onClick={() => openLearningTab('exam')}
                   className="group benchama-capsule w-full h-[62px] pl-[9px] pr-3.5 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
                 >
-                  <span className="w-[42px] h-[42px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
-                    <Bookmark className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                  <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                    <Bookmark className="w-5 h-5" strokeWidth={2.2} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
@@ -764,15 +757,39 @@ export function HomeTab({
                     </span>
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => openLearningTab('community')}
+                  className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                      <Users className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-bold text-[#2b3036] leading-tight flex items-center gap-1.5 truncate">
+                        <span>{t('จากชุมชน', 'From Community')}</span>
+                        <span className="text-[11.5px] font-semibold text-[#166534] tabular-nums">
+                          · {t(`${knowledgeCounts.community} รายการ`, `${knowledgeCounts.community} items`)}
+                        </span>
+                      </p>
+                      <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ', 'Camps, exams & notes shared by students')}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                </button>
               </div>
             </section>
           </div>
 
-          {/* Right column on iPad (50% width): Attendance, Schedule, News Channels, Learning Hub */}
-          <div className="contents md:flex md:flex-col md:gap-5 md:min-w-0">
+          {/* Right column on iPad (50% width): News Channels, Learning Hub, Attendance, Schedule — aligned flush top & bottom */}
+          <div className="contents md:flex md:flex-col md:justify-between md:gap-5 md:min-w-0">
             {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
             {showAttendanceCard ? (
-            <section className="order-2 w-full min-w-0 benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
+            <section className="order-2 md:order-3 w-full min-w-0 benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
             <div className="flex items-baseline justify-between gap-3 mb-4">
               <h2 className="text-[21px] sm:text-[22px] font-semibold tracking-[-0.01em] text-[#2e3338]">
                 {t('วันนี้มาเรียนไหม?', 'Attending today?')}
@@ -974,7 +991,7 @@ export function HomeTab({
         )}
       </section>
         ) : isOfficialHolidayAdmin ? (
-          <section className="order-2 w-full min-w-0 benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6">
+          <section className="order-2 md:order-3 w-full min-w-0 benchama-card animate-benchama-card px-6 py-5 sm:px-7 sm:py-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1d4ed8]">
@@ -1007,76 +1024,87 @@ export function HomeTab({
           </section>
         ) : null}
 
-      {!pinScheduleTop && renderScheduleSection('order-3')}
+      {!pinScheduleTop && renderScheduleSection('order-3 md:order-4')}
 
-            {/* iPad / Desktop Right Column: Single-row News Channels & Single-row Learning Hub */}
-            <div className="hidden md:flex md:flex-col md:gap-5">
-              <section className="space-y-2.5" aria-label={t('ช่องทางข่าวสาร', 'News Channels')}>
-                <div className="h-[40px] flex items-center justify-between gap-2 px-1 shrink-0">
+            {/* iPad / Desktop Right Column: 2+1 Capsule Bento for News Channels & Learning Hub */}
+            <div className="hidden md:contents">
+              <section className="md:order-1 space-y-2.5" aria-label={t('ช่องทางข่าวสาร', 'News Channels')}>
+                <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
                   <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
                     {t('ช่องทางข่าวสาร', 'News Channels')}
                   </h2>
                 </div>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setActiveNewsSource('school')}
-                    className="benchama-card !rounded-[22px] px-2.5 py-3 flex flex-col items-center justify-center gap-1.5 min-w-0 text-center cursor-pointer benchama-press"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <span className="w-10 h-10 rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
                     </span>
-                    <span className="block w-full text-[13px] font-bold text-[#2b3036] leading-tight truncate">
-                      {t('ข่าวสารเบญจม', 'School News')}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('ข่าวสารเบญจม', 'School News')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('เพจโรงเรียน', 'Official page')}
+                      </span>
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveNewsSource('council')}
-                    className="benchama-card !rounded-[22px] px-2.5 py-3 flex flex-col items-center justify-center gap-1.5 min-w-0 text-center cursor-pointer benchama-press"
+                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
-                    <span className="w-10 h-10 rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-[19px] h-[19px]" strokeWidth={2.2} />
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
                     </span>
-                    <span className="block w-full text-[13px] font-bold text-[#2b3036] leading-tight truncate">
-                      {t('สภานักเรียนฯ', 'Council')}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('สภานักเรียนฯ', 'Council')}
+                      </span>
+                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('กิจกรรมนักเรียน', 'Student council')}
+                      </span>
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActiveNewsSource('pr')}
-                    className="benchama-card !rounded-[22px] px-2.5 py-3 flex flex-col items-center justify-center gap-1.5 min-w-0 text-center cursor-pointer benchama-press"
+                    className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
                   >
-                    <span className="w-10 h-10 rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-[19px] h-[19px]" strokeWidth={2.2} />
-                    </span>
-                    <span className="block w-full text-[13px] font-bold text-[#2b3036] leading-tight truncate">
-                      {t('ประชาสัมพันธ์', 'PR Club')}
-                    </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                        <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                          {t('ข่าวสารประชาสัมพันธ์', 'Public Relations')}
+                        </p>
+                        <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                          {t('งานประชาสัมพันธ์ โรงเรียนเบญจมราชูทิศ', 'Benchamarachuthit PR Club')}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
                   </button>
                 </div>
               </section>
 
-              <section className="space-y-2.5" aria-label={t('การเรียนรู้', 'Learning Hub')}>
-                <div className="h-8 flex items-center justify-between gap-2 px-1 shrink-0">
+              <section className="md:order-2 space-y-2.5" aria-label={t('การเรียนรู้', 'Learning Hub')}>
+                <div className="h-9 flex items-center justify-between gap-2 px-1 shrink-0">
                   <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
                     {t('การเรียนรู้', 'Learning Hub')}
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => openLearningTab('community')}
-                    className="text-[13px] font-bold text-[var(--app-accent)] hover:opacity-80 cursor-pointer shrink-0"
-                  >
-                    {t('จากชุมชน', 'Community')}
-                  </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => openLearningTab('camp')}
-                    className="group benchama-capsule w-full h-[64px] pl-[9px] pr-4 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
                     <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
                       <Sparkles className="w-5 h-5" strokeWidth={2.2} />
@@ -1089,13 +1117,12 @@ export function HomeTab({
                         {t(`${knowledgeCounts.camp} รายการ`, `${knowledgeCounts.camp} items`)}
                       </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => openLearningTab('exam')}
-                    className="group benchama-capsule w-full h-[64px] pl-[9px] pr-4 flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
                   >
                     <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
                       <Bookmark className="w-5 h-5" strokeWidth={2.2} />
@@ -1108,7 +1135,30 @@ export function HomeTab({
                         {t(`${knowledgeCounts.exam} รายการ`, `${knowledgeCounts.exam} items`)}
                       </span>
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openLearningTab('community')}
+                    className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                        <Users className="w-5 h-5" strokeWidth={2.2} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-bold text-[#2b3036] leading-tight flex items-center gap-1.5 truncate">
+                          <span>{t('จากชุมชน', 'From Community')}</span>
+                          <span className="text-[11.5px] font-semibold text-[#166534] tabular-nums">
+                            · {t(`${knowledgeCounts.community} รายการ`, `${knowledgeCounts.community} items`)}
+                          </span>
+                        </p>
+                        <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                          {t('แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ', 'Camps, exams & notes shared by students')}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
                   </button>
                 </div>
               </section>
