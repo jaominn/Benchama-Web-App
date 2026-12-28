@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Bookmark,
   ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Heart,
+  ImagePlus,
   Plus,
   Search,
   Sparkles,
@@ -16,9 +18,11 @@ import { useAppLanguage } from '../lib/benchamaI18n';
 import { useAnimatedClose } from '../lib/useAnimatedClose';
 import {
   addKnowledgeItem,
+  compressKnowledgeImage,
   deleteKnowledgeItem,
   isInCollection,
   listKnowledgeItems,
+  MAX_KNOWLEDGE_IMAGES,
   toggleCollection,
   toggleKnowledgeLike,
   type KnowledgeCategory,
@@ -66,6 +70,11 @@ export function LearningView({
   const [announceDate, setAnnounceDate] = useState('');
   const [sector, setSector] = useState<OrgSector>('public');
   const [tagInput, setTagInput] = useState('');
+  const [composerImages, setComposerImages] = useState<string[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -101,9 +110,42 @@ export function LearningView({
     });
   }, [tab, queryText, sectorFilter, subTypeFilter, version]);
 
+  const handlePickImages = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setImageError(null);
+    const remaining = MAX_KNOWLEDGE_IMAGES - composerImages.length;
+    if (remaining <= 0) {
+      setImageError(`เพิ่มรูปภาพได้สูงสุด ${MAX_KNOWLEDGE_IMAGES} ภาพ`);
+      return;
+    }
+    const picked = files.slice(0, remaining);
+    if (files.length > remaining) {
+      setImageError(`เลือกเพิ่มได้อีก ${remaining} ภาพ (สูงสุด ${MAX_KNOWLEDGE_IMAGES} ภาพ)`);
+    }
+    setUploadingImages(true);
+    try {
+      const next: string[] = [];
+      for (const file of picked) {
+        try {
+          const dataUrl = await compressKnowledgeImage(file);
+          next.push(dataUrl);
+        } catch (err) {
+          setImageError(err instanceof Error ? err.message : 'ไม่สามารถเพิ่มรูปภาพได้');
+        }
+      }
+      if (next.length > 0) {
+        setComposerImages((prev) => [...prev, ...next].slice(0, MAX_KNOWLEDGE_IMAGES));
+      }
+    } finally {
+      setUploadingImages(false);
+    }
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || uploadingImages) return;
     const safeLink = link.trim()
       ? /^https?:\/\//i.test(link.trim())
         ? link.trim()
@@ -126,6 +168,7 @@ export function LearningView({
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 8),
+      images: composerImages.length > 0 ? composerImages.slice(0, MAX_KNOWLEDGE_IMAGES) : undefined,
     });
     setTitle('');
     setDescription('');
@@ -134,6 +177,8 @@ export function LearningView({
     setApplyPeriod('');
     setAnnounceDate('');
     setTagInput('');
+    setComposerImages([]);
+    setImageError(null);
     setComposerOpen(false);
     setVersion((v) => v + 1);
   };
@@ -336,6 +381,50 @@ export function LearningView({
                       </p>
                     )}
 
+                    {Array.isArray(item.images) && item.images.length > 0 && (
+                      <div
+                        className={`grid gap-1.5 ${
+                          item.images.length === 1
+                            ? 'grid-cols-1'
+                            : item.images.length === 2
+                              ? 'grid-cols-2'
+                              : 'grid-cols-3'
+                        }`}
+                      >
+                        {item.images.slice(0, MAX_KNOWLEDGE_IMAGES).map((imgUrl, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() =>
+                              setLightbox({
+                                images: item.images!.slice(0, MAX_KNOWLEDGE_IMAGES),
+                                index: idx,
+                              })
+                            }
+                            aria-label={`ดูรูปภาพที่ ${idx + 1}`}
+                            className={`relative overflow-hidden rounded-2xl bg-[#eef2f6] cursor-pointer active:scale-[0.98] transition-transform ${
+                              item.images!.length === 1
+                                ? 'aspect-[16/10] max-h-[300px] w-full'
+                                : item.images!.length === 2
+                                  ? 'aspect-[4/3]'
+                                  : idx === 0 && item.images!.length === 4
+                                    ? 'col-span-3 aspect-[16/9]'
+                                    : idx === 0 && item.images!.length === 5
+                                      ? 'col-span-2 row-span-2 aspect-[4/3]'
+                                      : 'aspect-square'
+                            }`}
+                          >
+                            <img
+                              src={imgUrl}
+                              alt={`${item.title} (${idx + 1})`}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-[#5f7690]">
                       {item.studyTrack && <span>สายการเรียน: {item.studyTrack}</span>}
                       {item.applyPeriod && <span>รับสมัคร: {item.applyPeriod}</span>}
@@ -382,17 +471,30 @@ export function LearningView({
                           <span>{saved ? 'บันทึกแล้ว' : 'คอลเลกชัน'}</span>
                         </button>
                       </div>
-                      {item.link && (
-                        <a
-                          href={item.link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
-                        >
-                          <span>เปิดลิงก์</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      )}
+                      {(() => {
+                        if (!item.link) return null;
+                        let safeLink: string | null = null;
+                        try {
+                          const parsed = new URL(item.link.trim());
+                          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                            safeLink = parsed.toString();
+                          }
+                        } catch {
+                          safeLink = null;
+                        }
+                        if (!safeLink) return null;
+                        return (
+                          <a
+                            href={safeLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
+                          >
+                            <span>เปิดลิงก์</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        );
+                      })()}
                     </div>
                   </article>
                 );
@@ -526,7 +628,143 @@ export function LearningView({
                 placeholder="แท็กเพิ่มเติม (คั่นด้วยจุลภาค)"
                 className="benchama-input w-full h-10 px-3.5 text-[13px]"
               />
+
+              {/* Multi-image uploader (up to 5 photos) */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingImages || composerImages.length >= MAX_KNOWLEDGE_IMAGES}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-9 px-3.5 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] disabled:opacity-50 text-[var(--app-accent)] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                  >
+                    <ImagePlus className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                    <span>
+                      {uploadingImages ? 'กำลังเตรียมรูป...' : 'เพิ่มรูปภาพ'}
+                    </span>
+                  </button>
+                  <span className="text-[12px] font-semibold text-[#64748b] tabular-nums">
+                    {composerImages.length}/{MAX_KNOWLEDGE_IMAGES} ภาพ
+                  </span>
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handlePickImages}
+                  className="hidden"
+                />
+
+                {imageError && (
+                  <p className="text-[12px] font-medium text-[#b42318] px-1">
+                    {imageError}
+                  </p>
+                )}
+
+                {composerImages.length > 0 && (
+                  <div className="grid grid-cols-5 gap-2">
+                    {composerImages.map((imgUrl, idx) => (
+                      <div
+                        key={idx}
+                        className="relative aspect-square rounded-xl overflow-hidden bg-[#eef2f6] ring-1 ring-slate-200/80"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`รูปที่ ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setComposerImages((prev) => prev.filter((_, i) => i !== idx));
+                            setImageError(null);
+                          }}
+                          aria-label={`ลบรูปที่ ${idx + 1}`}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-3 h-3" strokeWidth={2.6} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </form>
+          </div>
+        )}
+
+        {/* Fullscreen Image Lightbox */}
+        {lightbox && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="ดูรูปภาพขนาดเต็ม"
+            onClick={() => setLightbox(null)}
+            className="animate-benchama-backdrop fixed inset-0 z-[120] bg-slate-950/88 backdrop-blur-md flex flex-col items-center justify-center p-4"
+          >
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              aria-label="ปิดรูปภาพ"
+              className="fixed top-5 right-5 z-10 w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white flex items-center justify-center cursor-pointer"
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' }}
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <img
+              src={lightbox.images[lightbox.index]}
+              alt={`รูปที่ ${lightbox.index + 1}`}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[80dvh] rounded-2xl object-contain shadow-2xl"
+            />
+
+            {lightbox.images.length > 1 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="mt-4 flex items-center gap-3"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index - 1 + prev.images.length) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  aria-label="รูปก่อนหน้า"
+                  className="w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <span className="text-[13px] font-semibold text-white/90 tabular-nums">
+                  {lightbox.index + 1} / {lightbox.images.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightbox((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index + 1) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  aria-label="รูปถัดไป"
+                  className="w-10 h-10 rounded-full bg-white/18 hover:bg-white/28 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

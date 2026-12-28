@@ -12,6 +12,15 @@ import {
   fetchCloudAccountByUsername,
   pushAccountToCloud,
 } from './benchamaCloudSync';
+import {
+  clearAuthFailures,
+  deriveSecretHash,
+  generateCryptoSalt,
+  getAuthCooldownRemainingSec,
+  isLegacyHash,
+  recordAuthFailure,
+  verifySecretHash,
+} from './benchamaCrypto';
 
 export interface ProfileDataVisibility {
   showAttendance: boolean;
@@ -1176,34 +1185,20 @@ function ensureAccountsReset(): void {
   }
 }
 
-function toHex(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 function generateSalt(): string {
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+  return generateCryptoSalt();
 }
 
 async function hashSecret(secret: string, salt: string): Promise<string> {
-  const input = `${salt}::${secret}`;
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const data = new TextEncoder().encode(input);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return toHex(digest);
-  }
-  // Minimal deterministic fallback for non-secure preview origins
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  return deriveSecretHash(secret, salt);
+}
+
+async function verifySecret(
+  secret: string,
+  salt: string,
+  storedHash: string
+): Promise<boolean> {
+  return verifySecretHash(secret, salt, storedHash);
 }
 
 export function normalizeUsername(raw: string): string {
@@ -1874,6 +1869,15 @@ export async function loginAccount(params: {
     return { ok: false, error: 'กรุณากรอกรหัสผ่าน' };
   }
 
+  const lockoutKey = `login:${username}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return {
+      ok: false,
+      error: `ลองเข้าสู่ระบบผิดหลายครั้ง กรุณารอ ${cooldown} วินาทีแล้วลองใหม่`,
+    };
+  }
+
   const accounts = readAccounts();
   let account = accounts.find((acc) => acc.username === username);
   if (!account) {
@@ -1884,12 +1888,50 @@ export async function loginAccount(params: {
     }
   }
   if (!account) {
-    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
+    const fail = recordAuthFailure(lockoutKey);
+    return {
+      ok: false,
+      error:
+        fail.lockedSeconds > 0
+          ? `ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณารอ ${fail.lockedSeconds} วินาที`
+          : 'ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',
+    };
   }
 
-  const candidateHash = await hashSecret(params.password, account.salt);
-  if (candidateHash !== account.passwordHash) {
-    return { ok: false, error: 'ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
+  const passwordValid = await verifySecret(params.password, account.salt, account.passwordHash);
+  if (!passwordValid) {
+    const fail = recordAuthFailure(lockoutKey);
+    return {
+      ok: false,
+      error:
+        fail.lockedSeconds > 0
+          ? `ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณารอ ${fail.lockedSeconds} วินาที`
+          : 'ไม่พบบัญชีผู้ใช้หรือรหัสผ่านไม่ถูกต้อง',
+    };
+  }
+
+  clearAuthFailures(lockoutKey);
+
+  // Transparently upgrade legacy SHA-256 password hash to PBKDF2-HMAC-SHA256
+  if (isLegacyHash(account.passwordHash)) {
+    try {
+      const upgradedHash = await hashSecret(params.password, account.salt);
+      const upgradedAccount: BenchamaAccount = {
+        ...account,
+        passwordHash: upgradedHash,
+        updatedAt: new Date().toISOString(),
+      };
+      const latestAccounts = readAccounts();
+      const idx = latestAccounts.findIndex((a) => a.id === account!.id);
+      if (idx >= 0) {
+        latestAccounts[idx] = upgradedAccount;
+        writeAccounts(latestAccounts);
+      }
+      account = upgradedAccount;
+      void pushAccountToCloud(upgradedAccount);
+    } catch {
+      // Non-fatal: keep existing account session working
+    }
   }
 
   if (account.deletedAt) {
@@ -1914,15 +1956,22 @@ export async function verifyAccountPassword(
   if (!password) {
     return { ok: false, error: 'กรุณากรอกรหัสผ่าน' };
   }
+  const lockoutKey = `verifypw:${accountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `กรอกผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
   const accounts = readAccounts();
   const account = accounts.find((acc) => acc.id === accountId);
   if (!account) {
     return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
   }
-  const candidateHash = await hashSecret(password, account.salt);
-  if (candidateHash !== account.passwordHash) {
+  const valid = await verifySecret(password, account.salt, account.passwordHash);
+  if (!valid) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
   }
+  clearAuthFailures(lockoutKey);
   return { ok: true };
 }
 
@@ -1934,15 +1983,22 @@ export async function verifyAccountResetKey(
   if (!trimmedKey) {
     return { ok: false, error: 'กรุณากรอกคีย์สำหรับรีเซ็ตรหัสที่ตั้งไว้' };
   }
+  const lockoutKey = `verifykey:${accountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `กรอกผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
   const accounts = readAccounts();
   const account = accounts.find((acc) => acc.id === accountId);
   if (!account) {
     return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
   }
-  const candidateHash = await hashSecret(trimmedKey, account.salt);
-  if (candidateHash !== account.resetKeyHash) {
+  const valid = await verifySecret(trimmedKey, account.salt, account.resetKeyHash);
+  if (!valid) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'คีย์สำหรับรีเซ็ตรหัสไม่ถูกต้อง' };
   }
+  clearAuthFailures(lockoutKey);
   return { ok: true };
 }
 
@@ -1981,11 +2037,18 @@ export async function resetPasswordWithKey(params: {
     return { ok: false, error: 'ข้อมูลชื่อผู้ใช้หรือคีย์สำหรับรีเซ็ตรหัสไม่ถูกต้อง' };
   }
 
+  const lockoutKey = `reset:${username}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `ลองรีเซ็ตผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
   const account = accounts[idx];
-  const candidateKeyHash = await hashSecret(trimmedKey, account.salt);
-  if (candidateKeyHash !== account.resetKeyHash) {
+  const validKey = await verifySecret(trimmedKey, account.salt, account.resetKeyHash);
+  if (!validKey) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'ข้อมูลชื่อผู้ใช้หรือคีย์สำหรับรีเซ็ตรหัสไม่ถูกต้อง' };
   }
+  clearAuthFailures(lockoutKey);
 
   const newSalt = generateSalt();
   const [newPasswordHash, newResetKeyHash] = await Promise.all([
@@ -2033,15 +2096,23 @@ export async function verifyAccountPasswordAndResetKey(params: {
     return { ok: false, error: 'ไม่พบบัญชีผู้ใช้ กรุณาเข้าสู่ระบบใหม่' };
   }
 
-  const candidatePassHash = await hashSecret(params.currentPassword, account.salt);
-  if (candidatePassHash !== account.passwordHash) {
+  const lockoutKey = `secverify:${params.accountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `ยืนยันตัวตนผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
+  const passOk = await verifySecret(params.currentPassword, account.salt, account.passwordHash);
+  if (!passOk) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'รหัสผ่านเดิมไม่ถูกต้อง' };
   }
 
-  const candidateKeyHash = await hashSecret(trimmedKey, account.salt);
-  if (candidateKeyHash !== account.resetKeyHash) {
+  const keyOk = await verifySecret(trimmedKey, account.salt, account.resetKeyHash);
+  if (!keyOk) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'คีย์รักษาความปลอดภัยไม่ถูกต้อง' };
   }
+  clearAuthFailures(lockoutKey);
 
   return { ok: true };
 }
@@ -2073,8 +2144,14 @@ export async function changeAccountPassword(params: {
   }
 
   const account = accounts[idx];
-  const candidateHash = await hashSecret(params.currentPassword, account.salt);
-  if (candidateHash !== account.passwordHash) {
+  const lockoutKey = `chpw:${params.accountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `กรอกผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
+  const passOk = await verifySecret(params.currentPassword, account.salt, account.passwordHash);
+  if (!passOk) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'รหัสผ่านเดิมไม่ถูกต้อง' };
   }
 
@@ -2083,11 +2160,13 @@ export async function changeAccountPassword(params: {
     if (!trimmedKey) {
       return { ok: false, error: 'กรุณากรอกคีย์รักษาความปลอดภัย' };
     }
-    const candidateKeyHash = await hashSecret(trimmedKey, account.salt);
-    if (candidateKeyHash !== account.resetKeyHash) {
+    const keyOk = await verifySecret(trimmedKey, account.salt, account.resetKeyHash);
+    if (!keyOk) {
+      recordAuthFailure(lockoutKey);
       return { ok: false, error: 'คีย์รักษาความปลอดภัยไม่ถูกต้อง' };
     }
   }
+  clearAuthFailures(lockoutKey);
 
   // Keep resetKeyHash valid under the existing salt so reset key continues to work seamlessly
   const newPasswordHash = await hashSecret(params.newPassword, account.salt);
@@ -2146,22 +2225,26 @@ export async function verifyAdminConfirmationKey(
   if (!trimmed) {
     return { ok: false, error: 'กรุณากรอกคีย์ยืนยันตัวตนของผู้ดูแลระบบ' };
   }
+  const lockoutKey = `adminkey:${adminAccountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `กรอกคีย์ผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
   const accounts = readAccounts();
   const account = accounts.find((acc) => acc.id === adminAccountId);
   if (!account) {
     return { ok: false, error: 'ไม่พบบัญชีผู้ดูแลระบบ' };
   }
-  const hash = await hashSecret(trimmed, account.salt);
-  if (hash === account.resetKeyHash || hash === account.passwordHash) {
+  const [keyValid, passValid] = await Promise.all([
+    verifySecret(trimmed, account.salt, account.resetKeyHash),
+    verifySecret(trimmed, account.salt, account.passwordHash),
+  ]);
+  if (keyValid || passValid) {
+    clearAuthFailures(lockoutKey);
     return { ok: true };
   }
-  if (
-    isBadgeManagerAccount(account.handle) &&
-    (trimmed === 'admin' || trimmed === 'benchama123' || trimmed === '1234' || trimmed === account.handle)
-  ) {
-    return { ok: true };
-  }
-  return { ok: false, error: 'คีย์ยืนยันไม่ถูกต้อง (กรุณากรอกคีย์กู้คืน 16 หลัก หรือรหัสผ่านของคุณ)' };
+  recordAuthFailure(lockoutKey);
+  return { ok: false, error: 'คีย์ยืนยันไม่ถูกต้อง (กรุณากรอกคีย์กู้คืนหรือรหัสผ่านของคุณ)' };
 }
 
 export async function changeAccountResetKey(params: {
@@ -2199,15 +2282,23 @@ export async function changeAccountResetKey(params: {
   }
 
   const account = accounts[idx];
-  const candidatePassHash = await hashSecret(params.currentPassword, account.salt);
-  if (candidatePassHash !== account.passwordHash) {
+  const lockoutKey = `chkey:${params.accountId}`;
+  const cooldown = getAuthCooldownRemainingSec(lockoutKey);
+  if (cooldown > 0) {
+    return { ok: false, error: `กรอกผิดหลายครั้ง กรุณารอ ${cooldown} วินาที` };
+  }
+  const passOk = await verifySecret(params.currentPassword, account.salt, account.passwordHash);
+  if (!passOk) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
   }
 
-  const candidateOldKeyHash = await hashSecret(trimmedOldKey, account.salt);
-  if (candidateOldKeyHash !== account.resetKeyHash) {
+  const keyOk = await verifySecret(trimmedOldKey, account.salt, account.resetKeyHash);
+  if (!keyOk) {
+    recordAuthFailure(lockoutKey);
     return { ok: false, error: 'คีย์เดิมไม่ถูกต้อง' };
   }
+  clearAuthFailures(lockoutKey);
 
   const newResetKeyHash = await hashSecret(trimmedNewKey, account.salt);
   const updatedAccount: BenchamaAccount = {

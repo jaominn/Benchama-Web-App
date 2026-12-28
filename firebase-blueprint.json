@@ -176,10 +176,10 @@
         "avatarDataUrl": { "type": "string", "maxLength": 260000 },
         "cardBgDataUrl": { "type": "string", "maxLength": 320000 },
         "cardBackBgDataUrl": { "type": "string", "maxLength": 320000 },
-        "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter", "benchamagold", "royal", "benchamaroyal", "obsidian", "nebula"] },
+        "appTheme": { "type": "string", "enum": ["sky", "mint", "lavender", "peach", "butter", "benchamagold", "royal", "benchamaroyal", "obsidian", "nebula", "white"] },
         "cardFoil": { "type": "string", "enum": ["aurora", "ocean", "sakura", "gold", "emerald", "lavender", "sunset", "silver", "teal", "coral", "hologram", "velvet", "prism"] },
         "cardTexture": { "type": "string", "enum": ["dots", "smooth", "grid", "waves", "hologram", "linen", "diamond"] },
-        "cardStyle": { "type": "string", "enum": ["classic", "ticket", "receipt"] },
+        "cardStyle": { "type": "string", "enum": ["classic", "ticket", "receipt", "minimal", "frame"] },
         "shareBgMode": { "type": "string", "enum": ["gradient", "pastel", "dark", "transparent", "custom"] },
         "shareBgDataUrl": { "type": "string", "maxLength": 320000 },
         "customSyncCode": { "type": "string", "maxLength": 32 },
@@ -250,6 +250,7 @@
         "sector": { "type": "string", "enum": ["public", "private", "other"] },
         "tags": { "type": "array" },
         "likedBy": { "type": "array" },
+        "images": { "type": "array", "maxItems": 5 },
         "createdAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "category", "subType", "title", "description", "authorHandle", "authorAccountId", "tags", "likedBy", "createdAt"]
@@ -279,6 +280,31 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "title", "body", "authorHandle", "authorDisplayName", "authorAccountId", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Direct message between two accounts with AES-256-GCM encrypted text, optional reply reference, and edit timestamp.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "minLength": 7, "maxLength": 260 },
+        "senderAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientAccountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "maxLength": 12000 },
+        "imageDataUrl": { "type": "string", "maxLength": 700000 },
+        "imageExpired": { "type": "boolean" },
+        "fileAttachment": { "type": "object" },
+        "voiceAttachment": { "type": "object" },
+        "sharedCard": { "type": "object" },
+        "replyTo": { "type": "object" },
+        "editedAt": { "type": "string", "maxLength": 40 },
+        "reactions": { "type": "array" },
+        "readAtMs": { "type": "number" },
+        "isSystem": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["id", "threadId", "senderAccountId", "recipientAccountId", "text", "createdAt", "createdAtMs"]
     }
   },
   "firestore": {
@@ -333,6 +359,10 @@
     "/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/AnnouncementItem" },
       "description": "Official announcements displayed at the top of the Home screen."
+    },
+    "/directMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Encrypted direct messages between BenchamaID accounts."
     }
   }
 }

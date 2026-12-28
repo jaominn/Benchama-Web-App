@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react';
 import {
+  Archive as PhosphorArchive,
+  ArrowBendUpLeft,
   ArrowClockwise,
   ArrowCounterClockwise,
   ArrowDown,
@@ -58,6 +60,7 @@ import {
   PencilSimple,
   Play,
   Plus,
+  Prohibit,
   PushPin,
   PushPinSlash,
   ShareFat,
@@ -85,6 +88,7 @@ import {
   UserCheck,
   UserGear,
   UserMinus,
+  UserPlus as PhosphorUserPlus,
   UsersThree,
   WarningCircle,
   X,
@@ -169,7 +173,9 @@ export const Newspaper = createAppIcon(PhosphorNewspaper, 'bold');
 export const Search = createAppIcon(MagnifyingGlass, 'bold');
 
 /* ---------- Chat, Social & Posts ---------- */
+export const Archive = createAppIcon(PhosphorArchive, 'bold');
 export const AtSign = createAppIcon(At, 'bold');
+export const Reply = createAppIcon(ArrowBendUpLeft, 'bold');
 export const BellIcon = createAppIcon(Bell, 'bold');
 export { BellIcon as Bell };
 export const CameraIcon = createAppIcon(Camera, 'bold');
@@ -240,6 +246,8 @@ export { UserIcon as User };
 export const UserCheckIcon = createAppIcon(UserCheck, 'bold');
 export { UserCheckIcon as UserCheck };
 export const UserCog = createAppIcon(UserGear, 'bold');
+export const Ban = createAppIcon(Prohibit, 'bold');
+export const UserPlus = createAppIcon(PhosphorUserPlus, 'bold');
 export const UserX = createAppIcon(UserMinus, 'bold');
 export const Users = createAppIcon(UsersThree, 'bold');
 

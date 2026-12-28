@@ -11,6 +11,11 @@ import {
   restoreAccount,
 } from '../lib/benchamaAuth';
 import { fetchCloudAccountByUsername } from '../lib/benchamaCloudSync';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_PENDING_MESSAGE_TH,
+  isConfiguredLegalUrl,
+} from '../lib/benchamaLegal';
 
 export type AuthMode = 'login' | 'register' | 'reset';
 
@@ -42,6 +47,7 @@ export function AuthCard({
     recoverUntil: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [legalNotice, setLegalNotice] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<
     'idle' | 'checking' | 'available' | 'taken' | 'invalid'
   >('idle');
@@ -693,6 +699,64 @@ export function AuthCard({
           </button>
         </div>
       </form>
+
+      <div className="mt-5 pt-4 border-t border-slate-100 text-center space-y-2">
+        <p className="text-[12px] leading-relaxed text-[#64748b]">
+          เมื่อดำเนินการต่อ แสดงว่าคุณยอมรับ{' '}
+          {(() => {
+            const privacy = LEGAL_DOCUMENTS[0];
+            const terms = LEGAL_DOCUMENTS[1];
+            const linkClass =
+              'font-medium text-[#1477ff] hover:text-[#0a63e0] hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer';
+            return (
+              <>
+                {isConfiguredLegalUrl(privacy.url) ? (
+                  <a
+                    href={privacy.url.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    {privacy.labelTh}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLegalNotice(LEGAL_PENDING_MESSAGE_TH)}
+                    className={linkClass}
+                  >
+                    {privacy.labelTh}
+                  </button>
+                )}{' '}
+                และ{' '}
+                {isConfiguredLegalUrl(terms.url) ? (
+                  <a
+                    href={terms.url.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    {terms.labelTh}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setLegalNotice(LEGAL_PENDING_MESSAGE_TH)}
+                    className={linkClass}
+                  >
+                    {terms.labelTh}
+                  </button>
+                )}
+              </>
+            );
+          })()}
+        </p>
+        {legalNotice && (
+          <p className="text-[11.5px] font-medium text-[#475569] bg-[#f1f5f9] rounded-full px-3 py-1 inline-block">
+            {legalNotice}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

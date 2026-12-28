@@ -826,6 +826,7 @@ async function startServer() {
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     next();
   });
   app.use(express.json({ limit: '12mb' }));
@@ -1161,7 +1162,7 @@ async function startServer() {
       canonicalUrl: 'https://www.facebook.com/BJpublicrelations/',
       pageIdEnv: 'FB_PAGE_ID_PR',
       tokenEnv: 'FB_PAGE_ACCESS_TOKEN_PR',
-      fallbackName: 'ประชาสัมพันธ์โรงเรียนเบญจมราชูทิศ',
+      fallbackName: 'ประชาสัมพันธ์โรงเรียนเบญจมราชูทิศ จังหวัดจันทบุรี',
     },
   };
 
@@ -1911,13 +1912,15 @@ async function startServer() {
     }
 
     const forceRefresh = req.query.refresh === '1';
-    if (!forceRefresh && fbNewsCache && Date.now() < fbNewsCache.expiresAt) {
+    const cacheFreshEnoughForCooldown =
+      fbNewsCache && Date.now() - (fbNewsCache.expiresAt - 3 * 60 * 1000) < 5000;
+    if (fbNewsCache && Date.now() < fbNewsCache.expiresAt && (!forceRefresh || cacheFreshEnoughForCooldown)) {
       res.setHeader('Cache-Control', 'private, max-age=60');
       res.json(fbNewsCache.data);
       return;
     }
 
-    if (!inflightFbNewsRefresh || forceRefresh) {
+    if (!inflightFbNewsRefresh) {
       inflightFbNewsRefresh = refreshAllFbSources().finally(() => {
         inflightFbNewsRefresh = null;
       });
@@ -1973,8 +1976,8 @@ async function startServer() {
         res.status(502).end();
         return;
       }
-      const contentType = upstream.headers.get('content-type') || '';
-      if (!contentType.toLowerCase().startsWith('image/')) {
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/') || contentType.startsWith('image/svg+xml')) {
         res.status(415).end();
         return;
       }
@@ -1993,6 +1996,8 @@ async function startServer() {
       res.setHeader('Content-Type', contentType);
       res.setHeader('Cache-Control', 'public, max-age=1800');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      res.setHeader('Content-Disposition', 'inline');
       res.send(buf);
     } catch {
       res.status(502).end();

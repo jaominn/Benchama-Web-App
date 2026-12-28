@@ -2,16 +2,19 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bell,
+  Bookmark,
   BookOpen,
   CalendarDays,
   Check,
   ChevronRight,
   History,
+  Newspaper,
   Pencil,
   Plus,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from './AppIcons';
 import {
@@ -71,6 +74,10 @@ import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 import { LearningView } from './LearningView';
 import { HomeNewsSection, NewsModal } from './NewsView';
+import {
+  listKnowledgeItems,
+  type KnowledgeCategory,
+} from '../lib/benchamaKnowledge';
 import type { NewsSource } from '../lib/benchamaNews';
 
 function formatTeacherLabel(teacher?: string): string {
@@ -143,6 +150,9 @@ export function HomeTab({
   );
   const [showHolidayManager, setShowHolidayManager] = useState(false);
   const [showLearningView, setShowLearningView] = useState(false);
+  const [learningInitialTab, setLearningInitialTab] =
+    useState<KnowledgeCategory>('camp');
+  const [knowledgeVersion, setKnowledgeVersion] = useState(0);
   const [activeNewsSource, setActiveNewsSource] = useState<NewsSource | null>(null);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(() =>
     listAnnouncements()
@@ -158,6 +168,27 @@ export function HomeTab({
     const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const onKnowledge = () => setKnowledgeVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.knowledge, onKnowledge);
+    return () => window.removeEventListener(DATA_EVENTS.knowledge, onKnowledge);
+  }, []);
+
+  const knowledgeCounts = useMemo(() => {
+    void knowledgeVersion;
+    const all = listKnowledgeItems();
+    return {
+      camp: all.filter((i) => i.category === 'camp').length,
+      exam: all.filter((i) => i.category === 'exam').length,
+      community: all.filter((i) => i.category === 'community').length,
+    };
+  }, [knowledgeVersion]);
+
+  const openLearningTab = (tab: KnowledgeCategory) => {
+    setLearningInitialTab(tab);
+    setShowLearningView(true);
+  };
 
   useEffect(() => {
     const sync = () => setHolidays(listSchoolHolidays());
@@ -557,13 +588,29 @@ export function HomeTab({
               </h2>
             </div>
 
-            <div className="space-y-3">
+            <div
+              className={
+                announcements.length > 1
+                  ? 'grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch'
+                  : 'space-y-3'
+              }
+            >
               {announcements.map((ann) => {
                 const isConfirming = confirmDeleteAnnouncementId === ann.id;
                 const d = new Date(ann.createdAt);
                 const validDate = !Number.isNaN(d.getTime());
                 const formattedTimestamp = validDate
-                  ? `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} • ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+                  ? (() => {
+                      const sameYear = d.getFullYear() === now.getFullYear();
+                      const datePart = new Intl.DateTimeFormat(
+                        lang === 'en' ? 'en-US' : 'th-TH',
+                        sameYear
+                          ? { day: 'numeric', month: 'short' }
+                          : { day: 'numeric', month: 'short', year: 'numeric' }
+                      ).format(d);
+                      const timePart = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                      return `${datePart} • ${timePart}`;
+                    })()
                   : '';
                 const shortAuthor =
                   ann.authorHandle === 'publicrelations'
@@ -577,7 +624,7 @@ export function HomeTab({
                 return (
                   <article
                     key={ann.id}
-                    className="animate-benchama-card bg-white rounded-[32px] px-6 py-5 sm:px-7 sm:py-6 shadow-[0_2px_10px_rgba(15,23,42,0.03),0_12px_28px_-4px_var(--app-card-shadow)]"
+                    className="animate-benchama-card h-full bg-white rounded-[32px] px-6 py-5 sm:px-7 sm:py-6 shadow-[0_2px_10px_rgba(15,23,42,0.03),0_12px_28px_-4px_var(--app-card-shadow)]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -654,17 +701,17 @@ export function HomeTab({
         {/* Top Priority #2: Move uploaded class schedule (or active exam day) to the very top of Home */}
         {pinScheduleTop && renderScheduleSection()}
 
-        <div className="flex flex-col gap-4 md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start">
-          {/* Left column on iPad: News carousel + channels (order-1 mobile) & Learning hub (order-4 mobile) */}
-          <div className="contents md:col-span-7 md:flex md:flex-col md:gap-5 md:min-w-0">
-            <div className="order-1 w-full min-w-0">
+        <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 lg:gap-6 md:items-stretch">
+          {/* Left column on iPad: Featured news hero (50% width, flush height with right column) */}
+          <div className="contents md:flex md:flex-col md:gap-5 md:min-w-0 md:min-h-0">
+            <div className="order-1 w-full min-w-0 md:flex-1 md:flex md:flex-col md:min-h-0">
               <HomeNewsSection onOpenSource={(src) => setActiveNewsSource(src)} />
             </div>
 
-            <div className="order-4 w-full min-w-0">
+            <div className="order-4 w-full min-w-0 md:hidden">
               <button
                 type="button"
-                onClick={() => setShowLearningView(true)}
+                onClick={() => openLearningTab('camp')}
                 className="group w-full h-[62px] pl-[9px] pr-5 benchama-capsule flex items-center gap-3 min-w-0 text-left cursor-pointer"
               >
                 <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
@@ -686,8 +733,8 @@ export function HomeTab({
             </div>
           </div>
 
-          {/* Right column on iPad: Attendance (order-2 mobile) & Next Class/Exam (order-3 mobile) */}
-          <div className="contents md:col-span-5 md:flex md:flex-col md:gap-5 md:min-w-0">
+          {/* Right column on iPad (50% width): Attendance, Schedule, News Channels, Learning Hub */}
+          <div className="contents md:flex md:flex-col md:gap-5 md:min-w-0">
             {/* Attendance card (Mon-Fri default, controlled by @benchamarachuthit holiday overrides) */}
             {showAttendanceCard ? (
             <section className="order-2 w-full min-w-0 benchama-card animate-benchama-card px-6 py-6 sm:px-7 sm:py-7">
@@ -926,6 +973,157 @@ export function HomeTab({
         ) : null}
 
       {!pinScheduleTop && renderScheduleSection('order-3')}
+
+            {/* iPad Right Column: Balanced equal-height News Channels & Learning Hub capsules */}
+            <div className="hidden md:grid md:grid-rows-2 md:gap-5">
+              <section className="flex flex-col h-full space-y-2.5" aria-label={t('ช่องทางข่าวสาร', 'News Channels')}>
+                <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                    {t('ช่องทางข่าวสาร', 'News Channels')}
+                  </h2>
+                </div>
+                <div className="flex-1 grid grid-rows-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveNewsSource('school')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('ข่าวสารเบญจม', 'School News')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('เพจโรงเรียน', 'Official page')}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveNewsSource('council')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('สภานักเรียนฯ', 'Student Council')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('กิจกรรม & ประกาศ', 'Events & notices')}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveNewsSource('pr')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('ประชาสัมพันธ์', 'PR Club')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                        {t('ข่าวเพจชุมนุมฯ', 'Club updates')}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+                </div>
+              </section>
+
+              <section className="flex flex-col h-full space-y-2.5" aria-label={t('การเรียนรู้', 'Learning Hub')}>
+                <div className="h-8 flex items-center justify-between gap-2 px-1 shrink-0">
+                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                    {t('การเรียนรู้', 'Learning Hub')}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => openLearningTab('camp')}
+                    className="text-[13px] font-bold text-[var(--app-accent)] hover:opacity-80 cursor-pointer shrink-0"
+                  >
+                    {t('เปิดทั้งหมด', 'Open all')}
+                  </button>
+                </div>
+                <div className="flex-1 grid grid-rows-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openLearningTab('camp')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('คลังค่าย', 'Camps')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                        {t(
+                          `ค่ายเก็บผลงาน · ${knowledgeCounts.camp} รายการ`,
+                          `${knowledgeCounts.camp} items`
+                        )}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openLearningTab('exam')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                      <Bookmark className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('คลังข้อสอบ', 'Exams')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                        {t(
+                          `ทบทวนและเตรียมสอบ · ${knowledgeCounts.exam} รายการ`,
+                          `${knowledgeCounts.exam} items`
+                        )}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openLearningTab('community')}
+                    className="group benchama-capsule w-full h-[62px] pl-[9px] pr-5 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                  >
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                      <Users className="w-5 h-5" strokeWidth={2.2} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14.5px] font-bold text-[#2b3036] leading-tight truncate">
+                        {t('จากชุมชน', 'Community')}
+                      </span>
+                      <span className="block text-[12px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                        {t(
+                          `แชร์โดยเพื่อนๆ · ${knowledgeCounts.community} รายการ`,
+                          `${knowledgeCounts.community} items`
+                        )}
+                      </span>
+                    </span>
+                    <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] group-hover:text-[#5c6d80] shrink-0 transition-colors" />
+                  </button>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
 
@@ -1214,6 +1412,7 @@ export function HomeTab({
       {showLearningView && (
         <LearningView
           account={account}
+          initialTab={learningInitialTab}
           onClose={() => setShowLearningView(false)}
         />
       )}

@@ -425,8 +425,8 @@ export function getSharedContentParamFromLocation(): {
     return { postId: null, taskId: null };
   }
   const params = new URLSearchParams(window.location.search);
-  const rawPost = params.get('post')?.trim() ?? '';
-  const rawTask = params.get('task')?.trim() ?? '';
+  const rawPost = (params.get('q') ?? params.get('post'))?.trim() ?? '';
+  const rawTask = (params.get('t') ?? params.get('task'))?.trim() ?? '';
   return {
     postId: rawPost ? rawPost.slice(0, 120) : null,
     taskId: rawTask ? rawTask.slice(0, 120) : null,
@@ -434,13 +434,15 @@ export function getSharedContentParamFromLocation(): {
 }
 
 export function buildPostShareUrl(postId: string): string {
-  if (typeof window === 'undefined') return `?post=${encodeURIComponent(postId)}`;
-  return `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(postId)}`;
+  const q = encodeURIComponent(postId);
+  if (typeof window === 'undefined') return `?q=${q}`;
+  return `${window.location.origin}${window.location.pathname}?q=${q}`;
 }
 
 export function buildTaskShareUrl(taskId: string): string {
-  if (typeof window === 'undefined') return `?task=${encodeURIComponent(taskId)}`;
-  return `${window.location.origin}${window.location.pathname}?task=${encodeURIComponent(taskId)}`;
+  const t = encodeURIComponent(taskId);
+  if (typeof window === 'undefined') return `?t=${t}`;
+  return `${window.location.origin}${window.location.pathname}?t=${t}`;
 }
 
 export function decodeInlineCardPayload(payload: string): PublicCardSnapshot | null {
@@ -775,6 +777,65 @@ function buildCardShapePath(
     return;
   }
 
+  if (style === 'minimal') {
+    // Stub Pass: rounded rectangle with semicircular tear notches on left & right at 68% height
+    const r = 52;
+    const nr = 30;
+    const ny = y + h * 0.68;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, ny - nr);
+    ctx.arc(x + w, ny, nr, -Math.PI * 0.5, Math.PI * 0.5, true);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, ny + nr);
+    ctx.arc(x, ny, nr, Math.PI * 0.5, -Math.PI * 0.5, true);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+    return;
+  }
+
+  if (style === 'frame') {
+    // Postage Stamp: crisp scalloped semicircle cutouts on all 4 sides
+    const nr = 13;
+    const countX = Math.max(14, Math.round(w / 48));
+    const stepX = w / countX;
+    const countY = Math.max(9, Math.round(h / 48));
+    const stepY = h / countY;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let i = 0; i < countX; i += 1) {
+      const cx = x + (i + 0.5) * stepX;
+      ctx.lineTo(cx - nr, y);
+      ctx.arc(cx, y, nr, Math.PI, 0, true);
+    }
+    ctx.lineTo(x + w, y);
+    for (let i = 0; i < countY; i += 1) {
+      const cy = y + (i + 0.5) * stepY;
+      ctx.lineTo(x + w, cy - nr);
+      ctx.arc(x + w, cy, nr, -Math.PI * 0.5, Math.PI * 0.5, true);
+    }
+    ctx.lineTo(x + w, y + h);
+    for (let i = countX - 1; i >= 0; i -= 1) {
+      const cx = x + (i + 0.5) * stepX;
+      ctx.lineTo(cx + nr, y + h);
+      ctx.arc(cx, y + h, nr, 0, Math.PI, true);
+    }
+    ctx.lineTo(x, y + h);
+    for (let i = countY - 1; i >= 0; i -= 1) {
+      const cy = y + (i + 0.5) * stepY;
+      ctx.lineTo(x, cy + nr);
+      ctx.arc(x, cy, nr, Math.PI * 0.5, -Math.PI * 0.5, true);
+    }
+    ctx.closePath();
+    return;
+  }
+
   drawRoundedRectPath(ctx, x, y, w, h, 68);
 }
 
@@ -892,6 +953,89 @@ function drawCardTexture(
       ctx.arc(x + w, y + h * 0.5, r, Math.PI * 0.5, Math.PI * 1.5);
       ctx.stroke();
     }
+  } else if (texture === 'hologram') {
+    const holo = ctx.createLinearGradient(x, y, x + w, y + h);
+    holo.addColorStop(0, 'rgba(125, 211, 252, 0.2)');
+    holo.addColorStop(0.24, 'rgba(196, 181, 253, 0.22)');
+    holo.addColorStop(0.48, 'rgba(253, 186, 212, 0.2)');
+    holo.addColorStop(0.72, 'rgba(254, 240, 138, 0.18)');
+    holo.addColorStop(1, 'rgba(153, 246, 228, 0.2)');
+    ctx.fillStyle = holo;
+    ctx.fillRect(x, y, w, h);
+    const sheen = ctx.createLinearGradient(x + w * 0.15, y, x + w * 0.75, y + h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.46, 'rgba(255,255,255,0.34)');
+    sheen.addColorStop(0.54, 'rgba(224,242,254,0.16)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    for (let i = -h; i < w + h; i += 10) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, y);
+      ctx.lineTo(x + i + h, y + h);
+      ctx.stroke();
+    }
+  } else if (texture === 'linen') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1;
+    for (let lx = x; lx < x + w; lx += 8) {
+      ctx.beginPath();
+      ctx.moveTo(lx, y);
+      ctx.lineTo(lx, y + h);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(30,41,59,0.035)';
+    for (let ly = y; ly < y + h; ly += 8) {
+      ctx.beginPath();
+      ctx.moveTo(x, ly);
+      ctx.lineTo(x + w, ly);
+      ctx.stroke();
+    }
+    const linenGlow = ctx.createLinearGradient(x, y, x + w, y + h);
+    linenGlow.addColorStop(0, 'rgba(255,255,255,0.16)');
+    linenGlow.addColorStop(0.5, 'rgba(255,252,240,0.04)');
+    linenGlow.addColorStop(1, 'rgba(255,255,255,0.2)');
+    ctx.fillStyle = linenGlow;
+    ctx.fillRect(x, y, w, h);
+  } else if (texture === 'diamond') {
+    const size = 44;
+    for (let gy = y - size; gy < y + h + size; gy += size) {
+      for (let gx = x - size; gx < x + w + size; gx += size) {
+        const cx = gx + size / 2;
+        const cy = gy + size / 2;
+        const half = size / 2;
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.moveTo(cx, gy);
+        ctx.lineTo(cx + half, cy);
+        ctx.lineTo(cx, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(186,230,253,0.1)';
+        ctx.beginPath();
+        ctx.moveTo(cx, gy);
+        ctx.lineTo(gx, cy);
+        ctx.lineTo(cx, cy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,0.035)';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + half);
+        ctx.lineTo(cx + half, cy);
+        ctx.lineTo(cx, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    const sparkle = ctx.createLinearGradient(x, y, x + w, y + h);
+    sparkle.addColorStop(0, 'rgba(255,255,255,0.04)');
+    sparkle.addColorStop(0.48, 'rgba(255,255,255,0.28)');
+    sparkle.addColorStop(0.65, 'rgba(224,242,254,0.16)');
+    sparkle.addColorStop(1, 'rgba(255,255,255,0.22)');
+    ctx.fillStyle = sparkle;
+    ctx.fillRect(x, y, w, h);
   }
   ctx.restore();
 }
@@ -1185,6 +1329,31 @@ export async function renderShareCardImage916(
   ctx.fillRect(cardX, cardY, cardW, cardH);
   ctx.restore();
 
+  // Stub Pass dashed tear-off perforation line between the side notches
+  if (style === 'minimal') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(51,65,85,0.32)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 10]);
+    const ny = cardY + cardH * 0.68;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 38, ny);
+    ctx.lineTo(cardX + cardW - 38, ny);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Postage Stamp delicate inner dashed frame
+  if (style === 'frame') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(15,23,42,0.16)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    drawRoundedRectPath(ctx, cardX + 26, cardY + 26, cardW - 52, cardH - 52, 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Vertical room sync code along right edge
   if (syncCode) {
     ctx.save();
@@ -1245,7 +1414,7 @@ export async function renderShareCardImage916(
   ctx.save();
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR + 8, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(168,210,255,0.6)';
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
   ctx.fill();
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR + 4, 0, Math.PI * 2);
@@ -1315,8 +1484,8 @@ export async function renderShareCardImage916(
     ctx.scale(scale, scale);
     if (resolvedBadge === 'admin') {
       ctx.beginPath();
-      ctx.arc(50, 50, 44, 0, Math.PI * 2);
-      ctx.fillStyle = '#2589f5';
+      ctx.arc(50, 50, 46, 0, Math.PI * 2);
+      ctx.fillStyle = '#f97316';
       ctx.fill();
       ctx.beginPath();
       ctx.moveTo(50, 25);
@@ -1331,12 +1500,12 @@ export async function renderShareCardImage916(
       ctx.stroke();
     } else if (resolvedBadge === 'test') {
       ctx.beginPath();
-      ctx.arc(50, 50, 44, 0, Math.PI * 2);
-      ctx.fillStyle = '#2589f5';
+      ctx.arc(50, 50, 46, 0, Math.PI * 2);
+      ctx.fillStyle = '#f97316';
       ctx.fill();
       ctx.beginPath();
       ctx.moveTo(27, 36);
-      ctx.lineTo(39, 50);
+      ctx.lineTo(41, 50);
       ctx.lineTo(27, 64);
       ctx.moveTo(49, 64);
       ctx.lineTo(73, 64);
@@ -1345,10 +1514,27 @@ export async function renderShareCardImage916(
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
-    } else if (resolvedBadge === 'council' || resolvedBadge === 'president') {
+    } else if (resolvedBadge === 'president') {
+      const pGrad = ctx.createLinearGradient(0, 0, 100, 100);
+      pGrad.addColorStop(0, '#38bdf8');
+      pGrad.addColorStop(1, '#facc15');
       ctx.beginPath();
-      ctx.arc(50, 50, 44, 0, Math.PI * 2);
-      ctx.fillStyle = resolvedBadge === 'president' ? '#f6c313' : theme.accent;
+      ctx.arc(50, 50, 46, 0, Math.PI * 2);
+      ctx.fillStyle = pGrad;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(31.5, 52.5);
+      ctx.lineTo(44.5, 65.5);
+      ctx.lineTo(70, 35);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 11.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    } else if (resolvedBadge === 'council') {
+      ctx.beginPath();
+      ctx.arc(50, 50, 46, 0, Math.PI * 2);
+      ctx.fillStyle = '#222831';
       ctx.fill();
       ctx.beginPath();
       ctx.moveTo(31.5, 52.5);
@@ -1374,7 +1560,7 @@ export async function renderShareCardImage916(
           'A10.8,10.8 0 0,1 21.15,21.15 ' +
           'A10.8,10.8 0 0,1 39.44,10.59 Z'
       );
-      ctx.fillStyle = resolvedBadge === 'teacher' ? '#2589f5' : '#f6c313';
+      ctx.fillStyle = resolvedBadge === 'teacher' ? '#2563eb' : '#f6c313';
       ctx.fill(petalPath);
       ctx.beginPath();
       ctx.moveTo(31.5, 52.5);
@@ -1400,10 +1586,10 @@ export async function renderShareCardImage916(
   ctx.beginPath();
   if (isReceipt) {
     ctx.setLineDash([14, 10]);
-    ctx.strokeStyle = 'rgba(148,163,184,0.5)';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+    ctx.lineWidth = 3.5;
   } else {
-    ctx.strokeStyle = 'rgba(212,230,255,0.95)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.30)';
     ctx.lineWidth = 2.5;
   }
   ctx.moveTo(contentX, cursorY);
@@ -1462,7 +1648,7 @@ export async function renderShareCardImage916(
       ? 'rgba(71,85,105,0.68)'
       : 'rgba(255,255,255,0.74)';
     ctx.font = `400 24px ${fontStack}`;
-    ctx.fillText('โรงเรียนเบญจมราชูทิศ', W / 2, H - 184);
+    ctx.fillText('โรงเรียนเบญจมราชูทิศ จังหวัดจันทบุรี', W / 2, H - 184);
     ctx.restore();
   }
 

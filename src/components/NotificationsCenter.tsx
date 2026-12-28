@@ -823,7 +823,7 @@ export function NotificationsProvider({
                       <button
                         type="button"
                         onClick={() => {
-                          closeOverlayImmediate();
+                          setActionMenuId(null);
                           onOpenNotificationSettings?.();
                         }}
                         aria-label="ตั้งค่าการแจ้งเตือน"
@@ -1159,7 +1159,7 @@ export function NotificationBellButton({ className = '' }: { className?: string 
       {hasUnseen && (
         <span
           aria-hidden="true"
-          className="absolute top-2 right-2.5 w-[10px] h-[10px] rounded-full bg-[#ef4444] ring-2 ring-white shadow-sm animate-pulse"
+          className="absolute top-2 right-2.5 w-[10px] h-[10px] rounded-full bg-[#ef4444] ring-2 ring-white shadow-sm"
         />
       )}
     </button>

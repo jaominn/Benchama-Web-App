@@ -26,7 +26,52 @@ export interface KnowledgeItem {
   sector?: OrgSector;
   tags: string[];
   likedBy: string[];
+  images?: string[];
   createdAt: string;
+}
+
+export const MAX_KNOWLEDGE_IMAGES = 5;
+
+export async function compressKnowledgeImage(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น');
+  }
+  if (file.type === 'image/svg+xml') {
+    throw new Error('ไม่รองรับไฟล์รูปภาพ SVG');
+  }
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onerror = () => reject(new Error('ไม่สามารถเปิดไฟล์รูปภาพได้'));
+    el.onload = () => resolve(el);
+    el.src = rawUrl;
+  });
+
+  const maxTargetChars = 140_000;
+  let maxDim = 960;
+  for (let pass = 0; pass < 3; pass++) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('ไม่สามารถประมวลผลรูปภาพได้');
+    ctx.drawImage(img, 0, 0, width, height);
+    for (const quality of [0.78, 0.62, 0.48, 0.36]) {
+      const out = canvas.toDataURL('image/jpeg', quality);
+      if (out.length <= maxTargetChars) return out;
+    }
+    maxDim = Math.round(maxDim * 0.72);
+  }
+  throw new Error('ขนาดรูปภาพใหญ่เกินไป กรุณาเลือกรูปอื่น');
 }
 
 const KNOWLEDGE_KEY = 'benchamaid_knowledge_v1';

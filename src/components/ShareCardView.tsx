@@ -466,13 +466,7 @@ export function ShareCardView({
             onClose={() => setShowDmPicker(false)}
             onSent={(peer) => {
               const peerName = peer.profile.displayName || peer.handle;
-              setShowDmPicker(false);
-              if (onOpenDm) {
-                onClose();
-                onOpenDm(peer.id);
-              } else {
-                setToast(`ส่งการ์ดให้ ${peerName} แล้ว`);
-              }
+              setToast(`ส่งการ์ดให้ ${peerName} แล้ว`);
             }}
           />
         )}

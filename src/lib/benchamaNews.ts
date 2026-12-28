@@ -69,7 +69,7 @@ export const SOCIAL_LINKS = {
 
 export const NEWS_SOURCE_LABELS: Record<NewsSource, string> = {
   council: 'สภานักเรียนฯ',
-  school: 'โรงเรียนเบญจมราชูทิศ',
+  school: 'โรงเรียนเบญจมราชูทิศ จังหวัดจันทบุรี',
   pr: 'ข่าวประชาสัมพันธ์',
 };
 

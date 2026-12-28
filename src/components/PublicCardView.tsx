@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { AlertCircle, ArrowLeft, Loader2 } from './AppIcons';
+import { AlertCircle, ArrowLeft } from './AppIcons';
+import { ProfileCardSkeleton } from './Skeleton';
 import {
   formatClassLabel,
   formatRoomSyncCode,
@@ -101,10 +102,7 @@ export function PublicCardView({
           paddingBottom: 'max(2.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))',
         }}
       >
-        <div className="benchama-card px-7 py-6 flex items-center gap-3 text-[15px] font-medium text-[#2b3036]">
-          <Loader2 className="w-5 h-5 animate-spin text-[var(--app-accent)]" />
-          <span>กำลังโหลดการ์ด BenchamaID...</span>
-        </div>
+        <ProfileCardSkeleton />
       </main>
     );
   }

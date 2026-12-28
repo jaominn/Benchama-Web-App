@@ -354,7 +354,7 @@ export function DiscussionFeedView({
           </button>
         </section>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start benchama-stagger">
+        <div className="max-w-[720px] mx-auto space-y-4 benchama-stagger">
           {posts.map((post) => {
           const author = accountsMap.get(post.createdByAccountId);
           const authorName =
@@ -1208,7 +1208,6 @@ export function DiscussionFeedView({
           }}
           onSent={(peer) => {
             setPosts(incrementPostShareCount(sharePostState.postId));
-            setSharePostState(null);
             setShareNotice(`แชร์โพสต์ให้ ${peer.profile.displayName || peer.handle} แล้ว`);
           }}
         />

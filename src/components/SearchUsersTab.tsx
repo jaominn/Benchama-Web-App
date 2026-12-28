@@ -1,4 +1,13 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { SkeletonCard } from './Skeleton';
 import {
   Bookmark,
   ChevronRight,
@@ -133,35 +142,219 @@ function MasonryGrid<T>({
   items,
   columnCount,
   getKey,
+  estimateHeight,
   renderItem,
 }: {
   items: T[];
   columnCount: number;
   getKey: (item: T) => string;
+  estimateHeight?: (item: T) => number;
   renderItem: (item: T, index: number) => React.ReactNode;
 }) {
-  const columns = useMemo(() => {
-    const buckets: Array<Array<{ item: T; index: number }>> = Array.from(
-      { length: columnCount },
-      () => []
-    );
-    items.forEach((item, index) => {
-      buckets[index % columnCount].push({ item, index });
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const itemElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const heightsRef = useRef<Map<string, number>>(new Map());
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  const gap = 16;
+
+  const scheduleLayout = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      setLayoutVersion((v) => v + 1);
     });
-    return buckets;
-  }, [items, columnCount]);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (columnCount <= 1) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const updateWidth = () => {
+      const next = container.clientWidth;
+      if (next > 0) {
+        setContainerWidth((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+      }
+    };
+
+    updateWidth();
+
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        if (el === container) {
+          const next = el.clientWidth;
+          if (next > 0) {
+            setContainerWidth((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+          }
+          continue;
+        }
+        const key = el.dataset.masonryKey;
+        if (!key) continue;
+        const h = Math.ceil(el.getBoundingClientRect().height);
+        if (h <= 0) continue;
+        const prevH = heightsRef.current.get(key) ?? 0;
+        if (Math.abs(h - prevH) >= 1) {
+          heightsRef.current.set(key, h);
+          changed = true;
+        }
+      }
+      if (changed) scheduleLayout();
+    });
+
+    observerRef.current = ro;
+    ro.observe(container);
+    itemElsRef.current.forEach((el) => ro.observe(el));
+
+    return () => {
+      ro.disconnect();
+      if (observerRef.current === ro) observerRef.current = null;
+    };
+  }, [columnCount, scheduleLayout]);
+
+  const setItemRef = useCallback(
+    (key: string) => (el: HTMLDivElement | null) => {
+      const prevEl = itemElsRef.current.get(key);
+      if (prevEl && prevEl !== el) {
+        observerRef.current?.unobserve(prevEl);
+      }
+      if (el) {
+        el.dataset.masonryKey = key;
+        itemElsRef.current.set(key, el);
+        observerRef.current?.observe(el);
+        const h = Math.ceil(el.getBoundingClientRect().height);
+        if (h > 0) {
+          const prevH = heightsRef.current.get(key) ?? 0;
+          if (Math.abs(h - prevH) >= 1) {
+            heightsRef.current.set(key, h);
+            scheduleLayout();
+          }
+        }
+      } else {
+        itemElsRef.current.delete(key);
+      }
+    },
+    [scheduleLayout]
+  );
+
+  // Clean up cached heights for removed keys while preserving live ones
+  useEffect(() => {
+    const activeKeys = new Set(items.map((item) => getKey(item)));
+    heightsRef.current.forEach((_, key) => {
+      if (!activeKeys.has(key)) heightsRef.current.delete(key);
+    });
+  }, [items, getKey]);
+
+  const effectiveWidth = containerWidth > 0 ? containerWidth : 0;
+  const colWidth =
+    columnCount > 1 && effectiveWidth > 0
+      ? (effectiveWidth - gap * (columnCount - 1)) / columnCount
+      : 0;
+
+  // Measure synchronously when columnCount / width / items change so initial paint is balanced
+  useLayoutEffect(() => {
+    if (columnCount <= 1 || colWidth <= 0) return;
+    let changed = false;
+    for (const item of items) {
+      const key = getKey(item);
+      const el = itemElsRef.current.get(key);
+      if (!el) continue;
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 0) {
+        const prevH = heightsRef.current.get(key) ?? 0;
+        if (Math.abs(h - prevH) >= 1) {
+          heightsRef.current.set(key, h);
+          changed = true;
+        }
+      }
+    }
+    if (changed) scheduleLayout();
+  }, [items, columnCount, colWidth, getKey, scheduleLayout]);
+
+  const layout = useMemo(() => {
+    void layoutVersion;
+    if (columnCount <= 1) {
+      return { positions: new Map<string, { x: number; y: number }>(), totalHeight: 0 };
+    }
+    const colHeights = new Array<number>(columnCount).fill(0);
+    const positions = new Map<string, { x: number; y: number }>();
+
+    for (const item of items) {
+      const key = getKey(item);
+      let targetCol = 0;
+      for (let c = 1; c < columnCount; c++) {
+        if (colHeights[c] < colHeights[targetCol] - 1) {
+          targetCol = c;
+        }
+      }
+      const x = targetCol * (colWidth + gap);
+      const y = colHeights[targetCol];
+      positions.set(key, { x, y });
+
+      const measured = heightsRef.current.get(key);
+      const h = measured && measured > 0 ? measured : (estimateHeight?.(item) ?? 240);
+      colHeights[targetCol] = y + h + gap;
+    }
+
+    const maxColHeight = Math.max(0, ...colHeights);
+    return {
+      positions,
+      totalHeight: maxColHeight > 0 ? maxColHeight - gap : 0,
+    };
+  }, [items, columnCount, colWidth, gap, getKey, estimateHeight, layoutVersion]);
+
+  if (columnCount <= 1) {
+    return (
+      <div className="space-y-3.5">
+        {items.map((item, index) => (
+          <div key={getKey(item)} className="w-full min-w-0">
+            {renderItem(item, index)}
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <div className="flex items-start gap-3 md:gap-4">
-      {columns.map((col, colIdx) => (
-        <div key={colIdx} className="flex-1 min-w-0 space-y-3.5 md:space-y-4">
-          {col.map(({ item, index }) => (
-            <div key={getKey(item)} className="w-full min-w-0">
-              {renderItem(item, index)}
-            </div>
-          ))}
-        </div>
-      ))}
+    <div
+      ref={containerRef}
+      className="relative w-full"
+      style={{ height: layout.totalHeight > 0 ? `${layout.totalHeight}px` : undefined }}
+    >
+      {items.map((item, index) => {
+        const key = getKey(item);
+        const pos = layout.positions.get(key) ?? { x: 0, y: 0 };
+        return (
+          <div
+            key={key}
+            ref={setItemRef(key)}
+            className="absolute top-0 left-0 min-w-0"
+            style={{
+              width: colWidth > 0 ? `${colWidth}px` : `calc((100% - ${gap * (columnCount - 1)}px) / ${columnCount})`,
+              transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+              visibility: colWidth > 0 ? 'visible' : 'hidden',
+            }}
+          >
+            {renderItem(item, index)}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -169,9 +362,11 @@ function MasonryGrid<T>({
 function NewsMasonryPinCard({
   item,
   onOpenDetail,
+  adaptiveHeight = false,
 }: {
   item: NewsItem;
   onOpenDetail: (item: NewsItem) => void;
+  adaptiveHeight?: boolean;
 }) {
   const sourceLabel = NEWS_SOURCE_LABELS[item.source];
   const images = getNewsImages(item);
@@ -197,31 +392,51 @@ function NewsMasonryPinCard({
         : 'text-[#b45309]';
 
   return (
-    <article className="group benchama-cv">
+    <article className="group">
       <button
         type="button"
         onClick={() => onOpenDetail(item)}
+        aria-label={item.title}
         className="w-full text-left block benchama-pill-card !rounded-[22px] overflow-hidden benchama-press cursor-pointer relative"
       >
         {coverImage ? (
-          <div className="relative w-full bg-slate-100 overflow-hidden">
-            <NewsImage
-              src={coverImage}
-              alt={item.title}
-              className="w-full h-auto max-h-[380px] object-cover block group-hover:scale-[1.02] transition-transform duration-300"
-            />
+          <div
+            className={`relative w-full bg-slate-100 overflow-hidden ${
+              adaptiveHeight ? 'min-h-[216px]' : 'h-[228px] sm:h-[244px]'
+            }`}
+          >
+            {adaptiveHeight ? (
+              <NewsImage
+                src={coverImage}
+                alt={item.title}
+                className="w-full h-auto min-h-[216px] max-h-[380px] object-cover object-center block group-hover:scale-[1.02] transition-transform duration-300"
+              />
+            ) : (
+              <div className="absolute inset-0">
+                <NewsImage
+                  src={coverImage}
+                  alt={item.title}
+                  className="w-full h-full object-cover object-center block group-hover:scale-[1.02] transition-transform duration-300"
+                />
+              </div>
+            )}
+
             {isVideo && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
+              <div className="absolute inset-0 pb-12 flex items-center justify-center bg-black/10 pointer-events-none">
                 <span className="w-11 h-11 rounded-full bg-black/55 backdrop-blur-md text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] flex items-center justify-center">
                   <Play className="w-5 h-5 ml-0.5" />
                 </span>
               </div>
             )}
+
             <span
-              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/88 backdrop-blur-md text-[10.5px] font-bold shadow-[0_1px_4px_rgba(15,23,42,0.08)] ${badgeColor}`}
+              className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-[10.5px] font-bold shadow-[0_1px_6px_rgba(15,23,42,0.1)] truncate ${
+                isVideo || isAlbum ? 'max-w-[calc(100%-5.75rem)]' : 'max-w-[calc(100%-1.25rem)]'
+              } ${badgeColor}`}
             >
               {sourceLabel}
             </span>
+
             {isVideo && (
               <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-black/62 backdrop-blur-md text-white text-[10.5px] font-bold inline-flex items-center gap-1 tabular-nums">
                 <Play className="w-2.5 h-2.5" />
@@ -234,49 +449,56 @@ function NewsMasonryPinCard({
                 <span>{totalPhotos} รูป</span>
               </span>
             )}
+
+            {/* Soft white gradient fade rising from the bottom with caption inside */}
+            <div className="absolute inset-x-0 bottom-0 pt-14 pb-3 px-3.5 bg-gradient-to-t from-white via-white/92 via-55% to-transparent flex items-end justify-between gap-2 pointer-events-none">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-[12.5px] sm:text-[13px] font-bold text-[#1e293b] leading-snug line-clamp-2">
+                  {item.title}
+                </p>
+                {showSummary && (
+                  <p className="text-[11px] sm:text-[11.5px] text-[#475569] leading-snug line-clamp-1">
+                    {trimmedSummary}
+                  </p>
+                )}
+              </div>
+              <span
+                aria-hidden="true"
+                className="w-7 h-7 -mr-1 rounded-full bg-white/75 text-[#475569] flex items-center justify-center shrink-0"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </span>
+            </div>
           </div>
         ) : (
-          <div className={`p-3.5 sm:p-4 bg-gradient-to-br ${toneGradient} space-y-1.5`}>
-            <p className={`text-[10.5px] font-bold flex items-center gap-1 ${badgeColor}`}>
-              <Newspaper className="w-3 h-3 shrink-0" />
-              <span className="truncate">{sourceLabel}</span>
-            </p>
-            <h3 className="text-[13.5px] sm:text-[14px] font-bold text-[#1e293b] leading-snug line-clamp-3">
-              {item.title}
-            </h3>
-            {item.summary && (
-              <p className="text-[12px] text-[#475569] leading-relaxed line-clamp-4">
-                {item.summary}
+          <div
+            className={`p-3.5 sm:p-4 bg-gradient-to-br ${toneGradient} flex flex-col justify-between gap-2 overflow-hidden ${
+              adaptiveHeight ? 'min-h-[168px]' : 'h-[228px] sm:h-[244px]'
+            }`}
+          >
+            <div className="space-y-1.5">
+              <p className={`text-[10.5px] font-bold flex items-center gap-1 ${badgeColor}`}>
+                <Newspaper className="w-3 h-3 shrink-0" />
+                <span className="truncate">{sourceLabel}</span>
               </p>
-            )}
+              <h3 className="text-[13.5px] sm:text-[14px] font-bold text-[#1e293b] leading-snug line-clamp-3">
+                {item.title}
+              </h3>
+              {item.summary && (
+                <p className="text-[12px] text-[#475569] leading-relaxed line-clamp-4">
+                  {item.summary}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-[11px] font-semibold text-[#64748b] truncate">
+                {NEWS_SOURCE_TITLES[item.source]}
+              </span>
+              <MoreHorizontal className="w-4 h-4 text-[#64748b] shrink-0" />
+            </div>
           </div>
         )}
       </button>
-
-      <div className="mt-1.5 px-1 flex items-start justify-between gap-1">
-        <button
-          type="button"
-          onClick={() => onOpenDetail(item)}
-          className="text-left min-w-0 flex-1 cursor-pointer space-y-0.5"
-        >
-          <p className="text-[12.5px] font-semibold text-[#1e293b] leading-snug line-clamp-2">
-            {coverImage ? item.title : NEWS_SOURCE_TITLES[item.source]}
-          </p>
-          {coverImage && showSummary && (
-            <p className="text-[11.5px] text-[#64748b] leading-snug line-clamp-2">
-              {trimmedSummary}
-            </p>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenDetail(item)}
-          aria-label={`เพิ่มเติม: ${item.title}`}
-          className="w-7 h-7 -mr-1 -mt-0.5 rounded-full hover:bg-white/85 text-[#475569] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-        >
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
-      </div>
     </article>
   );
 }
@@ -678,238 +900,193 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
 
       <div
         className="w-full max-w-[460px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8 pb-28 space-y-5 md:space-y-6"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 11.4rem)' }}
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 12.2rem)' }}
       >
         {!isSearching ? (
           <div className="space-y-5 md:space-y-6 animate-benchama-page benchama-stagger">
-            {/* Top Bento: Mobile natural order (Official -> News -> Learning); iPad Left 5-col Official+Learning & Right 7-col News */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start animate-benchama-card">
-              {/* Official Accounts Bento */}
-              <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-1 space-y-2.5">
-                <div className="h-9 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
-                    {t('บัญชีทางการ', 'Official Accounts')}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setShowAllOfficialModal(true)}
-                    className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
-                  >
-                    {t('ดูทั้งหมด', 'View all')}
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      acct: data.officialSchool,
-                      fallbackHandle: 'benchamarachuthit',
-                      title: 'โรงเรียนเบญจมฯ',
-                      sub: '@benchamarachuthit',
-                      bg: 'from-[#eff6ff] to-[#dbeafe]',
-                    },
-                    {
-                      acct: data.officialCouncil,
-                      fallbackHandle: 'studentcouncil',
-                      title: 'สภานักเรียนฯ',
-                      sub: '@studentcouncil',
-                      bg: 'from-[#fefce8] to-[#fef08a]',
-                    },
-                  ].map((item) => (
+            {/* Top Bento: Official Accounts + Learning Shortcuts (left) and Featured News (right) aligned flush top & bottom */}
+            <div className="flex flex-col gap-5 md:grid md:grid-cols-2 md:gap-6 md:items-stretch animate-benchama-card">
+              {/* Left column on iPad: Official Accounts + Learning Shortcuts */}
+              <div className="contents md:flex md:flex-col md:justify-between md:gap-5 md:min-w-0">
+                {/* Official Accounts Bento */}
+                <section className="order-1 w-full min-w-0 space-y-2.5">
+                  <div className="h-[48px] flex items-center justify-between gap-2 px-1">
+                    <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                      {t('บัญชีทางการ', 'Official Accounts')}
+                    </h2>
                     <button
-                      key={item.fallbackHandle}
                       type="button"
-                      onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
-                      className={`rounded-[28px] bg-gradient-to-br ${item.bg} p-3.5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex flex-col justify-between min-h-[106px]`}
+                      onClick={() => setShowAllOfficialModal(true)}
+                      className="text-[12.5px] font-bold text-[var(--app-accent)] cursor-pointer shrink-0"
                     >
-                      <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
-                        {item.acct?.profile.avatarDataUrl ? (
+                      {t('ดูทั้งหมด', 'View all')}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        acct: data.officialSchool,
+                        fallbackHandle: 'benchamarachuthit',
+                        title:
+                          data.officialSchool?.profile.displayName ||
+                          'โรงเรียนเบญจมราชูทิศ จังหวัดจันทบุรี',
+                        sub: `@${data.officialSchool?.handle || 'benchamarachuthit'}`,
+                        bg: 'from-[#eff6ff] to-[#dbeafe]',
+                      },
+                      {
+                        acct: data.officialCouncil,
+                        fallbackHandle: 'studentcouncil',
+                        title:
+                          data.officialCouncil?.profile.displayName ||
+                          'สภานักเรียนฯ',
+                        sub: `@${data.officialCouncil?.handle || 'studentcouncil'}`,
+                        bg: 'from-[#fefce8] to-[#fef08a]',
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.fallbackHandle}
+                        type="button"
+                        onClick={() => openProfile(item.acct ?? item.fallbackHandle)}
+                        className={`rounded-[28px] bg-gradient-to-br ${item.bg} p-3.5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex flex-col justify-between min-h-[106px]`}
+                      >
+                        <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)]">
+                          {item.acct?.profile.avatarDataUrl ? (
+                            <img
+                              src={item.acct.profile.avatarDataUrl}
+                              alt={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <User className="w-5 h-5 text-[var(--app-accent)]" />
+                          )}
+                        </div>
+                        <div className="mt-2 min-w-0">
+                          <p className="text-[14px] font-bold text-[#1e293b] truncate flex items-center gap-1">
+                            <span className="truncate">{item.title}</span>
+                            <VerifiedBadge
+                              account={item.acct}
+                              handle={item.acct?.handle || item.fallbackHandle}
+                              className="w-3.5 h-3.5 shrink-0"
+                            />
+                          </p>
+                          <p className="text-[11px] text-[#475569] truncate">{item.sub}</p>
+                        </div>
+                      </button>
+                    ))}
+
+                    {/* @publicrelations */}
+                    <button
+                      type="button"
+                      onClick={() => openProfile(data.officialPr ?? 'publicrelations')}
+                      className="col-span-2 rounded-full bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] h-[60px] pl-[10px] pr-5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex items-center gap-3"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)] shrink-0">
+                        {data.officialPr?.profile.avatarDataUrl ? (
                           <img
-                            src={item.acct.profile.avatarDataUrl}
-                            alt={item.title}
+                            src={data.officialPr.profile.avatarDataUrl}
+                            alt={data.officialPr.profile.displayName || 'ประชาสัมพันธ์ฯ'}
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <User className="w-5 h-5 text-[var(--app-accent)]" />
+                          <User className="w-5 h-5 text-[#059669]" />
                         )}
                       </div>
-                      <div className="mt-2 min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[14px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                          <span className="truncate">{item.title}</span>
+                          <span className="truncate">
+                            {data.officialPr?.profile.displayName || 'ประชาสัมพันธ์ฯ'}
+                          </span>
                           <VerifiedBadge
-                            account={item.acct}
-                            handle={item.fallbackHandle}
+                            account={data.officialPr}
+                            handle={data.officialPr?.handle || 'publicrelations'}
                             className="w-3.5 h-3.5 shrink-0"
                           />
                         </p>
-                        <p className="text-[11px] text-[#475569] truncate">{item.sub}</p>
+                        <p className="text-[11.5px] text-[#475569] truncate">
+                          @{data.officialPr?.handle || 'publicrelations'}
+                        </p>
                       </div>
+                      <ChevronRight className="w-4 h-4 text-[#64748b] shrink-0" />
                     </button>
-                  ))}
+                  </div>
+                </section>
 
-                  {/* @publicrelations */}
-                  <button
-                    type="button"
-                    onClick={() => openProfile(data.officialPr ?? 'publicrelations')}
-                    className="col-span-2 rounded-full bg-gradient-to-r from-[#ecfdf5] to-[#d1fae5] h-[60px] pl-[10px] pr-5 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04),0_10px_24px_-4px_var(--app-card-shadow)] benchama-press transition cursor-pointer flex items-center gap-3"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center overflow-hidden shadow-[0_2px_6px_rgba(15,23,42,0.06)] shrink-0">
-                      {data.officialPr?.profile.avatarDataUrl ? (
-                        <img
-                          src={data.officialPr.profile.avatarDataUrl}
-                          alt={data.officialPr.profile.displayName || 'ประชาสัมพันธ์ฯ'}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-5 h-5 text-[#059669]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-bold text-[#1e293b] truncate flex items-center gap-1">
-                        <span className="truncate">
-                          {data.officialPr?.profile.displayName || 'ประชาสัมพันธ์ฯ'}
+                {/* Learning Shortcuts: คลังค่าย, คลังข้อสอบ & จากชุมชน */}
+                <section className="order-3 w-full min-w-0 space-y-2.5">
+                  <div className="h-9 flex items-center justify-between gap-2 px-1">
+                    <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
+                      {t('แหล่งเรียนรู้', 'Learning Hub')}
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpenLearningTab('camp')}
+                      className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                    >
+                      <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" strokeWidth={2.2} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                          {t('คลังค่าย', 'Camps')}
                         </span>
-                        <VerifiedBadge
-                          account={data.officialPr}
-                          handle="publicrelations"
-                          className="w-3.5 h-3.5 shrink-0"
-                        />
-                      </p>
-                      <p className="text-[11.5px] text-[#475569] truncate">@publicrelations</p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#64748b] shrink-0" />
-                  </button>
-                </div>
-              </section>
-
-              {/* Featured News Carousel + Desktop/iPad News Channel Quick Links */}
-              <div className="w-full min-w-0 md:col-start-6 md:col-span-7 md:row-start-1 md:row-span-2 flex flex-col gap-3">
-                <FeaturedNewsPreviewCard onOpenSource={(s) => setOpenNewsSource(s)} />
-
-                <div className="hidden md:grid md:grid-cols-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setOpenNewsSource('school')}
-                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                        {t('ข่าวสารเบญจม', 'School News')}
+                        <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                          {t(`${data.camps.length} รายการ`, `${data.camps.length} items`)}
+                        </span>
                       </span>
-                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-                        {t('เพจโรงเรียน', 'Official page')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenLearningTab('exam')}
+                      className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
+                    >
+                      <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
+                        <Bookmark className="w-5 h-5" strokeWidth={2.2} />
                       </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpenNewsSource('council')}
-                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#fef3c7] text-[#92400e] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                        {t('สภานักเรียนฯ', 'Student Council')}
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
+                          {t('คลังข้อสอบ', 'Exams')}
+                        </span>
+                        <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
+                          {t(`${data.exams.length} รายการ`, `${data.exams.length} items`)}
+                        </span>
                       </span>
-                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-                        {t('กิจกรรม & ประกาศ', 'Events & notices')}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpenNewsSource('pr')}
-                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
-                      <Newspaper className="w-5 h-5" strokeWidth={2.2} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                        {t('ประชาสัมพันธ์', 'PR Club')}
-                      </span>
-                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-                        {t('ข่าวเพจชุมนุมฯ', 'Club updates')}
-                      </span>
-                    </span>
-                  </button>
-                </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenLearningTab('community')}
+                      className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
+                          <Users className="w-5 h-5" strokeWidth={2.2} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-bold text-[#2b3036] leading-tight flex items-center gap-1.5 truncate">
+                            <span>{t('จากชุมชน', 'Community')}</span>
+                            <span className="text-[11.5px] font-bold text-[#166534] tabular-nums">
+                              · {t(`${data.community.length} รายการ`, `${data.community.length} items`)}
+                            </span>
+                          </p>
+                          <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
+                            {t(
+                              'แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ',
+                              'Shared camps · Exams · Peer resources'
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                    </button>
+                  </div>
+                </section>
               </div>
 
-              {/* Learning Shortcuts: คลังค่าย, คลังข้อสอบ & จากชุมชน */}
-              <section className="w-full min-w-0 md:col-start-1 md:col-span-5 md:row-start-2 space-y-2.5">
-                <div className="h-9 flex items-center justify-between gap-2 px-1">
-                  <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">
-                    {t('แหล่งเรียนรู้', 'Learning Hub')}
-                  </h2>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setOpenLearningTab('camp')}
-                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#e0f2fe] text-[#075985] flex items-center justify-center shrink-0">
-                      <Sparkles className="w-5 h-5" strokeWidth={2.2} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                        {t('คลังค่าย', 'Camps')}
-                      </span>
-                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
-                        {t(`${data.camps.length} รายการ`, `${data.camps.length} items`)}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpenLearningTab('exam')}
-                    className="benchama-capsule h-[62px] pl-[9px] pr-4 flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f3e8ff] text-[#6d28d9] flex items-center justify-center shrink-0">
-                      <Bookmark className="w-5 h-5" strokeWidth={2.2} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold text-[#2b3036] leading-tight truncate">
-                        {t('คลังข้อสอบ', 'Exams')}
-                      </span>
-                      <span className="block text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate tabular-nums">
-                        {t(`${data.exams.length} รายการ`, `${data.exams.length} items`)}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOpenLearningTab('community')}
-                    className="col-span-2 benchama-capsule h-[62px] pl-[9px] pr-5 text-left cursor-pointer flex items-center justify-between gap-3 min-w-0"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-[44px] h-[44px] rounded-full bg-[#dcfce7] text-[#166534] flex items-center justify-center shrink-0">
-                        <Users className="w-5 h-5" strokeWidth={2.2} />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-bold text-[#2b3036] leading-tight flex items-center gap-1.5 truncate">
-                          <span>{t('จากชุมชน', 'Community')}</span>
-                          <span className="text-[11.5px] font-bold text-[#166534] tabular-nums">
-                            · {t(`${data.community.length} รายการ`, `${data.community.length} items`)}
-                          </span>
-                        </p>
-                        <p className="text-[11.5px] text-[#6d7e91] leading-tight mt-0.5 truncate">
-                          {t(
-                            'แชร์ค่าย · ข้อสอบ · แหล่งเรียนรู้จากเพื่อนๆ',
-                            'Shared camps · Exams · Peer resources'
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
-                </div>
-              </section>
+              {/* Right column on iPad: Featured News Carousel locked flush to left column height */}
+              <div className="order-2 w-full min-w-0 md:flex md:flex-col md:min-h-0">
+                <FeaturedNewsPreviewCard fillHeight onOpenSource={(s) => setOpenNewsSource(s)} />
+              </div>
             </div>
 
             {/* Suggested Accounts Horizontal Strip */}
@@ -1024,11 +1201,19 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     items={visibleStream}
                     columnCount={masonryColumns}
                     getKey={(entry) => entry.key}
+                    estimateHeight={(entry) => {
+                      if (entry.kind === 'news') {
+                        return getNewsImages(entry.item).length > 0 ? 290 : 176;
+                      }
+                      if (entry.kind === 'knowledge') return 190;
+                      return entry.item.imageDataUrl ? 340 : 165;
+                    }}
                     renderItem={(entry) => {
                       if (entry.kind === 'news') {
                         return (
                           <NewsMasonryPinCard
                             item={entry.item}
+                            adaptiveHeight
                             onOpenDetail={(item) => setOpenedNewsItem(item)}
                           />
                         );
@@ -1179,13 +1364,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                     }}
                   />
 
-                  <div ref={sentinelRef} className="py-5 text-center">
+                  <div ref={sentinelRef} className="py-4">
                     {loadingMoreNews || hasLocalFeedMore ? (
-                      <p className="text-[12.5px] font-medium text-[#64748b]">
-                        กำลังโหลดคอนเทนต์เพิ่มเติม…
-                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5" aria-busy="true" aria-label="กำลังโหลดคอนเทนต์เพิ่มเติม">
+                        <SkeletonCard rows={2} />
+                        <div className="hidden md:block">
+                          <SkeletonCard rows={2} />
+                        </div>
+                      </div>
                     ) : (
-                      <p className="text-[12.5px] font-medium text-[#94a3b8]">
+                      <p className="text-center text-[12.5px] font-medium text-[#94a3b8]">
                         แสดงคอนเทนต์ทั้งหมดแล้ว
                       </p>
                     )}
@@ -1212,14 +1400,23 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                 {results.accounts.map((u) => {
                   const displayName = u.profile.displayName || u.handle;
                   const online = canSeeOnlineDot(account.id, u, false);
+                  const isSelf = u.id === account.id;
+                  const following = !isSelf && isFollowing(account.id, u.id);
                   return (
-                    <button
+                    <div
                       key={u.id}
-                      type="button"
                       onClick={() => openProfile(u)}
-                      className="w-full benchama-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f8fbff] cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openProfile(u);
+                        }
+                      }}
+                      className="w-full benchama-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#f8fbff] cursor-pointer transition"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="relative w-11 h-11 shrink-0">
                           <div className="w-11 h-11 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden">
                             {u.profile.avatarDataUrl ? (
@@ -1239,15 +1436,35 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                         <div className="min-w-0">
                           <p className="text-[15px] font-bold text-[#1e293b] truncate flex items-center gap-1">
                             <span className="truncate">{displayName}</span>
-                            <VerifiedBadge handle={u.handle} className="w-4 h-4" />
+                            <VerifiedBadge account={u} handle={u.handle} className="w-4 h-4 shrink-0" />
                           </p>
                           <p className="text-[12.5px] text-[#64748b] truncate">
                             @{u.handle}
                           </p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-[#94a3b8] shrink-0" />
-                    </button>
+                      {!isSelf ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (following) unfollowUser(account.id, u.id);
+                            else followUser(account.id, u.id);
+                          }}
+                          className={`h-[34px] px-3.5 rounded-full text-[12.5px] font-bold shrink-0 active:scale-95 transition cursor-pointer ${
+                            following
+                              ? 'bg-white text-[#1e293b] border border-slate-200/80 shadow-xs hover:bg-[#f8fbff]'
+                              : 'bg-[var(--app-accent)] text-white hover:bg-[var(--app-accent-hover)] shadow-[0_3px_10px_var(--app-accent-shadow)]'
+                          }`}
+                        >
+                          {following
+                            ? t('กำลังติดตาม', 'Following')
+                            : t('ติดตาม', 'Follow')}
+                        </button>
+                      ) : (
+                        <ChevronRight className="w-4 h-4 text-[#94a3b8] shrink-0" />
+                      )}
+                    </div>
                   );
                 })}
                 </div>
@@ -1369,6 +1586,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   items={results.news}
                   columnCount={masonryColumns}
                   getKey={(n) => n.id}
+                  estimateHeight={() => 240}
                   renderItem={(n) => (
                     <NewsMasonryPinCard
                       item={n}
@@ -1402,9 +1620,10 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="benchama-card animate-benchama-modal w-full max-w-[440px] p-5 space-y-3 max-h-[85dvh] overflow-y-auto"
+              className="benchama-card animate-benchama-modal w-full max-w-[440px] max-h-[85dvh] flex flex-col overflow-hidden"
             >
-              <div className="flex items-start justify-between gap-2">
+              {/* Fixed header with bordered close button */}
+              <div className="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 bg-white flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11.5px] font-bold text-[var(--app-accent)] mb-0.5">
                     {NEWS_SOURCE_TITLES[openedNewsItem.source]}
@@ -1417,30 +1636,36 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   type="button"
                   onClick={() => setOpenedNewsItem(null)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                  className="w-9 h-9 rounded-full bg-white border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center text-[#475569] hover:bg-slate-50 hover:text-[#1e293b] hover:border-slate-300 transition cursor-pointer shrink-0 benchama-press"
                 >
-                  <X className="w-4.5 h-4.5" />
+                  <X className="w-4.5 h-4.5" strokeWidth={2.2} />
                 </button>
               </div>
-              <NewsMediaCarousel
-                item={openedNewsItem}
-                href={safeExternalNewsUrl(
-                  openedNewsItem.url,
-                  SOCIAL_LINKS[openedNewsItem.source].facebook
+
+              {/* Scrollable body */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3">
+                <NewsMediaCarousel
+                  item={openedNewsItem}
+                  href={safeExternalNewsUrl(
+                    openedNewsItem.url,
+                    SOCIAL_LINKS[openedNewsItem.source].facebook
+                  )}
+                  maxHeightClass="max-h-[340px]"
+                  roundedClass="rounded-2xl"
+                />
+                {!openedNewsItem.isPhotoOnly && (
+                  <p className="text-[12px] text-[#64748b]">
+                    เผยแพร่เมื่อ {formatThaiDateTimeShort(openedNewsItem.dateIso)}
+                  </p>
                 )}
-                maxHeightClass="max-h-[340px]"
-                roundedClass="rounded-2xl"
-              />
-              {!openedNewsItem.isPhotoOnly && (
-                <p className="text-[12px] text-[#64748b]">
-                  เผยแพร่เมื่อ {formatThaiDateTimeShort(openedNewsItem.dateIso)}
+                <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
+                  {openedNewsItem.summary}
                 </p>
-              )}
-              <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
-                {openedNewsItem.summary}
-              </p>
-              <NewsEngagementBar item={openedNewsItem} />
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <NewsEngagementBar item={openedNewsItem} />
+              </div>
+
+              {/* Fixed bottom action layer */}
+              <div className="shrink-0 px-5 pt-3 pb-4 border-t border-slate-100 bg-white flex flex-col sm:flex-row gap-2">
                 <a
                   href={safeExternalNewsUrl(
                     openedNewsItem.url,

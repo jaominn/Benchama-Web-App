@@ -16,10 +16,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Globe,
   Image as ImageIcon,
+  Info,
   KeyRound,
   Link2,
   Lock,
@@ -97,6 +100,12 @@ import { AppActivityPanel } from './AppActivityPanel';
 import { DataControlsPanel } from './DataControlsPanel';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_PENDING_MESSAGE_EN,
+  LEGAL_PENDING_MESSAGE_TH,
+  isConfiguredLegalUrl,
+} from '../lib/benchamaLegal';
 import { getFollowCounts } from '../lib/benchamaSocial';
 import { FollowListModal, type FollowListMode } from './FollowListModal';
 import { useProfilePreview } from './ProfilePreviewContext';
@@ -148,7 +157,8 @@ type AccountSubView =
   | 'data-controls'
   | 'general'
   | 'verification'
-  | 'activity';
+  | 'activity'
+  | 'about';
 
 export function BenchamaIdTab({
   account,
@@ -871,7 +881,9 @@ export function BenchamaIdTab({
                 ? t('การยืนยันบัญชี', 'Account Verification')
                 : level2SubView === 'activity'
                   ? t('กิจกรรมภายในแอป', 'App Activity')
-                  : t('การตั้งค่าทั่วไป', 'General Settings');
+                  : level2SubView === 'about'
+                    ? t('เกี่ยวกับแอป', 'About App')
+                    : t('การตั้งค่าทั่วไป', 'General Settings');
 
   const level2SaveFormId =
     level2SubView === 'edit'
@@ -1017,7 +1029,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
             <div className="grid grid-cols-1 md:grid-cols-[minmax(0,350px)_minmax(0,1fr)] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] gap-6 md:gap-8 lg:gap-10 items-start">
               {/* Left column: live 3D BenchamaID card preview (desktop/iPad) */}
@@ -1073,223 +1085,276 @@ export function BenchamaIdTab({
                   </span>
                 </button>
 
-                {/* Category Navigation Group */}
-                <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      syncDraftFromAccount();
-                      setError(null);
-                      setSavedNotice(null);
-                      setAccountSubView('edit');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <UserCog className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('แก้ไขข้อมูล', 'Edit Profile')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'รูปโปรไฟล์ ชื่อ ชั้น/ห้อง และข้อมูลบัญชี',
-                          'Avatar, display name, class & account info'
-                        )}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
+                {/* Category Navigation Groups (International Standard) */}
+                <div className="space-y-4">
+                  {/* Account */}
+                  <section className="space-y-1.5">
+                    <h2 className="px-2 text-[12.5px] font-bold tracking-[0.02em] text-[#475569]">
+                      {t('บัญชี', 'Account')}
+                    </h2>
+                    <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          syncDraftFromAccount();
+                          setError(null);
+                          setSavedNotice(null);
+                          setAccountSubView('edit');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <UserCog className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('แก้ไขข้อมูล', 'Edit Profile')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'รูปโปรไฟล์ ชื่อ ชั้น/ห้อง และข้อมูลบัญชี',
+                              'Avatar, display name, class & account info'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetSecurityDrafts();
-                      setError(null);
-                      setSavedNotice(null);
-                      setAccountSubView('security');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('รหัสผ่านและความปลอดภัย', 'Password & Security')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'เปลี่ยนรหัสผ่าน และเปลี่ยนคีย์สำหรับรีเซ็ตรหัส',
-                          'Change password and recovery reset key'
-                        )}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setSavedNotice(null);
+                          setAccountSubView('verification');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <Award className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('การยืนยันบัญชี', 'Account Verification')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'เหรียญตราและเครื่องหมายยืนยันบัญชี',
+                              'Badges and verified credentials'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSavedNotice(null);
-                      setNotifReturnToCenter(false);
-                      setAccountSubView('notifications');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <Bell className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('การแจ้งเตือน', 'Notifications')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'เปิด/ปิดการแจ้งเตือน แท็ก ดาว ความคิดเห็น และแชต',
-                          'Manage alerts for mentions, stars, comments & DMs'
-                        )}
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          syncDraftFromAccount();
+                          setError(null);
+                          setSavedNotice(null);
+                          setAccountSubView('customize');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <Palette className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('ปรับแต่งบัตร', 'Customize Card')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'รูปแบบบัตร เทกเจอร์ สีแวววาว และภาพพื้นหลัง',
+                              'Card style, texture, foil & cover image'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
+                  </section>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSavedNotice(null);
-                      setDataControlsReturnToSummary(false);
-                      setAccountSubView('data-controls');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <Lock className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('ควบคุมข้อมูล', 'Data Controls')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'เลือกแสดงหรือซ่อน มาเรียน งาน และโพสต์บนโปรไฟล์',
-                          'Control visibility of attendance, tasks & posts'
-                        )}
-                      </p>
+                  {/* Security & Privacy */}
+                  <section className="space-y-1.5">
+                    <h2 className="px-2 text-[12.5px] font-bold tracking-[0.02em] text-[#475569]">
+                      {t('ความปลอดภัยและความเป็นส่วนตัว', 'Security & Privacy')}
+                    </h2>
+                    <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetSecurityDrafts();
+                          setError(null);
+                          setSavedNotice(null);
+                          setAccountSubView('security');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <ShieldCheck className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('รหัสผ่านและความปลอดภัย', 'Password & Security')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'เปลี่ยนรหัสผ่าน และเปลี่ยนคีย์สำหรับรีเซ็ตรหัส',
+                              'Change password and recovery reset key'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setSavedNotice(null);
+                          setDataControlsReturnToSummary(false);
+                          setAccountSubView('data-controls');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <Lock className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('ควบคุมข้อมูล', 'Data Controls')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'เลือกแสดงหรือซ่อน มาเรียน งาน และโพสต์บนโปรไฟล์',
+                              'Control visibility of attendance, tasks & posts'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
+                  </section>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      syncDraftFromAccount();
-                      setError(null);
-                      setSavedNotice(null);
-                      setAccountSubView('general');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <Settings className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('การตั้งค่าทั่วไป', 'General Settings')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'ระบบสีแอป เทคเจอร์พื้นหลังเคลื่อนไหว และภาษา',
-                          'App theme, animated background & language'
-                        )}
-                      </p>
+                  {/* General */}
+                  <section className="space-y-1.5">
+                    <h2 className="px-2 text-[12.5px] font-bold tracking-[0.02em] text-[#475569]">
+                      {t('ทั่วไป', 'General')}
+                    </h2>
+                    <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          syncDraftFromAccount();
+                          setError(null);
+                          setSavedNotice(null);
+                          setAccountSubView('general');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <Settings className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('การตั้งค่าทั่วไป', 'General Settings')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'ระบบสีแอป เทคเจอร์พื้นหลังเคลื่อนไหว และภาษา',
+                              'App theme, animated background & language'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setSavedNotice(null);
+                          setNotifReturnToCenter(false);
+                          setAccountSubView('notifications');
+                        }}
+                        className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                      >
+                        <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                          <Bell className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                            {t('การแจ้งเตือน', 'Notifications')}
+                          </p>
+                          <p className="text-[12.5px] text-[#64748b] truncate">
+                            {t(
+                              'เปิด/ปิดการแจ้งเตือน แท็ก ดาว ความคิดเห็น และแชต',
+                              'Manage alerts for mentions, stars, comments & DMs'
+                            )}
+                          </p>
+                        </div>
+                        <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                      </button>
+
+                      {!isAdminManaging && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            setSavedNotice(null);
+                            setAccountSubView('activity');
+                          }}
+                          className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
+                        >
+                          <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                            <Sparkles className="w-5 h-5" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                              {t('กิจกรรมภายในแอป', 'App Activity')}
+                            </p>
+                            <p className="text-[12.5px] text-[#64748b] truncate">
+                              {t(
+                                'คอลเลกชัน ถูกใจ คอมเมนต์ โพสต์ และแชทที่จัดเก็บ',
+                                'Collections, likes, comments, posts & archived chats'
+                              )}
+                            </p>
+                          </div>
+                          <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
+                        </button>
+                      )}
                     </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
+                  </section>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setSavedNotice(null);
-                      setAccountSubView('verification');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <Award className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('การยืนยันบัญชี', 'Account Verification')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'เหรียญตราและเครื่องหมายยืนยันบัญชี',
-                          'Badges and verified credentials'
-                        )}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      syncDraftFromAccount();
-                      setError(null);
-                      setSavedNotice(null);
-                      setAccountSubView('customize');
-                    }}
-                    className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
-                  >
-                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                      <Palette className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                        {t('ปรับแต่งบัตร', 'Customize Card')}
-                      </p>
-                      <p className="text-[12.5px] text-[#64748b] truncate">
-                        {t(
-                          'รูปแบบบัตร เทกเจอร์ สีแวววาว และภาพพื้นหลัง',
-                          'Card style, texture, foil & cover image'
-                        )}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
-                  </button>
-
-                  {!isAdminManaging && (
+                  {/* Standalone: About App (no category label) */}
+                  <div className="benchama-card animate-benchama-card overflow-hidden">
                     <button
                       type="button"
                       onClick={() => {
                         setError(null);
                         setSavedNotice(null);
-                        setAccountSubView('activity');
+                        setAccountSubView('about');
                       }}
                       className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer"
                     >
                       <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
-                        <Sparkles className="w-5 h-5" />
+                        <Info className="w-5 h-5" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
-                          {t('กิจกรรมภายในแอป', 'App Activity')}
+                          {t('เกี่ยวกับแอป', 'About App')}
                         </p>
                         <p className="text-[12.5px] text-[#64748b] truncate">
                           {t(
-                            'คอลเลกชัน ถูกใจ คอมเมนต์ โพสต์ และงานของคุณ',
-                            'Collections, likes, comments, posts & tasks'
+                            'เงื่อนไขความเป็นส่วนตัวและความปลอดภัย และข้อตกลงการใช้งาน',
+                            'Privacy & security policy and terms of use'
                           )}
                         </p>
                       </div>
                       <ChevronRight className="w-5 h-5 text-[#94a3b8] shrink-0" />
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {/* Sign Out button stays on the category hub */}
@@ -1322,7 +1387,7 @@ export function BenchamaIdTab({
                     ? 'animate-benchama-slide-right-exit'
                     : 'animate-benchama-slide-right'
                 } fixed inset-0 ${
-                  onClose ? 'z-[108]' : 'z-[72]'
+                  onClose ? 'z-[108]' : notifReturnToCenter ? 'z-[90]' : 'z-[72]'
                 } benchama-backdrop flex flex-col overflow-hidden`}
               >
                 <header
@@ -1359,7 +1424,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
                     {/* ---------- SUB-PAGE: แก้ไขข้อมูล ---------- */}
                     {level2SubView === 'edit' && (
@@ -1986,8 +2051,12 @@ export function BenchamaIdTab({
                           styleOpt.id === 'ticket'
                             ? 'student-id-shape--ticket-sm'
                             : styleOpt.id === 'receipt'
-                            ? 'student-id-shape--receipt-sm'
-                            : 'rounded-[11px]';
+                              ? 'student-id-shape--receipt-sm'
+                              : styleOpt.id === 'minimal'
+                                ? 'student-id-shape--stub-sm'
+                                : styleOpt.id === 'frame'
+                                  ? 'student-id-shape--stamp-sm'
+                                  : 'rounded-[11px]';
 
                         return (
                           <button
@@ -2013,24 +2082,46 @@ export function BenchamaIdTab({
                                   aria-hidden="true"
                                   className="absolute inset-0 bg-white/35"
                                 />
+                                {styleOpt.id === 'frame' && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute inset-[5px] border border-dashed border-slate-700/30 rounded-[2px]"
+                                  />
+                                )}
                                 <span
                                   aria-hidden="true"
-                                  className={`absolute left-2 top-2 w-4 h-4 rounded-full bg-white/85 ${
-                                    styleOpt.id === 'ticket' ? 'left-3' : ''
+                                  className={`absolute top-2 w-4 h-4 rounded-full bg-white/85 ${
+                                    styleOpt.id === 'ticket' || styleOpt.id === 'minimal'
+                                      ? 'left-3'
+                                      : styleOpt.id === 'frame'
+                                        ? 'left-2.5 top-2.5 w-3.5 h-3.5'
+                                        : 'left-2'
                                   }`}
                                 />
                                 <span
                                   aria-hidden="true"
-                                  className={`absolute left-2 right-3 h-1 rounded-full bg-slate-700/25 ${
+                                  className={`absolute right-3 h-1 rounded-full bg-slate-700/25 ${
                                     styleOpt.id === 'receipt'
-                                      ? 'bottom-3.5'
-                                      : 'bottom-2.5'
-                                  } ${styleOpt.id === 'ticket' ? 'left-3' : ''}`}
+                                      ? 'bottom-3.5 left-2'
+                                      : styleOpt.id === 'minimal'
+                                        ? 'bottom-[42%] left-3'
+                                        : styleOpt.id === 'ticket'
+                                          ? 'bottom-2.5 left-3'
+                                          : styleOpt.id === 'frame'
+                                            ? 'bottom-3 left-2.5'
+                                            : 'bottom-2.5 left-2'
+                                  }`}
                                 />
                                 {styleOpt.id === 'receipt' && (
                                   <span
                                     aria-hidden="true"
                                     className="absolute left-2 right-2 bottom-2 border-t border-dashed border-slate-700/40"
+                                  />
+                                )}
+                                {styleOpt.id === 'minimal' && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute left-2 right-2 top-[66%] border-t border-dashed border-slate-700/45"
                                   />
                                 )}
                               </span>
@@ -2106,38 +2197,26 @@ export function BenchamaIdTab({
                     </p>
                     <div className="flex flex-wrap gap-2.5">
                       {CARD_FOILS.map((foil) => {
-                        const locked = Boolean(foil.badgeOnly && !hasAnyBadge(account));
                         const active = cardFoil === foil.id;
                         return (
                           <button
                             key={foil.id}
                             type="button"
-                            disabled={locked}
                             onClick={() => {
-                              if (locked) {
-                                setToastNotice('สีการ์ดพิเศษสำหรับผู้ได้รับเหรียญตราเท่านั้น');
-                                return;
-                              }
                               setCardFoil(foil.id);
                               setSavedNotice(null);
                             }}
-                            aria-label={`สีแวววาว ${foil.label}${locked ? ' (ล็อก)' : ''}`}
+                            aria-label={`สีแวววาว ${foil.label}`}
                             aria-pressed={active}
-                            title={locked ? `${foil.label} (ผู้ได้รับเหรียญตรา)` : foil.label}
-                            className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] ${
-                              locked
-                                ? 'opacity-45 cursor-not-allowed'
-                                : 'active:scale-[0.92] cursor-pointer hover:scale-105'
-                            } ${
+                            title={foil.label}
+                            className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-transform shadow-[inset_0_1px_2px_rgba(255,255,255,0.85)] active:scale-[0.92] cursor-pointer hover:scale-105 ${
                               active
                                 ? 'ring-2 ring-offset-2 ring-[#313538] scale-105'
                                 : ''
                             }`}
                             style={{ background: foil.swatchCss }}
                           >
-                            {locked ? (
-                              <Lock className="w-3.5 h-3.5 text-white drop-shadow" />
-                            ) : active ? (
+                            {active ? (
                               <Check
                                 className="w-4 h-4 text-[#24292f]"
                                 strokeWidth={3}
@@ -2253,43 +2332,29 @@ export function BenchamaIdTab({
 
               <div className="flex flex-wrap gap-3">
                 {APP_THEMES.map((theme) => {
-                  const locked = Boolean(theme.badgeOnly && !hasAnyBadge(account));
                   const active = appTheme === theme.id;
                   return (
                     <button
                       key={theme.id}
                       type="button"
-                      disabled={locked}
                       onClick={() => {
-                        if (locked) {
-                          setToastNotice('ธีมพิเศษสำหรับผู้ได้รับเหรียญตราเท่านั้น');
-                          return;
-                        }
                         setAppTheme(theme.id);
                         onPreviewAppTheme(theme.id);
                         setSavedNotice(null);
                       }}
-                      aria-label={`${theme.label}${locked ? ' (ล็อก)' : ''}`}
+                      aria-label={theme.label}
                       aria-pressed={active}
-                      className={`h-11 pl-2 pr-4 rounded-full flex items-center gap-2 border-2 transition-all ${
-                        locked
-                          ? 'opacity-50 cursor-not-allowed border-transparent bg-[#f4f7fb]'
-                          : 'active:scale-[0.96] cursor-pointer'
-                      } ${
+                      className={`h-11 pl-2 pr-4 rounded-full flex items-center gap-2 border-2 transition-all active:scale-[0.96] cursor-pointer ${
                         active
                           ? 'border-[var(--app-accent)] bg-[#f4f8ff]'
-                          : !locked
-                            ? 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
-                            : ''
+                          : 'border-transparent bg-[#f4f7fb] hover:bg-[#ebf1f7]'
                       }`}
                     >
                       <span
                         className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 shadow-[inset_0_1px_2px_rgba(255,255,255,0.5)]"
                         style={{ background: theme.swatchCss ?? theme.swatch }}
                       >
-                        {locked ? (
-                          <Lock className="w-3.5 h-3.5 text-white drop-shadow-sm" />
-                        ) : active ? (
+                        {active ? (
                           <Check className="w-3.5 h-3.5 text-white drop-shadow-sm" strokeWidth={3} />
                         ) : null}
                       </span>
@@ -2445,7 +2510,66 @@ export function BenchamaIdTab({
 
         {/* ---------- SUB-PAGE: กิจกรรมภายในแอป ---------- */}
         {level2SubView === 'activity' && (
-          <AppActivityPanel account={account} />
+          <AppActivityPanel account={account} onOpenDm={onOpenDm} />
+        )}
+
+        {/* ---------- SUB-PAGE: เกี่ยวกับแอป ---------- */}
+        {level2SubView === 'about' && (
+          <div className="space-y-4">
+            <div className="benchama-card animate-benchama-card overflow-hidden divide-y divide-slate-100">
+              {LEGAL_DOCUMENTS.map((doc) => {
+                const configured = isConfiguredLegalUrl(doc.url);
+                const Icon = doc.id === 'privacy' ? ShieldCheck : FileText;
+                const rowClass =
+                  'w-full px-4 sm:px-5 py-4 flex items-center gap-3.5 text-left hover:bg-[#f8fafc] active:bg-[#f1f5f9] transition-colors cursor-pointer';
+                const rowContent = (
+                  <>
+                    <span className="w-[44px] h-[44px] rounded-full bg-[#f5f6f8] text-[#313538] flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[15.5px] font-semibold text-[#222831] leading-snug">
+                        {t(doc.labelTh, doc.labelEn)}
+                      </p>
+                      <p className="text-[12.5px] text-[#64748b] leading-snug mt-0.5">
+                        {t(doc.descriptionTh, doc.descriptionEn)}
+                      </p>
+                    </div>
+                    <ExternalLink className="w-[18px] h-[18px] text-[#94a3b8] shrink-0" />
+                  </>
+                );
+
+                return configured ? (
+                  <a
+                    key={doc.id}
+                    href={doc.url.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={rowClass}
+                  >
+                    {rowContent}
+                  </a>
+                ) : (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() =>
+                      setToastNotice(
+                        t(LEGAL_PENDING_MESSAGE_TH, LEGAL_PENDING_MESSAGE_EN)
+                      )
+                    }
+                    className={rowClass}
+                  >
+                    {rowContent}
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="text-center text-[12.5px] font-medium tracking-[0.04em] text-[#7a8b9e] select-none">
+              {t('เวอร์ชัน', 'Version')} {APP_VERSION_LABEL}
+            </p>
+          </div>
         )}
                   </div>
                 </div>
@@ -2499,7 +2623,7 @@ export function BenchamaIdTab({
                   </div>
                 </header>
 
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pt-2 pb-28 benchama-edge-fade-y">
                   <div className="w-full max-w-[440px] md:max-w-[820px] lg:max-w-[1040px] mx-auto px-5 sm:px-6 md:px-8">
                     {accountSubView === 'security-password' && (
                       <div className="max-w-[560px] mx-auto space-y-4">
@@ -3298,7 +3422,7 @@ export function BenchamaIdTab({
                 {!hasSeenCustomize && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-2 right-2.5 w-[10px] h-[10px] rounded-full bg-[#ef4444] ring-2 ring-white shadow-sm animate-pulse"
+                    className="absolute top-2 right-2.5 w-[10px] h-[10px] rounded-full bg-[#ef4444] ring-2 ring-white shadow-sm"
                   />
                 )}
               </button>

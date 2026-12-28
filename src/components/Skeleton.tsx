@@ -31,3 +31,82 @@ export function SkeletonList({ count = 3 }: { count?: number }) {
     </div>
   );
 }
+
+export function NewsHeroSkeleton({ fillHeight = false }: { fillHeight?: boolean }) {
+  return (
+    <div
+      className={`benchama-card overflow-hidden flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''}`}
+      aria-busy="true"
+      aria-label="กำลังโหลดข่าวสาร"
+    >
+      <div
+        className={`relative w-full ${
+          fillHeight
+            ? 'h-[208px] sm:h-[232px] md:h-auto md:flex-1 md:min-h-[160px]'
+            : 'h-[208px] sm:h-[232px] md:h-[258px] lg:h-[276px]'
+        } benchama-shimmer`}
+      >
+        <div className="absolute top-3 left-3 h-6 w-24 rounded-full bg-white/75" />
+      </div>
+      <div className="h-[130px] sm:h-[136px] px-5 pt-3 pb-2.5 flex flex-col gap-2 shrink-0">
+        <SkeletonLine className="h-3 w-32" />
+        <SkeletonLine className="h-4.5 w-4/5" />
+        <SkeletonLine className="h-4.5 w-3/5" />
+        <SkeletonLine className="h-3 w-full mt-1" />
+        <SkeletonLine className="h-3 w-2/3" />
+      </div>
+      <div className="px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0">
+        <SkeletonLine className="h-1.5 w-5" />
+        <SkeletonLine className="h-1.5 w-1.5" />
+        <SkeletonLine className="h-1.5 w-1.5" />
+      </div>
+    </div>
+  );
+}
+
+export function NewsCardSkeletonList({ count = 3 }: { count?: number }) {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="กำลังโหลดรายการข่าว">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="benchama-card overflow-hidden">
+          <div className="w-full h-[180px] sm:h-[210px] benchama-shimmer" />
+          <div className="p-4 sm:p-5 space-y-2.5">
+            <SkeletonLine className="h-3 w-28" />
+            <SkeletonLine className="h-4.5 w-5/6" />
+            <SkeletonLine className="h-3 w-full" />
+            <SkeletonLine className="h-3 w-2/3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ProfileCardSkeleton() {
+  return (
+    <div className="w-full max-w-[380px] space-y-4" aria-busy="true" aria-label="กำลังโหลดการ์ด BenchamaID">
+      <div className="benchama-card rounded-[28px] p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <SkeletonLine className="h-4 w-24" />
+          <div className="w-9 h-9 rounded-full benchama-shimmer" />
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full benchama-shimmer shrink-0" />
+          <div className="flex-1 space-y-2.5">
+            <SkeletonLine className="h-5 w-3/4" />
+            <SkeletonLine className="h-3.5 w-1/2" />
+            <SkeletonLine className="h-3 w-2/5" />
+          </div>
+        </div>
+        <div className="pt-2 space-y-2">
+          <SkeletonLine className="h-3 w-full" />
+          <SkeletonLine className="h-3 w-4/5" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="h-12 rounded-full benchama-shimmer" />
+        <div className="h-12 rounded-full benchama-shimmer" />
+      </div>
+    </div>
+  );
+}

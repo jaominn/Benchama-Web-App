@@ -1,5 +1,6 @@
 export type AppThemeId =
   | 'sky'
+  | 'white'
   | 'mint'
   | 'lavender'
   | 'peach'
@@ -40,7 +41,7 @@ export type CardTextureId =
   | 'hologram'
   | 'linen'
   | 'diamond';
-export type CardStyleId = 'classic' | 'ticket' | 'receipt';
+export type CardStyleId = 'classic' | 'ticket' | 'receipt' | 'minimal' | 'frame';
 
 export interface ThemePreferences {
   appTheme: AppThemeId;
@@ -60,6 +61,13 @@ export const APP_THEMES: Array<{
   badgeOnly?: boolean;
 }> = [
   { id: 'sky', label: 'ฟ้าใส', swatch: '#74bcff', accent: '#1477ff' },
+  {
+    id: 'white',
+    label: 'ขาวล้วน',
+    swatch: '#ffffff',
+    swatchCss: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #e2e8f0 100%)',
+    accent: '#1477ff',
+  },
   { id: 'mint', label: 'มิ้นต์', swatch: '#79dfb9', accent: '#0d966e' },
   { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
   { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
@@ -71,7 +79,7 @@ export const APP_THEMES: Array<{
     swatchCss: 'linear-gradient(135deg, #b45309 0%, #eab308 50%, #fef08a 100%)',
     accent: '#a16207',
   },
-  { id: 'royal', label: 'เบญจมฯ บลู', swatch: '#3b82f6', accent: '#1d4ed8', badgeOnly: true },
+  { id: 'royal', label: 'เบญจมฯ บลู', swatch: '#3b82f6', accent: '#1d4ed8' },
   {
     id: 'benchamaroyal',
     label: 'เบญจมฯ รอยัล',
@@ -79,8 +87,8 @@ export const APP_THEMES: Array<{
     swatchCss: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 42%, #818cf8 74%, #fde68a 100%)',
     accent: '#312e81',
   },
-  { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', accent: '#0f172a', badgeOnly: true },
-  { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', accent: '#b45309', badgeOnly: true },
+  { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', accent: '#0f172a' },
+  { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', accent: '#b45309' },
 ];
 
 export const APP_BG_TEXTURES: Array<{
@@ -212,21 +220,18 @@ export const CARD_FOILS: Array<{
   {
     id: 'hologram',
     label: 'โฮโลแกรม VIP',
-    badgeOnly: true,
     swatchCss:
       'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 28%, #facc15 58%, #f472b6 82%, #818cf8 100%)',
   },
   {
     id: 'velvet',
     label: 'กำมะหยี่มิดไนท์',
-    badgeOnly: true,
     swatchCss:
       'linear-gradient(135deg, #0f172a 0%, #1e293b 42%, #334155 72%, #64748b 100%)',
   },
   {
     id: 'prism',
     label: 'ปริซึมโกลด์',
-    badgeOnly: true,
     swatchCss:
       'linear-gradient(135deg, #b45309 0%, #f59e0b 32%, #fef08a 58%, #fb7185 84%, #f97316 100%)',
   },
@@ -253,6 +258,8 @@ export const CARD_STYLES: Array<{
   { id: 'classic', label: 'แบบเดิม', description: 'ขอบโค้งมนเรียบหรู' },
   { id: 'ticket', label: 'แบบตั๋ว', description: 'ขอบหยักซ้าย-ขวา' },
   { id: 'receipt', label: 'แบบบิลล์', description: 'รอยฉีกด้านล่างและเส้นประ' },
+  { id: 'minimal', label: 'แบบตั๋วฉีก', description: 'รอยบากฉีกซ้าย-ขวาและเส้นปรุ' },
+  { id: 'frame', label: 'แบบแสตมป์', description: 'ขอบปรุแสตมป์รอบด้าน' },
 ];
 
 export const DEFAULT_THEME_PREFS: ThemePreferences = {

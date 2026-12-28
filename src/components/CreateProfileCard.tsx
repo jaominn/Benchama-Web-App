@@ -13,6 +13,11 @@ import {
   saveBenchamaProfile,
 } from '../lib/benchamaAuth';
 import { resolveCardFoil } from '../lib/benchamaTheme';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_PENDING_MESSAGE_TH,
+  isConfiguredLegalUrl,
+} from '../lib/benchamaLegal';
 import { StudentIdCard3D } from './StudentIdCard3D';
 
 interface CreateProfileCardProps {
@@ -44,6 +49,7 @@ export function CreateProfileCard({
   const [syncTouched, setSyncTouched] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [legalNotice, setLegalNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const gradeSelectRef = useRef<HTMLSelectElement | null>(null);
   const roomSelectRef = useRef<HTMLSelectElement | null>(null);
@@ -407,6 +413,64 @@ export function CreateProfileCard({
           </button>
         </div>
       </form>
+
+        <div className="mt-5 pt-4 border-t border-slate-100 text-center space-y-2">
+          <p className="text-[12px] leading-relaxed text-[#64748b]">
+            เมื่อสร้างบัญชี แสดงว่าคุณยอมรับ{' '}
+            {(() => {
+              const privacy = LEGAL_DOCUMENTS[0];
+              const terms = LEGAL_DOCUMENTS[1];
+              const linkClass =
+                'font-medium text-[#1477ff] hover:text-[#0a63e0] hover:underline focus-visible:outline-none focus-visible:underline cursor-pointer';
+              return (
+                <>
+                  {isConfiguredLegalUrl(privacy.url) ? (
+                    <a
+                      href={privacy.url.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={linkClass}
+                    >
+                      {privacy.labelTh}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setLegalNotice(LEGAL_PENDING_MESSAGE_TH)}
+                      className={linkClass}
+                    >
+                      {privacy.labelTh}
+                    </button>
+                  )}{' '}
+                  และ{' '}
+                  {isConfiguredLegalUrl(terms.url) ? (
+                    <a
+                      href={terms.url.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={linkClass}
+                    >
+                      {terms.labelTh}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setLegalNotice(LEGAL_PENDING_MESSAGE_TH)}
+                      className={linkClass}
+                    >
+                      {terms.labelTh}
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+          </p>
+          {legalNotice && (
+            <p className="text-[11.5px] font-medium text-[#475569] bg-[#f1f5f9] rounded-full px-3 py-1 inline-block">
+              {legalNotice}
+            </p>
+          )}
+        </div>
       </section>
     </div>
   );

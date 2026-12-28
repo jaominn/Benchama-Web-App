@@ -48,7 +48,7 @@ function ToggleRow({
     >
       <div className="flex items-center gap-3.5 min-w-0 flex-1">
         <span
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${iconBg}`}
+          className={`w-[44px] h-[44px] rounded-full flex items-center justify-center shrink-0 ${iconBg}`}
         >
           {icon}
         </span>
@@ -114,7 +114,7 @@ export function NotificationSettingsPanel({
           icon={<Bell className="w-5 h-5" />}
           iconBg={
             prefs.enabled
-              ? 'bg-[var(--app-accent-tint)] text-[var(--app-accent)]'
+              ? 'bg-[#f5f6f8] text-[#313538]'
               : 'bg-[#f1f5f9] text-[#94a3b8]'
           }
           title={t('รับการแจ้งเตือน', 'Allow Notifications')}
@@ -140,8 +140,8 @@ export function NotificationSettingsPanel({
         </div>
 
         <ToggleRow
-          icon={<AtSign className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#f5f3ff] text-[#7c3aed]"
+          icon={<AtSign className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('มีคนแท็กคุณ', 'Mentions (@)')}
           subtitle={t('ในโพสต์ งาน หรือความคิดเห็น', 'In posts, tasks, or comments')}
           checked={prefs.mentions}
@@ -150,8 +150,8 @@ export function NotificationSettingsPanel({
         />
 
         <ToggleRow
-          icon={<Star className="w-[18px] h-[18px]" fill="currentColor" />}
-          iconBg="bg-[#fef9c3] text-[#ca8a04]"
+          icon={<Star className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('มีคนให้ดาวคุณ', 'Stars')}
           subtitle={t(
             'เมื่อมีเพื่อนมอบดาวให้โปรไฟล์ BenchamaID ของคุณ',
@@ -163,8 +163,8 @@ export function NotificationSettingsPanel({
         />
 
         <ToggleRow
-          icon={<MessageSquare className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#ecfdf5] text-[#059669]"
+          icon={<MessageSquare className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('ความคิดเห็น', 'Comments')}
           subtitle={t(
             'เมื่อมีคนแสดงความคิดเห็นในโพสต์หรืองานของคุณ',
@@ -176,8 +176,8 @@ export function NotificationSettingsPanel({
         />
 
         <ToggleRow
-          icon={<SmilePlus className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#fff1f2] text-[#e11d48]"
+          icon={<SmilePlus className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('การถูกใจและความรู้สึก', 'Reactions & Likes')}
           subtitle={t(
             'เมื่อมีคนกดถูกใจหรือส่งอีโมจิในโพสต์หรืองานของคุณ',
@@ -189,8 +189,8 @@ export function NotificationSettingsPanel({
         />
 
         <ToggleRow
-          icon={<MessageCircle className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#eff6ff] text-[#2563eb]"
+          icon={<MessageCircle className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('ข้อความแชตใหม่', 'Direct Messages')}
           subtitle={t('เมื่อมีคนส่งข้อความแชตถึงคุณ', 'When someone sends you a DM')}
           checked={prefs.dms}
@@ -199,8 +199,8 @@ export function NotificationSettingsPanel({
         />
 
         <ToggleRow
-          icon={<ClipboardList className="w-[18px] h-[18px]" />}
-          iconBg="bg-[#fff7ed] text-[#ea580c]"
+          icon={<ClipboardList className="w-5 h-5" />}
+          iconBg="bg-[#f5f6f8] text-[#313538]"
           title={t('ความคืบหน้างาน', 'Task Activity')}
           subtitle={t(
             'เมื่อมีเพื่อนติ๊กว่าทำงานที่คุณสั่งเสร็จแล้ว',

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, Send, User, X } from './AppIcons';
 import {
   formatClassLabel,
-  isOfficialSystemAccount,
   listAllAccounts,
+  resolveAccountBadge,
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
@@ -52,6 +52,9 @@ export function DiscoverPeoplePage({
     };
   }, []);
 
+  const isYellowOfficialAccount = (acc: BenchamaAccount): boolean =>
+    resolveAccountBadge(acc) === 'official';
+
   const allPeople = useMemo(() => {
     const q = query.trim().toLowerCase();
     return listAllAccounts()
@@ -67,8 +70,8 @@ export function DiscoverPeoplePage({
         return name.includes(q) || handle.includes(q) || room.includes(q);
       })
       .sort((a, b) => {
-        const aOfficial = isOfficialSystemAccount(a.handle) ? 0 : 1;
-        const bOfficial = isOfficialSystemAccount(b.handle) ? 0 : 1;
+        const aOfficial = isYellowOfficialAccount(a) ? 0 : 1;
+        const bOfficial = isYellowOfficialAccount(b) ? 0 : 1;
         if (aOfficial !== bOfficial) return aOfficial - bOfficial;
         const aSameRoom =
           a.profile.gradeLevel === account.profile.gradeLevel &&
@@ -90,16 +93,17 @@ export function DiscoverPeoplePage({
   }, [account.id, account.profile.gradeLevel, account.profile.room, query, accountsVersion, socialVersion]);
 
   const officialPeople = useMemo(
-    () => allPeople.filter((p) => isOfficialSystemAccount(p.handle)),
+    () => allPeople.filter((p) => isYellowOfficialAccount(p)),
     [allPeople]
   );
   const regularPeople = useMemo(
-    () => allPeople.filter((p) => !isOfficialSystemAccount(p.handle)),
+    () => allPeople.filter((p) => !isYellowOfficialAccount(p)),
     [allPeople]
   );
 
   const renderPersonRow = (person: BenchamaAccount) => {
     const following = isFollowing(account.id, person.id);
+    const isOfficial = isYellowOfficialAccount(person);
     const classLabel = formatClassLabel(person.profile);
     return (
       <li
@@ -127,7 +131,11 @@ export function DiscoverPeoplePage({
               <span className="truncate">
                 {person.profile.displayName || person.handle}
               </span>
-              <VerifiedBadge handle={person.handle} className="w-4 h-4 shrink-0" />
+              <VerifiedBadge
+                account={person}
+                handle={person.handle}
+                className="w-4 h-4 shrink-0"
+              />
             </p>
             <p className="text-[12.5px] text-[#64748b] truncate">
               @{person.handle}
@@ -156,17 +164,19 @@ export function DiscoverPeoplePage({
             {following ? t('กำลังติดตาม', 'Following') : t('ติดตาม', 'Follow')}
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              onStartChat(person.id);
-            }}
-            aria-label={t('ส่งข้อความ', 'Send message')}
-            title={t('ส่งข้อความ', 'Send message')}
-            className="w-[34px] h-[34px] rounded-full bg-[#f1f5f9] text-[#1e293b] hover:bg-[#e2e8f0] active:scale-95 flex items-center justify-center transition-all cursor-pointer"
-          >
-            <Send className="w-4 h-4 -translate-x-[0.5px] translate-y-[0.5px]" strokeWidth={2.2} />
-          </button>
+          {!isOfficial && (
+            <button
+              type="button"
+              onClick={() => {
+                onStartChat(person.id);
+              }}
+              aria-label={t('ส่งข้อความ', 'Send message')}
+              title={t('ส่งข้อความ', 'Send message')}
+              className="w-[34px] h-[34px] rounded-full bg-[#f1f5f9] text-[#1e293b] hover:bg-[#e2e8f0] active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+            >
+              <Send className="w-4 h-4 -translate-x-[0.5px] translate-y-[0.5px]" strokeWidth={2.2} />
+            </button>
+          )}
         </div>
       </li>
     );
@@ -175,13 +185,9 @@ export function DiscoverPeoplePage({
   return (
     <ViewportPortal lockScroll>
       <div
-        className={`fixed inset-0 z-[72] flex flex-col overflow-hidden ${
+        className={`fixed inset-0 z-[72] flex flex-col overflow-hidden benchama-backdrop ${
           isClosing ? 'animate-benchama-slide-right-exit' : 'animate-benchama-slide-right'
         }`}
-        style={{
-          background:
-            'linear-gradient(180deg, var(--app-bg-1) 0%, var(--app-bg-2) 26%, var(--app-bg-3) 60%, var(--app-bg-4) 100%)',
-        }}
       >
         {/* Header */}
         <header
@@ -241,8 +247,8 @@ export function DiscoverPeoplePage({
 
         {/* Scrollable people list */}
         <main
-          className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pb-10 pt-2"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2rem)' }}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-5 benchama-edge-fade-y"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4.5rem)' }}
         >
           <div className="w-full max-w-[440px] md:max-w-[760px] mx-auto space-y-5">
             {allPeople.length === 0 ? (

@@ -374,7 +374,7 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           </button>
         </section>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start benchama-stagger">
+        <div className="max-w-[720px] mx-auto space-y-4 benchama-stagger">
           {visibleTasks.map((task) => {
             const creator = accountsMap.get(task.createdByAccountId);
             const creatorName =
@@ -1039,7 +1039,6 @@ export function TaskFeedTab({ account }: TaskFeedTabProps) {
           }}
           onSent={(peer) => {
             setTasks(incrementTaskShareCount(shareTaskState.taskId));
-            setShareTaskState(null);
             setShareNotice(`แชร์งานให้ ${peer.profile.displayName || peer.handle} แล้ว`);
           }}
         />

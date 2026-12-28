@@ -1323,7 +1323,7 @@ export function ClassEntryEditModal({
                   setSubject(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="เช่น ค30202"
+                placeholder="ระบุรหัสหรือชื่อวิชา"
                 className="benchama-input w-full h-[44px] px-4 text-[14.5px]"
               />
             </div>
@@ -1342,7 +1342,7 @@ export function ClassEntryEditModal({
                   maxLength={40}
                   value={room}
                   onChange={(e) => setRoom(e.target.value)}
-                  placeholder="เช่น 1224"
+                  placeholder="ระบุห้องเรียน"
                   className="benchama-input w-full h-[44px] px-3.5 text-[14px]"
                 />
               </div>
@@ -1359,7 +1359,7 @@ export function ClassEntryEditModal({
                   maxLength={50}
                   value={teacher}
                   onChange={(e) => setTeacher(e.target.value)}
-                  placeholder="เช่น ณัฐชยา"
+                  placeholder="ระบุชื่อครูผู้สอน"
                   className="benchama-input w-full h-[44px] px-3.5 text-[14px]"
                 />
               </div>

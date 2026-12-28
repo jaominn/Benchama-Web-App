@@ -29,6 +29,7 @@ import type { ProfileStarEvent } from './benchamaStars';
 import type { BlockEdge, FollowEdge } from './benchamaSocial';
 import type { KnowledgeItem } from './benchamaKnowledge';
 import type { AnnouncementItem } from './benchamaAnnouncements';
+import { decryptDmText, encryptDmText } from './benchamaCrypto';
 import { db, logFirestoreError, OperationType, testFirestoreConnection } from './firebase';
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
@@ -44,6 +45,7 @@ const VALID_APP_THEMES = new Set([
   'benchamaroyal',
   'obsidian',
   'nebula',
+  'white',
 ]);
 const VALID_APP_BG_TEXTURES = new Set([
   'none',
@@ -78,7 +80,7 @@ const VALID_CARD_TEXTURES = new Set([
   'linen',
   'diamond',
 ]);
-const VALID_CARD_STYLES = new Set(['classic', 'ticket', 'receipt']);
+const VALID_CARD_STYLES = new Set(['classic', 'ticket', 'receipt', 'minimal', 'frame']);
 const VALID_ATTENDANCE_STATUSES = new Set([
   'present',
   'absent',
@@ -1206,6 +1208,37 @@ export async function deleteDirectMessageFromCloud(
   }
 }
 
+const VALID_DM_CARD_KINDS = new Set([
+  'attendance',
+  'profile',
+  'stars',
+  'nextClass',
+  'post',
+  'task',
+  'mention',
+]);
+
+function sanitizeDmReplyRef(
+  reply: DirectMessage['replyTo']
+): Record<string, unknown> | null {
+  if (!reply || typeof reply !== 'object') return null;
+  if (!VALID_ID_RE.test(reply.id) || !VALID_ID_RE.test(reply.senderAccountId)) {
+    return null;
+  }
+  return {
+    id: reply.id,
+    senderAccountId: reply.senderAccountId,
+    senderName: safeStr(reply.senderName, 60),
+    text: safeStr(reply.text, 240),
+    ...(reply.hasImage ? { hasImage: true } : {}),
+    ...(reply.hasFile ? { hasFile: true } : {}),
+    ...(reply.hasVoice ? { hasVoice: true } : {}),
+    ...(reply.sharedCardKind && VALID_DM_CARD_KINDS.has(reply.sharedCardKind)
+      ? { sharedCardKind: reply.sharedCardKind }
+      : {}),
+  };
+}
+
 export async function pushDirectMessageToCloud(
   msg: DirectMessage
 ): Promise<boolean> {
@@ -1247,23 +1280,41 @@ export async function pushDirectMessageToCloud(
       : null;
 
   const sharedCard = sanitizeDmSharedCard(msg.sharedCard);
+  const safeThreadId = safeStr(msg.threadId, 260);
+  const rawText = safeStr(msg.text, 2000);
+  const encryptedText = msg.isSystem
+    ? rawText
+    : safeStr(await encryptDmText(safeThreadId, rawText), 12000);
+  const replyTo = sanitizeDmReplyRef(msg.replyTo);
+  const encryptedReplyTo = replyTo
+    ? {
+        ...replyTo,
+        text: safeStr(
+          await encryptDmText(safeThreadId, String(replyTo.text ?? '').slice(0, 240)),
+          1200
+        ),
+      }
+    : null;
 
   const payload = {
     id: msg.id,
-    threadId: safeStr(msg.threadId, 260),
+    threadId: safeThreadId,
     senderAccountId: msg.senderAccountId,
     recipientAccountId: msg.recipientAccountId,
-    text: safeStr(msg.text, 2000),
+    text: encryptedText,
     imageDataUrl,
     imageExpired: Boolean(msg.imageExpired),
     fileAttachment,
     voiceAttachment,
     sharedCard,
+    ...(encryptedReplyTo ? { replyTo: encryptedReplyTo } : {}),
+    ...(msg.editedAt ? { editedAt: safeIso(msg.editedAt) } : {}),
     reactions: sanitizeReactions(msg.reactions).slice(0, 50),
     readAtMs:
       typeof msg.readAtMs === 'number' && msg.readAtMs > 0
         ? Math.round(msg.readAtMs)
         : null,
+    ...(msg.isSystem ? { isSystem: true } : {}),
     createdAt: safeIso(msg.createdAt),
     createdAtMs: Math.round(msg.createdAtMs),
   };
@@ -1287,6 +1338,30 @@ export async function pushDirectMessageToCloud(
     return false;
   } finally {
     if (timeoutId !== null) window.clearTimeout(timeoutId);
+  }
+}
+
+export async function updateDirectMessageTextInCloud(
+  messageId: string,
+  threadId: string,
+  newText: string,
+  editedAt: string
+): Promise<boolean> {
+  if (!VALID_ID_RE.test(messageId)) return false;
+  const safeThreadId = safeStr(threadId, 260);
+  const encryptedText = safeStr(
+    await encryptDmText(safeThreadId, safeStr(newText, 2000)),
+    12000
+  );
+  try {
+    await updateDoc(doc(db, 'directMessages', messageId), {
+      text: encryptedText,
+      editedAt: safeIso(editedAt),
+    });
+    return true;
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `directMessages/${messageId}`);
+    return false;
   }
 }
 
@@ -1521,6 +1596,15 @@ function sanitizeKnowledgeForCloud(item: KnowledgeItem): Record<string, unknown>
   if (item.sector && VALID_KNOWLEDGE_SECTORS.has(item.sector)) {
     payload.sector = item.sector;
   }
+  if (Array.isArray(item.images) && item.images.length > 0) {
+    const safeImages = item.images
+      .map((img) => safeImageDataUrl(img, 145_000))
+      .filter((img): img is string => Boolean(img))
+      .slice(0, 5);
+    if (safeImages.length > 0) {
+      payload.images = safeImages;
+    }
+  }
 
   return payload;
 }
@@ -1708,8 +1792,30 @@ export function subscribeGlobalCloudSync(handlers: GlobalSyncHandlers): () => vo
     ? onSnapshot(
         query(collection(db, 'directMessages'), orderBy('createdAtMs', 'desc'), limit(500)),
         (snapshot) => {
-          const list = snapshot.docs.map((d) => d.data() as DirectMessage);
-          handlers.onDirectMessages?.(list);
+          const rawList = snapshot.docs.map((d) => d.data() as DirectMessage);
+          void Promise.all(
+            rawList.map(async (m) => {
+              if (!m || typeof m.threadId !== 'string') return m;
+              const decryptedText =
+                typeof m.text === 'string'
+                  ? await decryptDmText(m.threadId, m.text)
+                  : m.text;
+              const decryptedReply =
+                m.replyTo && typeof m.replyTo.text === 'string'
+                  ? {
+                      ...m.replyTo,
+                      text: await decryptDmText(m.threadId, m.replyTo.text),
+                    }
+                  : m.replyTo;
+              return {
+                ...m,
+                text: decryptedText,
+                ...(decryptedReply !== undefined ? { replyTo: decryptedReply } : {}),
+              };
+            })
+          ).then((decrypted) => {
+            handlers.onDirectMessages?.(decrypted);
+          });
         },
         (err) => logFirestoreError(err, OperationType.LIST, 'directMessages')
       )

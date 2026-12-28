@@ -106,7 +106,6 @@ export function HomeView({
     nonce: number;
     fromNotifications?: boolean;
   } | null>(null);
-  const [reopenNotificationsNonce, setReopenNotificationsNonce] = useState(0);
   const returnTabAfterNotifRef = useRef<AppTab>('home');
   const unreadDmCount = useDmUnreadCount(account.id);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(() =>
@@ -408,6 +407,10 @@ export function HomeView({
       todayRecord={todayRecord}
       onTodayRecordChange={setTodayRecord}
       onOpenDm={handleOpenDm}
+      onOpenOwnProfile={() => {
+        setDmPeerAccountId(null);
+        setActiveTab('id');
+      }}
     >
     <NotificationsProvider
       account={account}
@@ -416,7 +419,6 @@ export function HomeView({
         setDmPeerAccountId(null);
         setActiveTab('id');
       }}
-      reopenNonce={reopenNotificationsNonce}
       onOpenNotificationSettings={() => {
         returnTabAfterNotifRef.current = activeTabRef.current;
         setDmPeerAccountId(null);
@@ -440,12 +442,6 @@ export function HomeView({
 
       return (
     <div className="relative h-dvh w-full benchama-backdrop flex flex-col overflow-hidden">
-      {activeAppBgTexture !== 'none' && (
-        <div
-          aria-hidden="true"
-          className={`benchama-bg-texture benchama-bg-texture--${activeAppBgTexture}`}
-        />
-      )}
       <main
         ref={mainScrollRef}
         key={activeTab}
@@ -516,7 +512,6 @@ export function HomeView({
             onConsumeAccountSubViewIntent={() => setAccountSubViewIntent(null)}
             onReturnToNotifications={() => {
               setActiveTab(returnTabAfterNotifRef.current);
-              setReopenNotificationsNonce(Date.now());
             }}
           />
         )}

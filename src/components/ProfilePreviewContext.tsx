@@ -109,6 +109,7 @@ interface ProfilePreviewProviderProps {
   todayRecord: AttendanceRecord | null;
   onTodayRecordChange?: (record: AttendanceRecord | null) => void;
   onOpenDm?: (peerAccountId: string) => void;
+  onOpenOwnProfile?: () => void;
   children: ReactNode;
 }
 
@@ -117,6 +118,7 @@ export function ProfilePreviewProvider({
   todayRecord,
   onTodayRecordChange,
   onOpenDm,
+  onOpenOwnProfile,
   children,
 }: ProfilePreviewProviderProps) {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -718,14 +720,27 @@ export function ProfilePreviewProvider({
                           )
                         ) : (
                           <div className="mt-3 space-y-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setShareCardTarget(selectedUser)}
-                              className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
-                            >
-                              <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
-                              <span>แชร์โปรไฟล์</span>
-                            </button>
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  closeProfile();
+                                  onOpenOwnProfile?.();
+                                }}
+                                className="w-full h-[48px] px-4 rounded-full bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white shadow-[0_8px_20px_var(--app-accent-shadow)] flex items-center justify-center gap-2 text-[14.5px] font-bold active:scale-[0.98] transition-all cursor-pointer"
+                              >
+                                <UserCog className="w-[17px] h-[17px] shrink-0" strokeWidth={2.2} />
+                                <span>แก้ไขโปรไฟล์</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShareCardTarget(selectedUser)}
+                                className="w-full h-[48px] px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1f2937] shadow-[0_8px_24px_rgba(34,102,184,0.08),0_2px_8px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2 text-[14.5px] font-semibold active:scale-[0.98] transition-all cursor-pointer"
+                              >
+                                <Share2 className="w-[16px] h-[16px] text-[#313538] shrink-0" />
+                                <span>แชร์โปรไฟล์</span>
+                              </button>
+                            </div>
                             {targetHandle === 'publicrelations' && (
                               <button
                                 type="button"

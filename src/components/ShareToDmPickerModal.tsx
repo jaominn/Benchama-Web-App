@@ -34,7 +34,7 @@ interface ShareToDmPickerModalProps {
 export function ShareToDmPickerModal({
   currentAccount,
   sharedCard,
-  title = 'แชร์เข้า DM',
+  title = 'แชร์ไปยังข้อความ',
   onClose,
   onSent,
   onCopyLink,
@@ -42,6 +42,7 @@ export function ShareToDmPickerModal({
   const [query, setQuery] = useState('');
   const [accountsVersion, setAccountsVersion] = useState(0);
   const [sendingToId, setSendingToId] = useState<string | null>(null);
+  const [sentIds, setSentIds] = useState<Set<string>>(() => new Set());
   const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
@@ -68,7 +69,12 @@ export function ShareToDmPickerModal({
 
     const q = query.trim().toLowerCase().replace(/^@+/, '');
     const list = all
-      .filter((u) => u.id !== currentAccount.id && !isOfficialSystemAccount(u.handle))
+      .filter((u) => {
+        if (u.id === currentAccount.id) return false;
+        if (isOfficialSystemAccount(u.handle)) return false;
+        if (u.profile.showBadge !== false && u.profile.badgeType === 'official') return false;
+        return true;
+      })
       .filter((u) => {
         if (!q) return true;
         const dn = (u.profile.displayName || '').toLowerCase();
@@ -90,7 +96,7 @@ export function ShareToDmPickerModal({
   }, [currentAccount.id, query, accountsVersion]);
 
   const handleSendTo = async (peer: BenchamaAccount) => {
-    if (sendingToId) return;
+    if (sendingToId || sentIds.has(peer.id)) return;
     setSendingToId(peer.id);
     try {
       await sendDirectMessage({
@@ -98,6 +104,11 @@ export function ShareToDmPickerModal({
         recipientAccountId: peer.id,
         text: '',
         sharedCard,
+      });
+      setSentIds((prev) => {
+        const next = new Set(prev);
+        next.add(peer.id);
+        return next;
       });
       onSent(peer);
     } finally {
@@ -213,13 +224,14 @@ export function ShareToDmPickerModal({
                   const name = peer.profile.displayName || peer.handle;
                   const cls = formatClassLabel(peer.profile, peer.handle);
                   const busy = sendingToId === peer.id;
+                  const alreadySent = sentIds.has(peer.id);
                   return (
                     <li key={peer.id}>
                       <button
                         type="button"
                         onClick={() => void handleSendTo(peer)}
-                        disabled={sendingToId !== null}
-                        className="w-full px-3 py-2.5 rounded-2xl hover:bg-[#f0f7ff] active:scale-[0.99] transition-all flex items-center gap-3 text-left disabled:opacity-60 cursor-pointer"
+                        disabled={sendingToId !== null || alreadySent}
+                        className="w-full px-3 py-2.5 rounded-2xl hover:bg-[#f0f7ff] active:scale-[0.99] transition-all flex items-center gap-3 text-left disabled:opacity-80 cursor-pointer"
                       >
                         <div className="w-10 h-10 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
                           {peer.profile.avatarDataUrl ? (
@@ -245,9 +257,24 @@ export function ShareToDmPickerModal({
                             {cls ? ` · ${cls}` : ''}
                           </p>
                         </div>
-                        <span className="h-9 px-3.5 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0">
-                          <Send className="w-3.5 h-3.5" />
-                          <span>{busy ? 'ส่ง...' : 'ส่ง'}</span>
+                        <span
+                          className={`h-9 px-3.5 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                            alreadySent
+                              ? 'bg-[#dcfce7] text-[#166534]'
+                              : 'bg-[var(--app-accent)] text-white'
+                          }`}
+                        >
+                          {alreadySent ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                              <span>ส่งแล้ว</span>
+                            </>
+                          ) : (
+                            <>
+                              <Send className="w-3.5 h-3.5" />
+                              <span>{busy ? 'ส่ง...' : 'ส่ง'}</span>
+                            </>
+                          )}
                         </span>
                       </button>
                     </li>

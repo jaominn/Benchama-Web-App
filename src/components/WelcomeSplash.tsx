@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { BenchamaHeader } from './BenchamaHeader';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BenchamaHeader, preloadBenchamaEmblem } from './BenchamaHeader';
 
 interface WelcomeSplashProps {
   onComplete: () => void;
@@ -15,31 +15,50 @@ export function WelcomeSplash({
   onComplete,
   progress,
   ready,
-  maxWaitMs = 4500,
+  maxWaitMs = 5500,
 }: WelcomeSplashProps) {
   const completedRef = useRef(false);
+  const [emblemReady, setEmblemReady] = useState(false);
 
-  const finish = () => {
+  const finish = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
     onComplete();
-  };
+  }, [onComplete]);
+
+  const handleEmblemLoaded = useCallback(() => {
+    setEmblemReady(true);
+  }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    let active = true;
+    void preloadBenchamaEmblem().then(() => {
+      if (active) setEmblemReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allReady = ready && emblemReady;
+
+  useEffect(() => {
+    if (!allReady) return;
     // Brief smooth beat so the bar visually reaches 100% before revealing the app
-    const timer = window.setTimeout(finish, 220);
+    const timer = window.setTimeout(finish, 260);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [allReady, finish]);
 
   useEffect(() => {
     const cap = window.setTimeout(finish, maxWaitMs);
     return () => window.clearTimeout(cap);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxWaitMs]);
+  }, [maxWaitMs, finish]);
 
-  const clamped = Math.max(0.08, Math.min(1, ready ? 1 : progress));
+  // Weight core emblem loading into the first portion of the progress bar
+  const weightedProgress = emblemReady
+    ? Math.max(0.28, progress)
+    : Math.min(0.24, progress * 0.24);
+  const clamped = Math.max(0.08, Math.min(1, allReady ? 1 : weightedProgress));
 
   return (
     <main
@@ -48,7 +67,7 @@ export function WelcomeSplash({
       aria-label="Welcome to Benchamarachuthit Chanthaburi"
     >
       <div className="animate-benchama-welcome -mt-8">
-        <BenchamaHeader size="splash" />
+        <BenchamaHeader size="splash" onEmblemLoaded={handleEmblemLoaded} />
       </div>
 
       {/* Real-progress loading hairline */}

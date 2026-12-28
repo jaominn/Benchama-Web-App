@@ -2239,7 +2239,6 @@ export function SharedContentDetailView({
             } else if (kind === 'task' && task) {
               setTasks(incrementTaskShareCount(task.id));
             }
-            setShowShareModal(false);
             setNotice(
               `แชร์${kind === 'post' ? 'โพสต์' : 'งาน'}ให้ ${
                 peer.profile.displayName || peer.handle

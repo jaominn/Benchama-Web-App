@@ -28,6 +28,7 @@ import {
   type NewsItem,
   type NewsSource,
 } from '../lib/benchamaNews';
+import { NewsCardSkeletonList, NewsHeroSkeleton } from './Skeleton';
 import { ViewportPortal } from './ViewportPortal';
 
 export function safeExternalNewsUrl(url: string | undefined, fallback: string): string {
@@ -106,16 +107,74 @@ export function NewsImage({
   className: string;
 }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  const [loaded, setLoaded] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+    setRetryCount(0);
+  }, [src]);
+
+  useEffect(() => {
+    if (!src || failed) return;
+    let active = true;
+    let retryTimer: number | null = null;
+    const candidate =
+      retryCount === 0
+        ? src
+        : `${src}${src.includes('?') ? '&' : '?'}img_r=${retryCount}`;
+    const img = new Image();
+    const scheduleRetry = () => {
+      if (!active) return;
+      if (retryCount < 2) {
+        retryTimer = window.setTimeout(() => {
+          if (active) setRetryCount((n) => n + 1);
+        }, 500 * (retryCount + 1));
+      } else {
+        setFailed(true);
+      }
+    };
+    img.onload = () => {
+      if (!active) return;
+      if (img.naturalWidth > 0) {
+        setLoaded(true);
+      } else {
+        scheduleRetry();
+      }
+    };
+    img.onerror = scheduleRetry;
+    img.src = candidate;
+    return () => {
+      active = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
+  }, [src, retryCount, failed]);
+
   if (!src || failed) return null;
+
+  const displaySrc =
+    retryCount === 0
+      ? src
+      : `${src}${src.includes('?') ? '&' : '?'}img_r=${retryCount}`;
+
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className={className}
-    />
+    <div className="relative w-full h-full overflow-hidden">
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 benchama-shimmer pointer-events-none"
+        />
+      )}
+      {loaded && (
+        <img
+          src={displaySrc}
+          alt={alt}
+          loading="lazy"
+          className={`${className} animate-benchama-fade-in`}
+        />
+      )}
+    </div>
   );
 }
 
@@ -151,21 +210,21 @@ export function NewsEngagementBar({
   if (!reactions && !comments && !shares) return null;
 
   return (
-    <div className={`flex flex-wrap items-center gap-3.5 text-[12px] font-semibold text-[#64748b] tabular-nums ${className}`}>
+    <div className={`flex flex-wrap items-center gap-2 text-[12px] font-bold tabular-nums ${className}`}>
       {reactions && (
-        <span className="inline-flex items-center gap-1">
-          <Heart className="w-3.5 h-3.5 text-rose-500" />
+        <span className="h-8 px-3 rounded-full bg-rose-50/90 border border-rose-200/80 text-rose-600 inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <Heart className="w-3.5 h-3.5" />
           <span>{reactions}</span>
         </span>
       )}
       {comments && (
-        <span className="inline-flex items-center gap-1">
+        <span className="h-8 px-3 rounded-full bg-slate-50 border border-slate-200/85 text-[#475569] inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <MessageCircle className="w-3.5 h-3.5 text-[#5f7690]" />
           <span>{comments}</span>
         </span>
       )}
       {shares && (
-        <span className="inline-flex items-center gap-1">
+        <span className="h-8 px-3 rounded-full bg-slate-50 border border-slate-200/85 text-[#475569] inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <Share2 className="w-3.5 h-3.5 text-[#5f7690]" />
           <span>{shares}</span>
         </span>
@@ -178,11 +237,13 @@ export function NewsMediaCarousel({
   item,
   href,
   maxHeightClass = 'max-h-[380px]',
+  aspectClass = 'aspect-[4/3]',
   roundedClass = '',
 }: {
   item: NewsItem;
   href: string;
   maxHeightClass?: string;
+  aspectClass?: string;
   roundedClass?: string;
 }) {
   const images = getNewsImages(item);
@@ -300,12 +361,17 @@ export function NewsMediaCarousel({
             }}
           >
             {images.map((src, idx) => (
-              <div key={`${item.id}-img-${idx}`} className="w-full shrink-0 bg-slate-100 flex items-center justify-center">
-                <NewsImage
-                  src={src}
-                  alt={images.length > 1 ? `${item.title} (${idx + 1}/${images.length})` : item.title}
-                  className={`w-full ${maxHeightClass} object-cover block`}
-                />
+              <div
+                key={`${item.id}-img-${idx}`}
+                className={`relative w-full shrink-0 bg-slate-100 overflow-hidden ${aspectClass} ${maxHeightClass}`}
+              >
+                <div className="absolute inset-0">
+                  <NewsImage
+                    src={src}
+                    alt={images.length > 1 ? `${item.title} (${idx + 1}/${images.length})` : item.title}
+                    className="w-full h-full object-cover object-center block"
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -454,7 +520,8 @@ export function NewsArticlePage({
             <NewsMediaCarousel
               item={item}
               href={targetUrl}
-              maxHeightClass="max-h-[460px]"
+              aspectClass="aspect-[16/10]"
+              maxHeightClass="max-h-[420px]"
             />
             <div className="p-5 sm:p-6 space-y-3.5">
               <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[#64748b]">
@@ -512,9 +579,11 @@ export function NewsArticlePage({
 export function FeaturedNewsPreviewCard({
   onOpenSource,
   title = 'ข่าวสาร',
+  fillHeight = false,
 }: {
   onOpenSource?: (source: NewsSource) => void;
   title?: string;
+  fillHeight?: boolean;
 }) {
   const { loading, refresh } = useLiveNews();
   const items = getPreviewCarouselNews();
@@ -588,26 +657,18 @@ export function FeaturedNewsPreviewCard({
   if (!current) {
     if (loading) {
       return (
-        <div className="space-y-2.5">
-          <div className="h-9 flex items-center justify-between gap-2 px-1">
-            <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
+        <div className={`space-y-2.5 ${fillHeight ? 'md:h-full md:flex md:flex-col md:min-h-0' : ''}`}>
+          <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
+            <h2 className="text-[18px] sm:text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
           </div>
-          <div className="benchama-card overflow-hidden">
-            <div className="h-[175px] bg-gradient-to-br from-[#eff6ff] to-[#e0ecff] animate-pulse flex items-center justify-center">
-              <Newspaper className="w-10 h-10 text-[#93c5fd]" />
-            </div>
-            <div className="p-4 space-y-2">
-              <p className="text-[12px] font-bold text-[var(--app-accent)]">แนะนำข่าวสาร</p>
-              <p className="text-[14px] text-[#64748b]">กำลังดึงข่าวสารและภาพล่าสุดจาก Facebook…</p>
-            </div>
-          </div>
+          <NewsHeroSkeleton fillHeight={fillHeight} />
         </div>
       );
     }
     return (
-      <div className="space-y-2.5">
-        <div className="h-9 flex items-center justify-between gap-2 px-1">
-          <h2 className="text-[18px] font-bold text-[#1e293b] leading-none">{title}</h2>
+      <div className={`space-y-2.5 ${fillHeight ? 'md:h-full md:flex md:flex-col md:min-h-0' : ''}`}>
+        <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
+          <h2 className="text-[18px] sm:text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
           <button
             type="button"
             onClick={refresh}
@@ -616,52 +677,56 @@ export function FeaturedNewsPreviewCard({
             รีเฟรช
           </button>
         </div>
-        <div className="benchama-card p-5 space-y-3">
-          <div className="flex items-center gap-2 text-[var(--app-accent)]">
-            <Newspaper className="w-5 h-5" />
-            <p className="text-[13px] font-bold">แนะนำข่าวสาร</p>
+        <div className={`benchama-card overflow-hidden flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''}`}>
+          <div className="px-5 pt-4 shrink-0">
+            <span className="px-3 py-1 rounded-full bg-[#eef5ff] text-[12px] font-bold text-[var(--app-accent)] inline-flex items-center gap-1.5">
+              <Newspaper className="w-3.5 h-3.5" />
+              <span>แนะนำข่าวสาร</span>
+            </span>
           </div>
-          <p className="text-[15.5px] font-bold text-[#1e293b]">
-            ติดตามข่าวสารล่าสุดจากเพจเบญจมราชูทิศ ประชาสัมพันธ์ และสภานักเรียนฯ
-          </p>
-          <p className="text-[13px] text-[#64748b] leading-relaxed">
-            แตะเพื่อเปิดดูโพสต์และประกาศล่าสุดโดยตรงบนเพจ Facebook ทางการ หรือลองดึงข่าวอีกครั้ง
-          </p>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <a
-              href={SOCIAL_LINKS.pr.facebook}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-10 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
-            >
-              <span>ประชาสัมพันธ์</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <a
-              href={SOCIAL_LINKS.school.facebook}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
-            >
-              <span>เพจเบญจมฯ</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <a
-              href={SOCIAL_LINKS.council.facebook}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
-            >
-              <span>สภานักเรียนฯ</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-            <button
-              type="button"
-              onClick={refresh}
-              className="h-10 rounded-full bg-[#f1f5f9] text-[#334155] text-[13px] font-bold flex items-center justify-center cursor-pointer benchama-press"
-            >
-              ลองดึงข่าวอีกครั้ง
-            </button>
+          <div className={`p-5 sm:p-6 flex flex-col justify-center space-y-3 ${fillHeight ? 'flex-1 min-h-[260px]' : 'min-h-[338px] sm:min-h-[368px] md:min-h-[394px] lg:min-h-[412px]'}`}>
+            <p className="text-[15.5px] font-bold text-[#1e293b]">
+              ติดตามข่าวสารล่าสุดจากเพจเบญจมราชูทิศ ประชาสัมพันธ์ และสภานักเรียนฯ
+            </p>
+            <p className="text-[13px] text-[#64748b] leading-relaxed">
+              แตะเพื่อเปิดดูโพสต์และประกาศล่าสุดโดยตรงบนเพจ Facebook ทางการ หรือลองดึงข่าวอีกครั้ง
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <a
+                href={SOCIAL_LINKS.pr.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 rounded-full bg-[var(--app-accent)] text-white text-[13px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>ประชาสัมพันธ์</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href={SOCIAL_LINKS.school.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>เพจเบญจมฯ</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href={SOCIAL_LINKS.council.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 rounded-full bg-[#eef5ff] text-[var(--app-accent)] text-[13px] font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>สภานักเรียนฯ</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={refresh}
+                className="h-10 rounded-full bg-[#f1f5f9] text-[#334155] text-[13px] font-bold flex items-center justify-center cursor-pointer benchama-press"
+              >
+                ลองดึงข่าวอีกครั้ง
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -680,10 +745,17 @@ export function FeaturedNewsPreviewCard({
       ? `${parsedDate.getFullYear()}.${String(parsedDate.getMonth() + 1).padStart(2, '0')}.${String(parsedDate.getDate()).padStart(2, '0')}`
       : null;
 
+  const sourceBadgeClass =
+    current.source === 'pr'
+      ? 'text-[#059669]'
+      : current.source === 'council'
+        ? 'text-[#b45309]'
+        : 'text-[var(--app-accent)]';
+
   return (
-    <div className="space-y-2.5">
-      <div className="min-h-[48px] flex items-center justify-between gap-2 px-1">
-        <h2 className="text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
+    <div className={`space-y-2.5 ${fillHeight ? 'md:h-full md:flex md:flex-col md:min-h-0' : ''}`}>
+      <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
+        <h2 className="text-[18px] sm:text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
         {items.length > 1 && (
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -693,9 +765,9 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev - 1 + items.length) % items.length);
               }}
               aria-label="ข่าวก่อนหน้า"
-              className="w-[48px] h-[48px] benchama-capsule text-[#313538] flex items-center justify-center cursor-pointer"
+              className="w-[48px] h-[48px] benchama-capsule text-[#1e293b] flex items-center justify-center cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
             </button>
             <button
               type="button"
@@ -704,9 +776,9 @@ export function FeaturedNewsPreviewCard({
                 setIndex((prev) => (prev + 1) % items.length);
               }}
               aria-label="ข่าวถัดไป"
-              className="w-[48px] h-[48px] benchama-capsule text-[#313538] flex items-center justify-center cursor-pointer"
+              className="w-[48px] h-[48px] benchama-capsule text-[#1e293b] flex items-center justify-center cursor-pointer shrink-0"
             >
-              <ChevronRight className="w-6 h-6" />
+              <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
             </button>
           </div>
         )}
@@ -720,7 +792,9 @@ export function FeaturedNewsPreviewCard({
           }
           setDetailItem(current);
         }}
-        className="benchama-card overflow-hidden select-none touch-pan-y cursor-pointer"
+        className={`benchama-card overflow-hidden select-none touch-pan-y cursor-pointer flex flex-col ${
+          fillHeight ? 'md:flex-1 md:min-h-0' : ''
+        }`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -732,27 +806,44 @@ export function FeaturedNewsPreviewCard({
             : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
+        {/* Animated slide body with standardized fixed dimensions */}
         <div
           key={current.id}
-          className={
+          className={`flex flex-col ${fillHeight ? 'md:flex-1 md:min-h-0' : ''} ${
             direction === 'prev'
               ? 'animate-benchama-news-prev'
               : 'animate-benchama-news-next'
-          }
+          }`}
         >
-          {/* Clean unobstructed photo */}
-          <div className="relative w-full h-[196px] sm:h-[220px] md:h-[240px] bg-[#eef2f6] overflow-hidden">
+          {/* Standardized photo frame (flexes cleanly on md+ when fillHeight is enabled) */}
+          <div
+            className={`relative w-full ${
+              fillHeight
+                ? 'h-[208px] sm:h-[232px] md:h-auto md:flex-1 md:min-h-[160px]'
+                : 'h-[208px] sm:h-[232px] md:h-[258px] lg:h-[276px] shrink-0'
+            } bg-[#eef2f6] overflow-hidden`}
+          >
             {currentImages[0] ? (
-              <NewsImage
-                src={currentImages[0]}
-                alt={current.title}
-                className="w-full h-full object-cover"
-              />
+              <div className="absolute inset-0">
+                <NewsImage
+                  src={currentImages[0]}
+                  alt={current.title}
+                  className="w-full h-full object-cover object-center block"
+                />
+              </div>
             ) : (
               <div className="w-full h-full flex items-center justify-center text-[#94a3b8]">
                 <Newspaper className="w-10 h-10" />
               </div>
             )}
+
+            {/* Floating capsule source badge (replaces top white strip) */}
+            <span
+              className={`absolute top-3 left-3 px-3 py-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.14)] text-[11.5px] font-bold leading-none inline-flex items-center max-w-[calc(100%-1.5rem)] truncate ${sourceBadgeClass}`}
+            >
+              {sourceLabel}
+            </span>
+
             {currentIsVideo && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/15 pointer-events-none">
                 <span className="w-12 h-12 rounded-full bg-black/50 backdrop-blur-md text-white flex items-center justify-center">
@@ -762,52 +853,50 @@ export function FeaturedNewsPreviewCard({
             )}
           </div>
 
-          {/* Clean, breathable text block */}
-          <div className="px-5 pt-4 pb-5 space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-[#64748b]">
-              <p className="truncate">
-                <span className="font-semibold text-[#313538]">{sourceLabel}</span>
-                {dateLabel && <span> · {dateLabel}</span>}
-                {currentIsVideo && <span> · วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}</span>}
-                {currentIsAlbum && <span> · {currentPhotoCount} รูป</span>}
-              </p>
-              {items.length > 1 && (
-                <span className="text-[12px] text-[#94a3b8] tabular-nums shrink-0">
-                  {currentIdx + 1}/{items.length}
-                </span>
-              )}
-            </div>
+          {/* Standardized fixed-height text container so card never resizes */}
+          <div className="h-[130px] sm:h-[136px] px-5 pt-3 pb-2.5 flex flex-col gap-1.5 overflow-hidden shrink-0">
+            <p className="text-[12px] font-medium text-[#64748b] truncate shrink-0 h-[18px] leading-[18px]">
+              <span className="font-semibold text-[#313538]">{sourceLabel}</span>
+              {dateLabel && <span> · {dateLabel}</span>}
+              {currentIsVideo && <span> · วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}</span>}
+              {currentIsAlbum && <span> · {currentPhotoCount} รูป</span>}
+            </p>
 
-            <h3 className="text-[17px] sm:text-[18px] font-bold text-[#14202c] leading-snug line-clamp-2">
+            <h3 className="text-[16.5px] sm:text-[17.5px] font-bold text-[#14202c] leading-[1.35] line-clamp-2 shrink-0">
               {current.title}
             </h3>
 
-            {current.summary && (
-              <p className="text-[14px] text-[#55697e] leading-relaxed line-clamp-2">
-                {current.summary}
-              </p>
-            )}
+            <p className="text-[13.5px] sm:text-[14px] text-[#55697e] leading-[1.45] line-clamp-2">
+              {current.summary || ''}
+            </p>
           </div>
         </div>
-      </article>
 
-      {items.length > 1 && (
-        <div className="flex items-center justify-center gap-1.5 pt-0.5">
-          {items.map((it, dotIdx) => (
-            <button
-              key={it.id}
-              type="button"
-              aria-label={`ไปที่ข่าวที่ ${dotIdx + 1}`}
-              onClick={() => setIndex(dotIdx)}
-              className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                dotIdx === currentIdx
-                  ? 'w-5 bg-[var(--app-accent)]'
-                  : 'w-1.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
-              }`}
-            />
-          ))}
-        </div>
-      )}
+        {/* Pagination indicator dots inside the bottom of the white card frame */}
+        {items.length > 1 && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="px-5 pt-1 pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
+          >
+            {items.map((it, dotIdx) => (
+              <button
+                key={it.id}
+                type="button"
+                aria-label={`ไปที่ข่าวที่ ${dotIdx + 1}`}
+                onClick={() => {
+                  setDirection(dotIdx < currentIdx ? 'prev' : 'next');
+                  setIndex(dotIdx);
+                }}
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  dotIdx === currentIdx
+                    ? 'w-5 bg-[var(--app-accent)]'
+                    : 'w-1.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </article>
 
       {detailItem && (
         <NewsArticlePage
@@ -826,11 +915,11 @@ export function HomeNewsSection({
 }) {
   const { t } = useAppLanguage();
   return (
-    <section className="space-y-3">
-      <FeaturedNewsPreviewCard onOpenSource={onOpenSource} />
+    <section className="space-y-3 md:h-full md:flex md:flex-col md:min-h-0 md:space-y-0">
+      <FeaturedNewsPreviewCard fillHeight onOpenSource={onOpenSource} />
 
-      <div className="benchama-edge-fade-x-mobile -mx-5 sm:-mx-6 md:mx-0 px-5 sm:px-6 md:px-0 pt-2.5 pb-6 -mt-1 -mb-4 md:p-0 md:m-0 overflow-x-auto md:overflow-visible benchama-no-scrollbar">
-        <div className="flex md:grid md:grid-cols-3 items-stretch gap-3 min-w-max md:min-w-0">
+      <div className="md:hidden benchama-edge-fade-x-mobile -mx-5 sm:-mx-6 px-5 sm:px-6 pt-2.5 pb-6 -mt-1 -mb-4 overflow-x-auto benchama-no-scrollbar">
+        <div className="flex items-stretch gap-3 min-w-max">
           <button
             type="button"
             onClick={() => onOpenSource('school')}
@@ -1048,10 +1137,7 @@ export function NewsModal({
             )}
 
             {loading && allItems.length === 0 ? (
-              <div className="min-h-[42vh] flex flex-col items-center justify-center text-center text-[#64748b]">
-                <Newspaper className="w-9 h-9 mb-2 text-[#94a3b8] animate-pulse" />
-                <p className="text-[14.5px] font-semibold">กำลังโหลดโพสต์ล่าสุดจาก Facebook…</p>
-              </div>
+              <NewsCardSkeletonList count={3} />
             ) : allItems.length === 0 ? (
               <div className="min-h-[42vh] flex flex-col items-center justify-center text-center text-[#64748b] gap-3">
                 <Newspaper className="w-10 h-10 text-[#94a3b8]" strokeWidth={1.6} />
@@ -1090,7 +1176,8 @@ export function NewsModal({
                       <NewsMediaCarousel
                         item={item}
                         href={postUrl}
-                        maxHeightClass="max-h-[420px]"
+                        aspectClass="aspect-[4/3]"
+                        maxHeightClass="max-h-[380px]"
                       />
                       <div className="p-4 sm:p-5 space-y-2">
                         <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-[#64748b]">
@@ -1123,11 +1210,11 @@ export function NewsModal({
                           </p>
                         </button>
                         <NewsEngagementBar item={item} className="pt-0.5" />
-                        <div className="pt-1 flex flex-wrap items-center gap-3">
+                        <div className="pt-1.5 flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedArticle(item)}
-                            className="inline-flex items-center gap-1 text-[13px] font-bold text-[#1e293b] hover:text-[var(--app-accent)] cursor-pointer"
+                            className="h-9 px-4 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] text-[13px] font-bold text-[#1e293b] hover:text-[var(--app-accent)] inline-flex items-center gap-1 transition cursor-pointer benchama-press"
                           >
                             <span>อ่านรายละเอียด</span>
                             <ChevronRight className="w-4 h-4" />
@@ -1136,7 +1223,7 @@ export function NewsModal({
                             href={postUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--app-accent)]"
+                            className="h-9 px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] border border-[var(--app-accent)]/25 shadow-[0_1px_3px_rgba(15,23,42,0.04)] text-[13px] font-bold text-[var(--app-accent)] inline-flex items-center gap-1.5 transition benchama-press"
                           >
                             <span>
                               {isVideo ? 'เปิดดูวิดีโอบน Facebook' : 'เปิดดูโพสต์บน Facebook'}
@@ -1159,7 +1246,7 @@ export function NewsModal({
                       href={officialFbUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--app-accent)]"
+                      className="h-10 px-5 rounded-full bg-white hover:bg-[#f8fbff] border border-slate-200/90 shadow-[0_2px_6px_rgba(15,23,42,0.05)] inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--app-accent)] transition benchama-press"
                     >
                       <span>ดูโพสต์เก่าทั้งหมดบน Facebook</span>
                       <ExternalLink className="w-3.5 h-3.5" />

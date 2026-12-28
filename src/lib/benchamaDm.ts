@@ -33,7 +33,9 @@ import {
   markDirectMessagesReadInCloud,
   pushDirectMessageToCloud,
   updateDirectMessageReactionsInCloud,
+  updateDirectMessageTextInCloud,
 } from './benchamaCloudSync';
+import { isBlockedByMe, isBlockedByTarget } from './benchamaSocial';
 
 export interface DmFileAttachment {
   name: string;
@@ -144,6 +146,17 @@ export type DmSharedCard =
 
 export type DmSendStatus = 'sending' | 'sent' | 'failed';
 
+export interface DmReplyRef {
+  id: string;
+  senderAccountId: string;
+  senderName: string;
+  text: string;
+  hasImage?: boolean;
+  hasFile?: boolean;
+  hasVoice?: boolean;
+  sharedCardKind?: DmSharedCard['kind'] | null;
+}
+
 export interface DirectMessage {
   id: string;
   threadId: string;
@@ -155,9 +168,12 @@ export interface DirectMessage {
   fileAttachment: DmFileAttachment | null;
   voiceAttachment: DmVoiceAttachment | null;
   sharedCard?: DmSharedCard | null;
+  replyTo?: DmReplyRef | null;
+  editedAt?: string | null;
   reactions?: EmojiReaction[];
   readAtMs?: number | null;
   sendStatus?: DmSendStatus;
+  isSystem?: boolean;
   createdAt: string;
   createdAtMs: number;
 }
@@ -388,11 +404,68 @@ export function setDmNickname(
   emitDmUpdated();
 }
 
+const DM_THREAD_NICKNAMES_PREFIX = 'benchamaid_dm_thread_nicknames_v1_';
+
+export function getDmThreadNicknamesMap(threadId: string): Record<string, string> {
+  if (!threadId) return {};
+  try {
+    const raw = localStorage.getItem(`${DM_THREAD_NICKNAMES_PREFIX}${threadId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.trim()) {
+        out[k] = v.trim().slice(0, 40);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function getDmThreadNickname(threadId: string, targetAccountId: string): string {
+  if (!threadId || !targetAccountId) return '';
+  return getDmThreadNicknamesMap(threadId)[targetAccountId] ?? '';
+}
+
+export function setDmThreadNickname(
+  threadId: string,
+  targetAccountId: string,
+  nickname: string
+): void {
+  if (!threadId || !targetAccountId) return;
+  const map = getDmThreadNicknamesMap(threadId);
+  const clean = nickname.trim().slice(0, 40);
+  if (clean) {
+    map[targetAccountId] = clean;
+  } else {
+    delete map[targetAccountId];
+  }
+  try {
+    localStorage.setItem(`${DM_THREAD_NICKNAMES_PREFIX}${threadId}`, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+  emitDmUpdated();
+}
+
 export function getDmDisplayName(
   ownerAccountId: string,
-  peer: Pick<BenchamaAccount, 'id' | 'handle' | 'profile'> | null | undefined
+  peer: Pick<BenchamaAccount, 'id' | 'handle' | 'profile'> | null | undefined,
+  threadIdOverride?: string
 ): string {
   if (!peer) return 'ผู้ใช้';
+  const tid =
+    threadIdOverride ??
+    (ownerAccountId && peer.id && ownerAccountId !== peer.id
+      ? getDmThreadId(ownerAccountId, peer.id)
+      : '');
+  if (tid) {
+    const threadNick = getDmThreadNickname(tid, peer.id);
+    if (threadNick) return threadNick;
+  }
   const nick = getDmNickname(ownerAccountId, peer.id);
   if (nick) return nick;
   return peer.profile.displayName || peer.handle;
@@ -582,6 +655,7 @@ export interface DmThreadSummary {
 export interface DmInboxPrefs {
   pinnedPeers: string[];
   hiddenThreads: Record<string, number>;
+  archivedPeers: string[];
 }
 
 export const DM_MAX_FILE_BYTES = 500 * 1024; // 500 KB raw (~667 KB base64)
@@ -700,13 +774,18 @@ export function readLastReadMap(accountId: string): Record<string, number> {
 }
 
 export function getDmInboxPrefs(accountId: string): DmInboxPrefs {
-  if (!accountId) return { pinnedPeers: [], hiddenThreads: {} };
+  if (!accountId) return { pinnedPeers: [], hiddenThreads: {}, archivedPeers: [] };
   try {
     const raw = localStorage.getItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`);
-    if (!raw) return { pinnedPeers: [], hiddenThreads: {} };
+    if (!raw) return { pinnedPeers: [], hiddenThreads: {}, archivedPeers: [] };
     const parsed = JSON.parse(raw) as Partial<DmInboxPrefs>;
     const pinnedPeers = Array.isArray(parsed.pinnedPeers)
       ? parsed.pinnedPeers.filter((id): id is string => typeof id === 'string').slice(0, DM_MAX_PINNED_PEERS)
+      : [];
+    const archivedPeers = Array.isArray(parsed.archivedPeers)
+      ? Array.from(
+          new Set(parsed.archivedPeers.filter((id): id is string => typeof id === 'string'))
+        )
       : [];
     const hiddenThreads: Record<string, number> = {};
     if (parsed.hiddenThreads && typeof parsed.hiddenThreads === 'object') {
@@ -716,9 +795,9 @@ export function getDmInboxPrefs(accountId: string): DmInboxPrefs {
         }
       }
     }
-    return { pinnedPeers, hiddenThreads };
+    return { pinnedPeers, hiddenThreads, archivedPeers };
   } catch {
-    return { pinnedPeers: [], hiddenThreads: {} };
+    return { pinnedPeers: [], hiddenThreads: {}, archivedPeers: [] };
   }
 }
 
@@ -729,6 +808,33 @@ function saveDmInboxPrefs(accountId: string, prefs: DmInboxPrefs): void {
     // Ignore storage errors
   }
   emitDmUpdated();
+}
+
+export function isDmThreadArchived(accountId: string, peerAccountId: string): boolean {
+  if (!accountId || !peerAccountId) return false;
+  return getDmInboxPrefs(accountId).archivedPeers.includes(peerAccountId);
+}
+
+export function toggleArchiveDmPeer(
+  accountId: string,
+  peerAccountId: string
+): { archived: boolean } {
+  if (!accountId || !peerAccountId) return { archived: false };
+  const prefs = getDmInboxPrefs(accountId);
+  const exists = prefs.archivedPeers.includes(peerAccountId);
+  if (exists) {
+    saveDmInboxPrefs(accountId, {
+      ...prefs,
+      archivedPeers: prefs.archivedPeers.filter((id) => id !== peerAccountId),
+    });
+    return { archived: false };
+  }
+  saveDmInboxPrefs(accountId, {
+    ...prefs,
+    pinnedPeers: prefs.pinnedPeers.filter((id) => id !== peerAccountId),
+    archivedPeers: [...prefs.archivedPeers, peerAccountId],
+  });
+  return { archived: true };
 }
 
 export function togglePinDmPeer(
@@ -762,14 +868,13 @@ export function hideDmThread(accountId: string, peerAccountId: string): void {
   if (!accountId || !peerAccountId) return;
   const threadId = getDmThreadId(accountId, peerAccountId);
   const all = listAllDirectMessages();
-  const maxThreadMs = all.reduce(
-    (max, m) => (m.threadId === threadId && m.createdAtMs > max ? m.createdAtMs : max),
-    0
-  );
+  const next = all.filter((m) => m.threadId !== threadId);
+  writeDirectMessages(next);
   const prefs = getDmInboxPrefs(accountId);
-  const hideAt = Math.max(Date.now(), maxThreadMs);
+  const hideAt = Date.now();
   saveDmInboxPrefs(accountId, {
     pinnedPeers: prefs.pinnedPeers.filter((id) => id !== peerAccountId),
+    archivedPeers: prefs.archivedPeers.filter((id) => id !== peerAccountId),
     hiddenThreads: {
       ...prefs.hiddenThreads,
       [threadId]: hideAt,
@@ -777,6 +882,7 @@ export function hideDmThread(accountId: string, peerAccountId: string): void {
   });
   // Also mark read so hidden history won't count as unread
   markDmThreadRead(accountId, peerAccountId);
+  emitDmUpdated();
 }
 
 export function isDmMessageUnreadFor(
@@ -845,10 +951,14 @@ export function listThreadMessages(accountId: string, peerAccountId: string): Di
     .sort((a, b) => a.createdAtMs - b.createdAtMs);
 }
 
-export function listDmThreads(accountId: string): DmThreadSummary[] {
+export function listDmThreads(
+  accountId: string,
+  options?: { includeArchived?: boolean }
+): DmThreadSummary[] {
   const all = listAllDirectMessages();
   const readMap = readLastReadMap(accountId);
   const prefs = getDmInboxPrefs(accountId);
+  const archivedSet = new Set(prefs.archivedPeers);
   const pinOrder = new Map<string, number>();
   prefs.pinnedPeers.forEach((id, idx) => pinOrder.set(id, idx));
   const byThread = new Map<string, DmThreadSummary>();
@@ -863,6 +973,9 @@ export function listDmThreads(accountId: string): DmThreadSummary[] {
     }
     const peerAccountId =
       msg.senderAccountId === accountId ? msg.recipientAccountId : msg.senderAccountId;
+    if (!options?.includeArchived && archivedSet.has(peerAccountId)) {
+      continue;
+    }
     const isUnread = isDmMessageUnreadFor(msg, accountId, readMap);
 
     const existing = byThread.get(msg.threadId);
@@ -890,6 +1003,14 @@ export function listDmThreads(accountId: string): DmThreadSummary[] {
     if (pinA !== pinB) return pinA - pinB;
     return b.lastMessage.createdAtMs - a.lastMessage.createdAtMs;
   });
+}
+
+export function listArchivedDmThreads(accountId: string): DmThreadSummary[] {
+  const archivedSet = new Set(getDmInboxPrefs(accountId).archivedPeers);
+  if (archivedSet.size === 0) return [];
+  return listDmThreads(accountId, { includeArchived: true }).filter((t) =>
+    archivedSet.has(t.peerAccountId)
+  );
 }
 
 export function getTotalUnreadDmCount(accountId: string): number {
@@ -1056,6 +1177,19 @@ export function buildTaskDmCard(params: {
   };
 }
 
+export function buildDmReplyRef(msg: DirectMessage, senderName: string): DmReplyRef {
+  return {
+    id: msg.id,
+    senderAccountId: msg.senderAccountId,
+    senderName: (senderName || 'ผู้ใช้').slice(0, 60),
+    text: (msg.text || getDmPreviewText(msg)).trim().slice(0, 240),
+    ...(msg.imageDataUrl && !isDmImageExpired(msg) ? { hasImage: true } : {}),
+    ...(msg.fileAttachment ? { hasFile: true } : {}),
+    ...(msg.voiceAttachment ? { hasVoice: true } : {}),
+    ...(msg.sharedCard ? { sharedCardKind: msg.sharedCard.kind } : {}),
+  };
+}
+
 export async function sendDirectMessage(params: {
   senderAccountId: string;
   recipientAccountId: string;
@@ -1064,9 +1198,18 @@ export async function sendDirectMessage(params: {
   fileAttachment?: DmFileAttachment | null;
   voiceAttachment?: DmVoiceAttachment | null;
   sharedCard?: DmSharedCard | null;
+  replyTo?: DmReplyRef | null;
+  isSystem?: boolean;
 }): Promise<DirectMessage | null> {
   const { senderAccountId, recipientAccountId } = params;
   if (!senderAccountId || !recipientAccountId || senderAccountId === recipientAccountId) {
+    return null;
+  }
+  if (
+    !params.isSystem &&
+    (isBlockedByMe(senderAccountId, recipientAccountId) ||
+      isBlockedByTarget(senderAccountId, recipientAccountId))
+  ) {
     return null;
   }
   const text = params.text.trim().slice(0, 2000);
@@ -1074,6 +1217,7 @@ export async function sendDirectMessage(params: {
   const fileAttachment = params.fileAttachment ?? null;
   const voiceAttachment = params.voiceAttachment ?? null;
   const sharedCard = params.sharedCard ?? null;
+  const replyTo = params.replyTo ?? null;
 
   if (!text && !imageDataUrl && !fileAttachment && !voiceAttachment && !sharedCard) {
     return null;
@@ -1091,9 +1235,11 @@ export async function sendDirectMessage(params: {
     fileAttachment,
     voiceAttachment,
     sharedCard,
+    ...(replyTo ? { replyTo } : {}),
     reactions: [],
     readAtMs: null,
     sendStatus: 'sending',
+    ...(params.isSystem ? { isSystem: true } : {}),
     createdAt: new Date(nowMs).toISOString(),
     createdAtMs: nowMs,
   };
@@ -1115,6 +1261,19 @@ export async function sendDirectMessage(params: {
   });
 
   return msg;
+}
+
+export function sendDmSystemMessage(
+  senderAccountId: string,
+  recipientAccountId: string,
+  text: string
+): Promise<DirectMessage | null> {
+  return sendDirectMessage({
+    senderAccountId,
+    recipientAccountId,
+    text,
+    isSystem: true,
+  });
 }
 
 export async function retryDirectMessage(messageId: string): Promise<boolean> {
@@ -1146,6 +1305,56 @@ export function cancelDirectMessage(messageId: string): void {
   if (next.length !== all.length) {
     writeDirectMessages(next);
   }
+}
+
+export function canEditDirectMessage(
+  msg: DirectMessage,
+  accountId: string,
+  nowMs = Date.now()
+): boolean {
+  if (!accountId || msg.senderAccountId !== accountId) return false;
+  if (msg.isSystem || msg.sharedCard || msg.voiceAttachment) return false;
+  if (!msg.text.trim()) return false;
+  if (msg.sendStatus === 'failed' || msg.sendStatus === 'sending') return false;
+  return nowMs - msg.createdAtMs <= DM_DELETE_WINDOW_MS;
+}
+
+export async function editDirectMessage(
+  messageId: string,
+  accountId: string,
+  newText: string
+): Promise<{ ok: boolean; error?: string }> {
+  const clean = newText.trim().slice(0, 2000);
+  if (!clean) {
+    return { ok: false, error: 'ข้อความต้องไม่ว่างเปล่า' };
+  }
+  const all = listAllDirectMessages();
+  const idx = all.findIndex((m) => m.id === messageId);
+  if (idx === -1) return { ok: false, error: 'ไม่พบข้อความนี้' };
+  const target = all[idx];
+  if (target.senderAccountId !== accountId) {
+    return { ok: false, error: 'แก้ไขได้เฉพาะข้อความของตนเอง' };
+  }
+  if (!canEditDirectMessage(target, accountId)) {
+    return { ok: false, error: 'เกินเวลา 3 ชั่วโมงแล้ว ไม่สามารถแก้ไขข้อความได้' };
+  }
+  if (clean === target.text.trim()) {
+    return { ok: true };
+  }
+  const editedAt = new Date().toISOString();
+  const next = [...all];
+  next[idx] = { ...target, text: clean, editedAt };
+  writeDirectMessages(next);
+  const ok = await updateDirectMessageTextInCloud(
+    messageId,
+    target.threadId,
+    clean,
+    editedAt
+  );
+  if (!ok) {
+    return { ok: false, error: 'แก้ไขข้อความไม่สำเร็จ กรุณาลองใหม่' };
+  }
+  return { ok: true };
 }
 
 export function canDeleteDirectMessage(
@@ -1207,6 +1416,9 @@ export function toggleDirectMessageReaction(
 }
 
 export function getDmPreviewText(msg: DirectMessage): string {
+  if (msg.isSystem && msg.text.trim()) {
+    return msg.text.trim();
+  }
   if (msg.sharedCard) {
     const c = msg.sharedCard;
     if (c.kind === 'profile') {

@@ -33,109 +33,124 @@
 
 :root,
 :root[data-app-theme="sky"] {
-  --app-bg-1: #74bcff;
-  --app-bg-2: #a8d4ff;
-  --app-bg-3: #d7ecff;
-  --app-bg-4: #f1f7ff;
+  --app-bg-1: #62b3ff;
+  --app-bg-2: #99ceff;
+  --app-bg-3: #c8e4ff;
+  --app-bg-4: #e2f0ff;
   --app-accent: #4298ff;
   --app-accent-hover: #2d86f2;
   --app-accent-soft: #85c5ff;
   --app-accent-tint: #eff5ff;
   --app-accent-ring: rgba(66, 152, 255, 0.32);
   --app-accent-shadow: rgba(66, 152, 255, 0.22);
-  --app-card-shadow: rgba(34, 102, 184, 0.09);
+  --app-card-shadow: rgba(34, 102, 184, 0.11);
+}
+
+:root[data-app-theme="white"] {
+  --app-bg-1: #f2f4f7;
+  --app-bg-2: #f2f4f7;
+  --app-bg-3: #f2f4f7;
+  --app-bg-4: #f2f4f7;
+  --app-accent: #1477ff;
+  --app-accent-hover: #0a63e0;
+  --app-accent-soft: #60a5fa;
+  --app-accent-tint: #eff6ff;
+  --app-accent-ring: rgba(20, 119, 255, 0.28);
+  --app-accent-shadow: rgba(20, 119, 255, 0.22);
+  --app-card-shadow: rgba(15, 23, 42, 0.09);
+  --app-texture-ink: rgba(15, 23, 42, 0.08);
 }
 
 :root[data-app-theme="mint"] {
   --app-bg-1: #79dfb9;
-  --app-bg-2: #acead2;
-  --app-bg-3: #d9f5ea;
-  --app-bg-4: #f2fbf8;
+  --app-bg-2: #a6e8cf;
+  --app-bg-3: #d0f2e5;
+  --app-bg-4: #e4f5ee;
   --app-accent: #38ba93;
   --app-accent-hover: #29a580;
   --app-accent-soft: #78dcc0;
   --app-accent-tint: #ebfaf4;
   --app-accent-ring: rgba(56, 186, 147, 0.3);
   --app-accent-shadow: rgba(56, 186, 147, 0.22);
-  --app-card-shadow: rgba(15, 118, 90, 0.09);
+  --app-card-shadow: rgba(15, 118, 90, 0.1);
 }
 
 :root[data-app-theme="lavender"] {
-  --app-bg-1: #b7a9ff;
-  --app-bg-2: #d0c7ff;
-  --app-bg-3: #e7e3ff;
-  --app-bg-4: #f6f4ff;
+  --app-bg-1: #b1a1ff;
+  --app-bg-2: #c9bfff;
+  --app-bg-3: #e0daff;
+  --app-bg-4: #ece8ff;
   --app-accent: #8e74ff;
   --app-accent-hover: #7a5ef5;
   --app-accent-soft: #b3a4ff;
   --app-accent-tint: #f2efff;
   --app-accent-ring: rgba(142, 116, 255, 0.3);
   --app-accent-shadow: rgba(142, 116, 255, 0.22);
-  --app-card-shadow: rgba(91, 61, 189, 0.1);
+  --app-card-shadow: rgba(91, 61, 189, 0.11);
 }
 
 :root[data-app-theme="peach"] {
-  --app-bg-1: #ffaec6;
-  --app-bg-2: #ffc8d9;
-  --app-bg-3: #ffe3ec;
-  --app-bg-4: #fff4f7;
+  --app-bg-1: #ffa6c0;
+  --app-bg-2: #ffc2d4;
+  --app-bg-3: #ffdce7;
+  --app-bg-4: #fae6ee;
   --app-accent: #ef749d;
   --app-accent-hover: #e25d89;
   --app-accent-soft: #f7a2be;
   --app-accent-tint: #fff0f5;
   --app-accent-ring: rgba(239, 116, 157, 0.3);
   --app-accent-shadow: rgba(239, 116, 157, 0.22);
-  --app-card-shadow: rgba(185, 62, 102, 0.1);
+  --app-card-shadow: rgba(185, 62, 102, 0.11);
 }
 
 :root[data-app-theme="butter"] {
-  --app-bg-1: #ffd978;
-  --app-bg-2: #ffe5a3;
-  --app-bg-3: #fff1cc;
-  --app-bg-4: #fffaf0;
+  --app-bg-1: #ffd46b;
+  --app-bg-2: #ffe199;
+  --app-bg-3: #ffecc2;
+  --app-bg-4: #f8efd9;
   --app-accent: #e5a329;
   --app-accent-hover: #d19018;
   --app-accent-soft: #f5c86b;
   --app-accent-tint: #fff8e8;
   --app-accent-ring: rgba(229, 163, 41, 0.3);
   --app-accent-shadow: rgba(229, 163, 41, 0.22);
-  --app-card-shadow: rgba(168, 107, 0, 0.1);
+  --app-card-shadow: rgba(168, 107, 0, 0.11);
 }
 
 :root[data-app-theme="benchamagold"] {
   --app-bg-1: #e5b130;
   --app-bg-2: #f4d16c;
-  --app-bg-3: #fbeaab;
-  --app-bg-4: #fffbf0;
+  --app-bg-3: #f7e49e;
+  --app-bg-4: #f7eccb;
   --app-accent: #a16207;
   --app-accent-hover: #854d0e;
   --app-accent-soft: #facc15;
   --app-accent-tint: #fef9c3;
   --app-accent-ring: rgba(161, 98, 7, 0.34);
   --app-accent-shadow: rgba(161, 98, 7, 0.24);
-  --app-card-shadow: rgba(146, 64, 14, 0.12);
+  --app-card-shadow: rgba(146, 64, 14, 0.13);
 }
 
 /* Badge-only Special Themes */
 :root[data-app-theme="royal"] {
   --app-bg-1: #3b82f6;
   --app-bg-2: #60a5fa;
-  --app-bg-3: #bfdbfe;
-  --app-bg-4: #eff6ff;
+  --app-bg-3: #b3d4fc;
+  --app-bg-4: #dcebff;
   --app-accent: #1d4ed8;
   --app-accent-hover: #1e40af;
   --app-accent-soft: #93c5fd;
   --app-accent-tint: #eff6ff;
   --app-accent-ring: rgba(29, 78, 216, 0.34);
   --app-accent-shadow: rgba(29, 78, 216, 0.25);
-  --app-card-shadow: rgba(29, 78, 216, 0.11);
+  --app-card-shadow: rgba(29, 78, 216, 0.12);
 }
 
 :root[data-app-theme="benchamaroyal"] {
   --app-bg-1: #4f63e7;
   --app-bg-2: #8a9bff;
-  --app-bg-3: #d8ddff;
-  --app-bg-4: #f7f3ff;
+  --app-bg-3: #cfd6ff;
+  --app-bg-4: #e6e8ff;
   --app-accent: #312e81;
   --app-accent-hover: #252267;
   --app-accent-soft: #a5b4fc;
@@ -146,31 +161,31 @@
 }
 
 :root[data-app-theme="obsidian"] {
-  --app-bg-1: #334155;
-  --app-bg-2: #64748b;
+  --app-bg-1: #1e293b;
+  --app-bg-2: #334155;
   --app-bg-3: #cbd5e1;
-  --app-bg-4: #f1f5f9;
+  --app-bg-4: #e6ebf1;
   --app-accent: #0f172a;
   --app-accent-hover: #1e293b;
   --app-accent-soft: #64748b;
   --app-accent-tint: #f1f5f9;
   --app-accent-ring: rgba(15, 23, 42, 0.28);
   --app-accent-shadow: rgba(15, 23, 42, 0.22);
-  --app-card-shadow: rgba(15, 23, 42, 0.12);
+  --app-card-shadow: rgba(15, 23, 42, 0.14);
 }
 
 :root[data-app-theme="nebula"] {
   --app-bg-1: #f59e0b;
   --app-bg-2: #fbbf24;
-  --app-bg-3: #fde68a;
-  --app-bg-4: #fffbeb;
+  --app-bg-3: #fde07a;
+  --app-bg-4: #f9ecc8;
   --app-accent: #b45309;
   --app-accent-hover: #92400e;
   --app-accent-soft: #fcd34d;
   --app-accent-tint: #fffbeb;
   --app-accent-ring: rgba(180, 83, 9, 0.32);
   --app-accent-shadow: rgba(180, 83, 9, 0.25);
-  --app-card-shadow: rgba(180, 83, 9, 0.11);
+  --app-card-shadow: rgba(180, 83, 9, 0.12);
 }
 
 @keyframes benchama-shimmer {
@@ -272,16 +287,145 @@
 
 /* Signature Benchamarachuthit themed backdrop */
 .benchama-backdrop {
+  isolation: isolate;
   background: linear-gradient(
     180deg,
     var(--app-bg-1) 0%,
-    var(--app-bg-2) 18%,
-    var(--app-bg-3) 38%,
-    var(--app-bg-4) 56%,
-    #ffffff 74%,
-    #ffffff 100%
+    var(--app-bg-2) 20%,
+    var(--app-bg-3) 44%,
+    var(--app-bg-4) 72%,
+    var(--app-bg-4) 100%
   );
   transition: background 280ms ease;
+}
+
+:root[data-app-theme="white"] .benchama-backdrop {
+  background: #f2f4f7;
+}
+
+:root[data-app-bg-texture]:not([data-app-bg-texture="none"]) .benchama-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+@keyframes benchama-bg-aurora-shift {
+  0%, 100% {
+    background-position: 0% 0%, 100% 100%;
+  }
+  50% {
+    background-position: 18% 14%, 82% 84%;
+  }
+}
+
+:root[data-app-bg-texture="aurora"] .benchama-backdrop::before {
+  background-image:
+    radial-gradient(ellipse 68% 58% at 14% 12%, rgba(255, 255, 255, 0.56) 0%, color-mix(in srgb, var(--app-bg-1) 42%, transparent) 42%, transparent 72%),
+    radial-gradient(ellipse 72% 62% at 88% 82%, color-mix(in srgb, var(--app-accent-soft) 52%, transparent) 0%, color-mix(in srgb, var(--app-bg-2) 34%, transparent) 46%, transparent 74%);
+  background-size: 130% 130%, 135% 135%;
+  animation: benchama-bg-aurora-shift 16s ease-in-out infinite;
+}
+
+:root[data-app-theme="white"][data-app-bg-texture="aurora"] .benchama-backdrop::before {
+  background-image:
+    radial-gradient(ellipse 68% 58% at 14% 12%, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0.015) 45%, transparent 72%),
+    radial-gradient(ellipse 72% 62% at 88% 82%, rgba(20, 119, 255, 0.07) 0%, rgba(15, 23, 42, 0.015) 46%, transparent 74%);
+}
+
+:root[data-app-bg-texture="grid"] .benchama-backdrop::before {
+  background-image:
+    linear-gradient(to right, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-grid-drift 12s linear infinite;
+}
+
+:root[data-app-bg-texture="bubbles"] .benchama-backdrop::before {
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.56) 0 4px, rgba(255, 255, 255, 0.14) 5px, transparent 7px),
+    radial-gradient(circle at 68% 64%, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 16%, transparent)) 0 6px, color-mix(in srgb, var(--app-accent) 6%, transparent) 8px, transparent 10px);
+  background-size: 96px 96px, 124px 124px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-bubbles-drift 18s linear infinite;
+}
+
+:root[data-app-theme="white"][data-app-bg-texture="bubbles"] .benchama-backdrop::before {
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(15, 23, 42, 0.08) 0 4px, rgba(15, 23, 42, 0.025) 5px, transparent 7px),
+    radial-gradient(circle at 68% 64%, rgba(15, 23, 42, 0.11) 0 6px, rgba(15, 23, 42, 0.03) 8px, transparent 10px);
+}
+
+:root[data-app-bg-texture="waves"] .benchama-backdrop::before {
+  background-image:
+    repeating-radial-gradient(
+      circle at 0% 100%,
+      rgba(255, 255, 255, 0.34) 0px,
+      rgba(255, 255, 255, 0.34) 2px,
+      transparent 2px,
+      transparent 28px
+    ),
+    repeating-radial-gradient(
+      circle at 100% 0%,
+      var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 11%, transparent)) 0px,
+      var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 11%, transparent)) 1.5px,
+      transparent 1.5px,
+      transparent 34px
+    );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-waves-drift 20s ease-in-out infinite alternate;
+}
+
+:root[data-app-bg-texture="diagonal"] .benchama-backdrop::before {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 9%, transparent)) 0px,
+    var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 9%, transparent)) 1.25px,
+    transparent 1.25px,
+    transparent 20px
+  );
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  animation: benchama-bg-diagonal-drift 12s linear infinite;
+}
+
+/* High-contrast header ink on dark top-band themes */
+:root[data-app-theme="obsidian"] .benchama-header-ink,
+:root[data-app-theme="benchamaroyal"] .benchama-header-ink,
+:root[data-app-theme="royal"] .benchama-header-ink {
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(15, 23, 42, 0.28);
+}
+:root[data-app-theme="obsidian"] .benchama-header-sub,
+:root[data-app-theme="benchamaroyal"] .benchama-header-sub,
+:root[data-app-theme="royal"] .benchama-header-sub {
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 8px rgba(15, 23, 42, 0.24);
+}
+:root[data-app-theme="obsidian"] header h1:not(.benchama-keep-ink),
+:root[data-app-theme="benchamaroyal"] header h1:not(.benchama-keep-ink) {
+  color: #ffffff;
+  text-shadow: 0 1px 10px rgba(15, 23, 42, 0.28);
+}
+:root[data-app-theme="obsidian"] header p:not(.benchama-keep-ink),
+:root[data-app-theme="benchamaroyal"] header p:not(.benchama-keep-ink) {
+  color: rgba(255, 255, 255, 0.86);
+  text-shadow: 0 1px 8px rgba(15, 23, 42, 0.22);
+}
+
+/* Smooth out legacy harsh white text-shadow halos globally */
+.\[text-shadow\:0_1px_12px_rgba\(255\,255\,255\,0\.92\)\] {
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.38) !important;
+}
+:root[data-app-theme="obsidian"] .\[text-shadow\:0_1px_12px_rgba\(255\,255\,255\,0\.92\)\],
+:root[data-app-theme="benchamaroyal"] .\[text-shadow\:0_1px_12px_rgba\(255\,255\,255\,0\.92\)\],
+:root[data-app-theme="royal"] .\[text-shadow\:0_1px_12px_rgba\(255\,255\,255\,0\.92\)\] {
+  text-shadow: 0 1px 10px rgba(15, 23, 42, 0.28) !important;
 }
 
 .benchama-card {
@@ -578,6 +722,10 @@
 
 .animate-benchama-backdrop {
   animation: benchama-backdrop-enter 200ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.animate-benchama-fade-in {
+  animation: benchama-backdrop-enter 280ms ease-out both;
 }
 
 .animate-benchama-card-preview {
@@ -1144,63 +1292,211 @@
     );
 }
 
-.student-id-texture--hologram {
-  background-image:
-    repeating-linear-gradient(
-      125deg,
-      rgba(255, 255, 255, 0.36) 0px,
-      rgba(125, 211, 252, 0.28) 6px,
-      rgba(244, 114, 182, 0.26) 12px,
-      rgba(253, 224, 71, 0.28) 18px,
-      rgba(134, 239, 172, 0.26) 24px,
-      rgba(167, 139, 250, 0.28) 30px,
-      rgba(255, 255, 255, 0.36) 36px
-    ),
-    repeating-linear-gradient(
-      -35deg,
-      rgba(255, 255, 255, 0.22) 0px,
-      rgba(255, 255, 255, 0.22) 1px,
-      transparent 1px,
-      transparent 7px
-    );
-  mix-blend-mode: overlay;
-  opacity: 0.92;
+@keyframes benchama-holo-shimmer {
+  0% {
+    background-position: 0% 50%, 0% 0%, 0 0;
+  }
+  50% {
+    background-position: 100% 50%, 60% 40%, 14px 14px;
+  }
+  100% {
+    background-position: 0% 50%, 0% 0%, 0 0;
+  }
 }
 
+@keyframes benchama-linen-sheen {
+  0% {
+    background-position: 0 0, 0 0, -140% 0;
+  }
+  50% {
+    background-position: 0 0, 0 0, 140% 0;
+  }
+  100% {
+    background-position: 0 0, 0 0, 260% 0;
+  }
+}
+
+@keyframes benchama-diamond-sparkle {
+  0%, 100% {
+    background-position: 0 0, 0 0, 16px 16px, 0 0;
+    opacity: 0.9;
+  }
+  50% {
+    background-position: 8px 8px, -8px 8px, 24px 24px, 100% 100%;
+    opacity: 1;
+  }
+}
+
+/* Upgraded Hologram: silky pearl-prism sheen with delicate rainbow refraction & micro-scanlines */
+.student-id-texture--hologram {
+  background-image:
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(125, 211, 252, 0.28) 18%,
+      rgba(196, 181, 253, 0.3) 34%,
+      rgba(253, 186, 212, 0.26) 50%,
+      rgba(254, 240, 138, 0.24) 66%,
+      rgba(153, 246, 228, 0.28) 82%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    linear-gradient(
+      -52deg,
+      transparent 28%,
+      rgba(255, 255, 255, 0.42) 48%,
+      rgba(224, 242, 254, 0.22) 54%,
+      transparent 72%
+    ),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.16) 0px,
+      rgba(255, 255, 255, 0.16) 0.75px,
+      transparent 0.75px,
+      transparent 4px
+    );
+  background-size: 240% 240%, 220% 220%, 100% 100%;
+  mix-blend-mode: soft-light;
+  opacity: 0.95;
+  animation: benchama-holo-shimmer 7s ease-in-out infinite;
+}
+
+/* Upgraded Linen: fine tactile woven stationery cotton with soft sunlit satin sweep */
 .student-id-texture--linen {
   background-image:
     repeating-linear-gradient(
       0deg,
-      rgba(255, 255, 255, 0.28) 0px,
-      rgba(255, 255, 255, 0.28) 1px,
+      rgba(255, 255, 255, 0.24) 0px,
+      rgba(255, 255, 255, 0.24) 1px,
       transparent 1px,
-      transparent 4px
+      transparent 3px,
+      rgba(30, 41, 59, 0.028) 3px,
+      rgba(30, 41, 59, 0.028) 4px
     ),
     repeating-linear-gradient(
       90deg,
-      rgba(71, 85, 105, 0.055) 0px,
-      rgba(71, 85, 105, 0.055) 1px,
+      rgba(255, 255, 255, 0.18) 0px,
+      rgba(255, 255, 255, 0.18) 1px,
       transparent 1px,
-      transparent 4px
+      transparent 3px,
+      rgba(30, 41, 59, 0.024) 3px,
+      rgba(30, 41, 59, 0.024) 4px
+    ),
+    linear-gradient(
+      125deg,
+      transparent 18%,
+      rgba(255, 255, 255, 0.36) 46%,
+      rgba(255, 252, 240, 0.22) 54%,
+      transparent 80%
     );
+  background-size: 100% 100%, 100% 100%, 240% 240%;
+  animation: benchama-linen-sheen 8s ease-in-out infinite;
 }
 
+/* Upgraded Diamond: crisp geometric cut-crystal facets with icy shimmer */
 .student-id-texture--diamond {
   background-image:
-    repeating-linear-gradient(
-      45deg,
-      rgba(255, 255, 255, 0.36) 0px,
-      rgba(255, 255, 255, 0.36) 1px,
-      transparent 1px,
-      transparent 12px
+    conic-gradient(
+      from 30deg at 50% 50%,
+      rgba(255, 255, 255, 0.32) 0deg 60deg,
+      rgba(186, 230, 253, 0.14) 60deg 120deg,
+      rgba(255, 255, 255, 0.06) 120deg 180deg,
+      rgba(224, 231, 255, 0.24) 180deg 240deg,
+      rgba(255, 255, 255, 0.36) 240deg 300deg,
+      rgba(15, 23, 42, 0.045) 300deg 360deg
     ),
-    repeating-linear-gradient(
-      -45deg,
-      rgba(51, 65, 85, 0.07) 0px,
-      rgba(51, 65, 85, 0.07) 1px,
-      transparent 1px,
-      transparent 12px
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.28) 25%,
+      transparent 25%,
+      transparent 75%,
+      rgba(15, 23, 42, 0.03) 75%
+    ),
+    linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.2) 25%,
+      transparent 25%,
+      transparent 75%,
+      rgba(186, 230, 253, 0.16) 75%
+    ),
+    linear-gradient(
+      120deg,
+      transparent 25%,
+      rgba(255, 255, 255, 0.34) 50%,
+      transparent 75%
     );
+  background-size: 44px 44px, 32px 32px, 32px 32px, 220% 220%;
+  background-position: 0 0, 0 0, 16px 16px, 0 0;
+  animation: benchama-diamond-sparkle 6.5s ease-in-out infinite;
+}
+
+/* Stub Pass style (stored as 'minimal'): sleek rounded ticket with semicircular tear notches on left & right */
+.student-id-shape--stub {
+  border-radius: 22px;
+  -webkit-mask-image:
+    radial-gradient(circle 12px at 0 68%, transparent 11.5px, #000 12px),
+    radial-gradient(circle 12px at 100% 68%, transparent 11.5px, #000 12px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 12px at 0 68%, transparent 11.5px, #000 12px),
+    radial-gradient(circle 12px at 100% 68%, transparent 11.5px, #000 12px);
+  mask-composite: intersect;
+}
+
+.student-id-shape--stub-sm {
+  border-radius: 10px;
+  -webkit-mask-image:
+    radial-gradient(circle 5.5px at 0 66%, transparent 5.2px, #000 5.6px),
+    radial-gradient(circle 5.5px at 100% 66%, transparent 5.2px, #000 5.6px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 5.5px at 0 66%, transparent 5.2px, #000 5.6px),
+    radial-gradient(circle 5.5px at 100% 66%, transparent 5.2px, #000 5.6px);
+  mask-composite: intersect;
+}
+
+/* Postage Stamp style (stored as 'frame'): symmetrical perforated scallop edges on all 4 sides */
+.student-id-shape--stamp {
+  border-radius: 4px;
+  -webkit-mask-image:
+    radial-gradient(circle 5.5px at 50% 0, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 50% 100%, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 0 50%, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 100% 50%, transparent 5px, #000 5.5px);
+  -webkit-mask-position: left top, left bottom, left top, right top;
+  -webkit-mask-size: 20px 100%, 20px 100%, 100% 20px, 100% 20px;
+  -webkit-mask-repeat: round no-repeat, round no-repeat, no-repeat round, no-repeat round;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 5.5px at 50% 0, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 50% 100%, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 0 50%, transparent 5px, #000 5.5px),
+    radial-gradient(circle 5.5px at 100% 50%, transparent 5px, #000 5.5px);
+  mask-position: left top, left bottom, left top, right top;
+  mask-size: 20px 100%, 20px 100%, 100% 20px, 100% 20px;
+  mask-repeat: round no-repeat, round no-repeat, no-repeat round, no-repeat round;
+  mask-composite: intersect;
+}
+
+.student-id-shape--stamp-sm {
+  border-radius: 2px;
+  -webkit-mask-image:
+    radial-gradient(circle 2.6px at 50% 0, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 50% 100%, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 0 50%, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 100% 50%, transparent 2.3px, #000 2.7px);
+  -webkit-mask-position: left top, left bottom, left top, right top;
+  -webkit-mask-size: 9px 100%, 9px 100%, 100% 9px, 100% 9px;
+  -webkit-mask-repeat: round no-repeat, round no-repeat, no-repeat round, no-repeat round;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle 2.6px at 50% 0, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 50% 100%, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 0 50%, transparent 2.3px, #000 2.7px),
+    radial-gradient(circle 2.6px at 100% 50%, transparent 2.3px, #000 2.7px);
+  mask-position: left top, left bottom, left top, right top;
+  mask-size: 9px 100%, 9px 100%, 100% 9px, 100% 9px;
+  mask-repeat: round no-repeat, round no-repeat, no-repeat round, no-repeat round;
+  mask-composite: intersect;
 }
 
 /* Shaped card faces (ticket & receipt): disable rectangular box-shadow and keep 3D culling spotless */
@@ -1444,7 +1740,8 @@
   .benchama-share-orb--b,
   .benchama-bg-texture,
   .benchama-bg-texture::before,
-  .benchama-bg-texture::after {
+  .benchama-bg-texture::after,
+  .benchama-backdrop::before {
     animation: none !important;
   }
   .benchama-spring-pill,
@@ -1531,8 +1828,8 @@
 
 .benchama-bg-texture--grid {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--app-accent) 10%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--app-accent) 10%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
@@ -1542,11 +1839,24 @@
 .benchama-bg-texture--bubbles {
   background-image:
     radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.56) 0 4px, rgba(255, 255, 255, 0.14) 5px, transparent 7px),
-    radial-gradient(circle at 68% 64%, color-mix(in srgb, var(--app-accent) 16%, transparent) 0 6px, color-mix(in srgb, var(--app-accent) 6%, transparent) 8px, transparent 10px);
+    radial-gradient(circle at 68% 64%, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 16%, transparent)) 0 6px, color-mix(in srgb, var(--app-accent) 6%, transparent) 8px, transparent 10px);
   background-size: 96px 96px, 124px 124px;
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
   animation: benchama-bg-bubbles-drift 18s linear infinite;
+}
+
+:root[data-app-theme="white"] .benchama-bg-texture--bubbles {
+  background-image:
+    radial-gradient(circle at 20% 28%, rgba(15, 23, 42, 0.08) 0 4px, rgba(15, 23, 42, 0.025) 5px, transparent 7px),
+    radial-gradient(circle at 68% 64%, rgba(15, 23, 42, 0.11) 0 6px, rgba(15, 23, 42, 0.03) 8px, transparent 10px);
+}
+
+:root[data-app-theme="white"] .benchama-bg-texture--aurora::before {
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.08) 0%, rgba(15, 23, 42, 0.02) 48%, transparent 74%);
+}
+:root[data-app-theme="white"] .benchama-bg-texture--aurora::after {
+  background: radial-gradient(circle, rgba(20, 119, 255, 0.08) 0%, rgba(15, 23, 42, 0.02) 44%, transparent 74%);
 }
 
 @keyframes benchama-bg-waves-drift {
@@ -1578,8 +1888,8 @@
     ),
     repeating-radial-gradient(
       circle at 100% 0%,
-      color-mix(in srgb, var(--app-accent) 11%, transparent) 0px,
-      color-mix(in srgb, var(--app-accent) 11%, transparent) 1.5px,
+      var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 11%, transparent)) 0px,
+      var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 11%, transparent)) 1.5px,
       transparent 1.5px,
       transparent 34px
     );
@@ -1591,8 +1901,8 @@
 .benchama-bg-texture--diagonal {
   background-image: repeating-linear-gradient(
     -45deg,
-    color-mix(in srgb, var(--app-accent) 9%, transparent) 0px,
-    color-mix(in srgb, var(--app-accent) 9%, transparent) 1.25px,
+    var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 9%, transparent)) 0px,
+    var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 9%, transparent)) 1.25px,
     transparent 1.25px,
     transparent 20px
   );

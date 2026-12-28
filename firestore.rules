@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     function isValidAppTheme(val) {
-      return val in ['sky', 'mint', 'lavender', 'peach', 'butter', 'benchamagold', 'royal', 'benchamaroyal', 'obsidian', 'nebula'];
+      return val in ['sky', 'mint', 'lavender', 'peach', 'butter', 'benchamagold', 'royal', 'benchamaroyal', 'obsidian', 'nebula', 'white'];
     }
 
     function isValidAppBgTexture(val) {
@@ -60,7 +60,7 @@ service cloud.firestore {
     }
 
     function isValidCardStyle(val) {
-      return val in ['classic', 'ticket', 'receipt'];
+      return val in ['classic', 'ticket', 'receipt', 'minimal', 'frame'];
     }
 
     function isValidAttendanceStatus(val) {
@@ -423,6 +423,25 @@ service cloud.firestore {
       );
     }
 
+    function isValidDmReplyRef(reply) {
+      return reply == null || (
+        reply is map
+        && reply.keys().hasAll(['id', 'senderAccountId', 'senderName', 'text'])
+        && reply.keys().hasOnly([
+          'id', 'senderAccountId', 'senderName', 'text',
+          'hasImage', 'hasFile', 'hasVoice', 'sharedCardKind'
+        ])
+        && isValidId(reply.id)
+        && isValidId(reply.senderAccountId)
+        && reply.senderName is string && reply.senderName.size() <= 60
+        && reply.text is string && reply.text.size() <= 1200
+        && (!('hasImage' in reply) || reply.hasImage is bool)
+        && (!('hasFile' in reply) || reply.hasFile is bool)
+        && (!('hasVoice' in reply) || reply.hasVoice is bool)
+        && (!('sharedCardKind' in reply) || reply.sharedCardKind == null || reply.sharedCardKind in ['attendance', 'profile', 'stars', 'nextClass', 'post', 'task', 'mention'])
+      );
+    }
+
     function isValidDirectMessage(data, docId) {
       return data.keys().hasAll([
           'id', 'threadId', 'senderAccountId', 'recipientAccountId', 'text',
@@ -431,7 +450,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'threadId', 'senderAccountId', 'recipientAccountId', 'text',
           'imageDataUrl', 'imageExpired', 'fileAttachment', 'voiceAttachment',
-          'sharedCard', 'reactions', 'readAtMs', 'createdAt', 'createdAtMs'
+          'sharedCard', 'replyTo', 'editedAt', 'reactions', 'readAtMs', 'isSystem', 'createdAt', 'createdAtMs'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -439,14 +458,17 @@ service cloud.firestore {
         && isValidId(data.senderAccountId)
         && isValidId(data.recipientAccountId)
         && data.senderAccountId != data.recipientAccountId
-        && data.text is string && data.text.size() <= 2000
+        && data.text is string && data.text.size() <= 12000
         && (!('imageDataUrl' in data) || isOptionalImageDataUrl(data.imageDataUrl, 700000))
         && (!('imageExpired' in data) || data.imageExpired is bool)
         && (!('fileAttachment' in data) || isValidFileAttachment(data.fileAttachment))
         && (!('voiceAttachment' in data) || isValidVoiceAttachment(data.voiceAttachment))
         && (!('sharedCard' in data) || isValidDmSharedCard(data.sharedCard))
+        && (!('replyTo' in data) || isValidDmReplyRef(data.replyTo))
+        && (!('editedAt' in data) || isOptionalIso(data.editedAt))
         && (!('reactions' in data) || (data.reactions is list && data.reactions.size() <= 50 && (data.reactions.size() == 0 || data.reactions[0] is map)))
         && (!('readAtMs' in data) || data.readAtMs == null || (data.readAtMs is number && data.readAtMs > 0))
+        && (!('isSystem' in data) || data.isSystem is bool)
         && isValidIso(data.createdAt)
         && data.createdAtMs is number && data.createdAtMs > 0;
     }
@@ -505,7 +527,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'category', 'subType', 'title', 'description',
           'authorHandle', 'authorAccountId', 'studyTrack', 'link',
-          'applyPeriod', 'announceDate', 'sector', 'tags', 'likedBy', 'createdAt'
+          'applyPeriod', 'announceDate', 'sector', 'tags', 'likedBy', 'images', 'createdAt'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -524,6 +546,15 @@ service cloud.firestore {
         && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 60))
         && data.likedBy is list && data.likedBy.size() <= 500
         && (data.likedBy.size() == 0 || data.likedBy[0] is string)
+        && (!('images' in data) || (
+          data.images is list
+          && data.images.size() <= 5
+          && (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 145000))
+          && (data.images.size() < 2 || (data.images[1] is string && data.images[1].size() <= 145000))
+          && (data.images.size() < 3 || (data.images[2] is string && data.images[2].size() <= 145000))
+          && (data.images.size() < 4 || (data.images[3] is string && data.images[3].size() <= 145000))
+          && (data.images.size() < 5 || (data.images[4] is string && data.images[4].size() <= 145000))
+        ))
         && isValidIso(data.createdAt);
     }
 
@@ -692,6 +723,12 @@ service cloud.firestore {
         && incoming().createdAtMs == existing().createdAtMs
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt'])
+            && incoming().text is string
+            && incoming().text.size() <= 12000
+            && isOptionalIso(incoming().editedAt)
+          )
           || (
             incoming().diff(existing()).affectedKeys().hasOnly(['readAtMs'])
             && incoming().readAtMs is number

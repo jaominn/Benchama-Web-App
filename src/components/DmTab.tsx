@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   AlertCircle,
+  Archive,
   BookOpen,
   CalendarCheck2,
   Camera,
@@ -22,16 +23,17 @@ import {
   IdCard,
   Image as ImageIcon,
   ImageOff,
+  LogOut,
   Mic,
   MoreHorizontal,
   Paperclip,
+  Pencil,
   Pin,
   PinOff,
   Plus,
-  RotateCcw,
+  Reply,
   RotateCw,
   Send,
-  Share2,
   Smile,
   SmilePlus,
   Star,
@@ -63,17 +65,21 @@ import {
   DM_MAX_VOICE_SECONDS,
   DM_THEME_PRESETS,
   buildAttendanceDmCard,
+  buildDmReplyRef,
   buildNextClassDmCard,
   buildProfileDmCard,
   buildStarsDmCard,
   canDeleteDirectMessage,
+  canEditDirectMessage,
   cancelDirectMessage,
   deleteDirectMessage,
+  editDirectMessage,
   extractDominantAccentColor,
   formatDmFileSize,
   getDmDisplayName,
   getDmPreviewText,
   getDmThreadId,
+  getDmThreadNickname,
   getDmThreadTheme,
   hideDmThread,
   isDmImageExpired,
@@ -86,16 +92,24 @@ import {
   saveDmImageToPhotos,
   saveDmThreadTheme,
   sendDirectMessage,
+  sendDmSystemMessage,
+  toggleArchiveDmPeer,
   toggleDirectMessageReaction,
   togglePinDmPeer,
   type DirectMessage,
   type DmFileAttachment,
+  type DmReplyRef,
   type DmSharedCard,
   type DmThreadSummary,
   type DmThreadTheme,
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
-import { canSeeOnlineDot } from '../lib/benchamaSocial';
+import {
+  canSeeOnlineDot,
+  isBlockedByMe,
+  isBlockedByTarget,
+  unblockUser,
+} from '../lib/benchamaSocial';
 import {
   getUserReactionPrefs,
   recordRecentEmoji,
@@ -109,7 +123,9 @@ import {
 } from '../lib/benchamaStars';
 import {
   GROUPS_UPDATED_EVENT,
+  leaveDmGroup,
   listGroupsForAccount,
+  toggleArchiveDmGroup,
   type DmGroupChat,
 } from '../lib/benchamaGroups';
 import { CreateGroupPage, GroupChatOverlay } from './CreateGroupPage';
@@ -195,6 +211,8 @@ export function DmTab({
   const [dmVersion, setDmVersion] = useState(0);
   const [starVersion, setStarVersion] = useState(0);
   const [actionThread, setActionThread] = useState<DmThreadSummary | null>(null);
+  const [actionGroup, setActionGroup] = useState<DmGroupChat | null>(null);
+  const [confirmLeaveGroupId, setConfirmLeaveGroupId] = useState<string | null>(null);
   const [inboxNotice, setInboxNotice] = useState<string | null>(null);
   const [showDiscoverPeople, setShowDiscoverPeople] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
@@ -349,58 +367,32 @@ export function DmTab({
             <p className="text-[17px] font-bold text-[#1e293b]">
               {t('ยังไม่มีข้อความ', 'No messages yet')}
             </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-5 flex items-center justify-center">
               <button
                 type="button"
                 onClick={() => setShowDiscoverPeople(true)}
-                className="benchama-capsule h-[48px] px-5 text-[14.5px] font-semibold text-[#2b3036] inline-flex items-center gap-2 cursor-pointer"
+                className="benchama-primary-btn h-[48px] px-6 text-[14.5px] font-semibold inline-flex items-center gap-2 cursor-pointer shadow-[0_8px_22px_var(--app-accent-shadow)]"
               >
                 <SearchUicon className="w-[18px] h-[18px]" strokeWidth={2.4} />
                 <span>{t('ค้นพบผู้คน', 'Discover People')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCreateGroup(true)}
-                className="benchama-capsule h-[48px] px-5 text-[14.5px] font-semibold text-[#2b3036] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Users className="w-[18px] h-[18px]" strokeWidth={2.2} />
-                <span>{t('สร้างกลุ่ม', 'Create Group')}</span>
               </button>
             </div>
           </div>
         ) : (
           <ul className="space-y-2.5 benchama-stagger">
-            {groups.map((grp) => {
-              const lastMsg = grp.messages[grp.messages.length - 1];
-              return (
-                <li key={grp.id}>
-                  <button
-                    type="button"
-                    onClick={() => setActiveGroupId(grp.id)}
-                    className="w-full benchama-card animate-benchama-card px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#fcfdff] active:scale-[0.99] transition cursor-pointer"
-                  >
-                    <span className="w-12 h-12 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
-                      <Users className="w-5 h-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[15.5px] font-bold text-[#1e293b] truncate">
-                          {grp.name}
-                        </p>
-                        <span className="text-[11.5px] text-[#94a3b8] shrink-0 tabular-nums">
-                          {formatShortTime(lastMsg?.createdAtMs ?? grp.createdAtMs)}
-                        </span>
-                      </div>
-                      <p className="text-[13px] text-[#64748b] truncate mt-0.5">
-                        {lastMsg
-                          ? lastMsg.text
-                          : t(`กลุ่ม · สมาชิก ${grp.memberIds.length} คน`, `Group · ${grp.memberIds.length} members`)}
-                      </p>
-                    </div>
-                  </button>
-                </li>
-              );
-            })}
+            {groups.map((grp) => (
+              <GroupInboxRow
+                key={grp.id}
+                accountId={account.id}
+                group={grp}
+                accountsById={accountsById}
+                onOpen={() => setActiveGroupId(grp.id)}
+                onOpenActions={() => {
+                  setConfirmLeaveGroupId(null);
+                  setActionGroup(grp);
+                }}
+              />
+            ))}
 
             {threads.map((thread) => {
               const peer = accountsById.get(thread.peerAccountId);
@@ -534,6 +526,23 @@ export function DmTab({
                 <button
                   type="button"
                   onClick={() => {
+                    const res = toggleArchiveDmPeer(account.id, actionThread.peerAccountId);
+                    setActionThread(null);
+                    setInboxNotice(
+                      res.archived
+                        ? 'จัดเก็บแชทแล้ว ดูได้ที่กิจกรรมภายในแอป'
+                        : 'นำออกจากที่จัดเก็บแล้ว'
+                    );
+                  }}
+                  className="w-full h-[46px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#1e293b] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                >
+                  <Archive className="w-4.5 h-4.5 text-[#475569] shrink-0" />
+                  <span>จัดเก็บแชท</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     hideDmThread(account.id, actionThread.peerAccountId);
                     setActionThread(null);
                     setInboxNotice('ลบประวัติและซ่อนแชตแล้ว');
@@ -543,6 +552,127 @@ export function DmTab({
                   <Trash2 className="w-4.5 h-4.5 shrink-0" />
                   <span>ลบประวัติการแชต</span>
                 </button>
+              </div>
+            </div>
+          </ViewportPortal>
+        );
+      })()}
+
+      {/* Long-press / right-click Group Actions Sheet (Archive & Leave Group) */}
+      {actionGroup && (() => {
+        const confirmingLeave = confirmLeaveGroupId === actionGroup.id;
+        return (
+          <ViewportPortal lockScroll>
+            <div
+              className="animate-benchama-backdrop fixed inset-0 z-[88] bg-slate-900/40 backdrop-blur-[4px] flex items-end sm:items-center justify-center sm:p-6"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`จัดการกลุ่ม ${actionGroup.name}`}
+              onClick={() => {
+                setActionGroup(null);
+                setConfirmLeaveGroupId(null);
+              }}
+            >
+              <div
+                className="animate-benchama-sheet sm:animate-benchama-modal w-full max-w-[380px] rounded-t-[28px] sm:rounded-[28px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.22)] p-5 space-y-2.5"
+                style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="sm:hidden -mt-2 mb-2 flex justify-center">
+                  <span className="w-10 h-1 rounded-full bg-slate-300" />
+                </div>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-10 h-10 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center overflow-hidden shrink-0">
+                      {actionGroup.avatarDataUrl ? (
+                        <img
+                          src={actionGroup.avatarDataUrl}
+                          alt={actionGroup.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Users className="w-5 h-5" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[16px] font-bold text-[#1e293b] truncate">
+                        {actionGroup.name}
+                      </p>
+                      <p className="text-[12.5px] text-[#64748b] truncate">
+                        สมาชิก {actionGroup.memberIds.length} คน
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionGroup(null);
+                      setConfirmLeaveGroupId(null);
+                    }}
+                    aria-label="ปิด"
+                    className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = toggleArchiveDmGroup(actionGroup.id, account.id);
+                    setActionGroup(null);
+                    setConfirmLeaveGroupId(null);
+                    setInboxNotice(
+                      res.archived
+                        ? 'จัดเก็บแชทกลุ่มแล้ว ดูได้ที่กิจกรรมภายในแอป'
+                        : 'นำออกจากที่จัดเก็บแล้ว'
+                    );
+                  }}
+                  className="w-full h-[46px] px-4 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] text-[#1e293b] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                >
+                  <Archive className="w-4.5 h-4.5 text-[#475569] shrink-0" />
+                  <span>จัดเก็บแชท</span>
+                </button>
+
+                {!confirmingLeave ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLeaveGroupId(actionGroup.id)}
+                    className="w-full h-[46px] px-4 rounded-full bg-[#fff1f2] hover:bg-[#ffe4e6] text-[#b42318] text-[14.5px] font-semibold flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-4.5 h-4.5 shrink-0" />
+                    <span>ออกจากกลุ่ม</span>
+                  </button>
+                ) : (
+                  <div className="rounded-[20px] bg-[#fff1f2] border border-[#fecdd3] p-3 space-y-2.5">
+                    <p className="text-[13px] font-semibold text-[#9f1239] text-center">
+                      ยืนยันออกจากกลุ่ม &ldquo;{actionGroup.name}&rdquo; หรือไม่?
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLeaveGroupId(null)}
+                        className="h-9 rounded-full bg-white text-[#334155] text-[13px] font-semibold cursor-pointer"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const myName = account.profile.displayName || account.handle;
+                          leaveDmGroup(actionGroup.id, account.id, myName);
+                          if (activeGroupId === actionGroup.id) setActiveGroupId(null);
+                          setActionGroup(null);
+                          setConfirmLeaveGroupId(null);
+                          setInboxNotice(`ออกจากกลุ่ม ${actionGroup.name} แล้ว`);
+                        }}
+                        className="h-9 rounded-full bg-[#e11d48] hover:bg-[#be123c] text-white text-[13px] font-bold cursor-pointer"
+                      >
+                        ยืนยันออก
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </ViewportPortal>
@@ -564,6 +694,139 @@ export function DmTab({
         </ViewportPortal>
       )}
     </PullToRefresh>
+  );
+}
+
+function GroupInboxRow({
+  accountId,
+  group,
+  accountsById,
+  onOpen,
+  onOpenActions,
+}: {
+  accountId: string;
+  group: DmGroupChat;
+  accountsById: Map<string, BenchamaAccount>;
+  onOpen: () => void;
+  onOpenActions: () => void;
+}) {
+  const { t } = useAppLanguage();
+  const timerRef = useRef<number | null>(null);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startRef.current = null;
+  };
+
+  useEffect(() => clearTimer, []);
+
+  const lastMsg = group.messages[group.messages.length - 1];
+  const lastSender = lastMsg ? accountsById.get(lastMsg.senderAccountId) : null;
+  const lastSenderLabel = lastMsg
+    ? lastMsg.isSystem
+      ? ''
+      : lastMsg.senderAccountId === accountId
+        ? 'คุณ: '
+        : `${lastSender?.profile.displayName || lastSender?.handle || 'สมาชิก'}: `
+    : '';
+  const previewText = lastMsg
+    ? lastMsg.isSystem
+      ? lastMsg.text
+      : lastMsg.text.trim()
+        ? `${lastSenderLabel}${lastMsg.text.trim()}`
+        : lastMsg.voiceAttachment
+          ? `${lastSenderLabel}คลิปเสียง`
+          : lastMsg.imageDataUrl
+            ? `${lastSenderLabel}รูปภาพ`
+            : lastMsg.fileAttachment
+              ? `${lastSenderLabel}ไฟล์: ${lastMsg.fileAttachment.name}`
+              : t(
+                  `กลุ่ม · สมาชิก ${group.memberIds.length} คน`,
+                  `Group · ${group.memberIds.length} members`
+                )
+    : t(
+        `กลุ่ม · สมาชิก ${group.memberIds.length} คน`,
+        `Group · ${group.memberIds.length} members`
+      );
+
+  return (
+    <li>
+      <button
+        type="button"
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          longPressedRef.current = false;
+          startRef.current = { x: e.clientX, y: e.clientY };
+          timerRef.current = window.setTimeout(() => {
+            longPressedRef.current = true;
+            timerRef.current = null;
+            if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+              try {
+                navigator.vibrate(14);
+              } catch {
+                // Ignore
+              }
+            }
+            onOpenActions();
+          }, 480);
+        }}
+        onPointerMove={(e) => {
+          if (!startRef.current) return;
+          if (
+            Math.hypot(e.clientX - startRef.current.x, e.clientY - startRef.current.y) > 10
+          ) {
+            clearTimer();
+          }
+        }}
+        onPointerUp={clearTimer}
+        onPointerCancel={clearTimer}
+        onPointerLeave={clearTimer}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          clearTimer();
+          onOpenActions();
+        }}
+        onClick={() => {
+          if (longPressedRef.current) {
+            longPressedRef.current = false;
+            return;
+          }
+          onOpen();
+        }}
+        className="w-full benchama-card animate-benchama-card px-4 py-3.5 flex items-center gap-3.5 text-left hover:bg-[#fcfdff] active:scale-[0.99] transition cursor-pointer select-none sm:select-text"
+      >
+        <span className="w-12 h-12 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-black/5">
+          {group.avatarDataUrl ? (
+            <img
+              src={group.avatarDataUrl}
+              alt={group.name}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <Users className="w-5 h-5" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[15.5px] font-bold text-[#1e293b] truncate">
+              {group.name}
+            </p>
+            <span className="text-[11.5px] text-[#94a3b8] shrink-0 tabular-nums">
+              {formatShortTime(lastMsg?.createdAtMs ?? group.createdAtMs)}
+            </span>
+          </div>
+          <p className="text-[13px] text-[#64748b] truncate mt-0.5">
+            {previewText}
+          </p>
+        </div>
+        <ChevronRight className="w-4.5 h-4.5 text-[#94a3b8] shrink-0" />
+      </button>
+    </li>
   );
 }
 
@@ -770,8 +1033,13 @@ function DmChatOverlay({
   const [contentVersion, setContentVersion] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<DmReplyRef | null>(null);
+  const [editingMsg, setEditingMsg] = useState<DirectMessage | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [savingPhoto, setSavingPhoto] = useState(false);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
 
   // Per-thread chat theme
   const threadId = useMemo(
@@ -782,15 +1050,49 @@ function DmChatOverlay({
     getDmThreadTheme(getDmThreadId(account.id, peer.id))
   );
   const [showThemeSheet, setShowThemeSheet] = useState(false);
+  const [blockVersion, setBlockVersion] = useState(0);
   const themeBgInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setChatTheme(getDmThreadTheme(threadId));
   }, [threadId]);
 
+  useEffect(() => {
+    const onBlocks = () => setBlockVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.blocks, onBlocks);
+    return () => window.removeEventListener(DATA_EVENTS.blocks, onBlocks);
+  }, []);
+
+  const blockedByMe = isBlockedByMe(account.id, peer.id);
+  const blockedByTarget = isBlockedByTarget(account.id, peer.id);
+  const isBlockedEitherWay = blockedByMe || blockedByTarget;
+  void blockVersion;
+
   const applyChatTheme = (next: DmThreadTheme) => {
+    if (isBlockedEitherWay) {
+      setErrorMsg('ไม่สามารถเปลี่ยนธีมแชตขณะถูกบล็อคได้');
+      return;
+    }
+    const prev = chatTheme;
+    const changed =
+      prev.presetId !== next.presetId || prev.bgImageDataUrl !== next.bgImageDataUrl;
     setChatTheme(next);
     saveDmThreadTheme(threadId, next);
+    if (changed) {
+      const myActorName =
+        getDmThreadNickname(threadId, account.id) ||
+        account.profile.displayName ||
+        account.handle;
+      const presetLabel =
+        next.presetId === 'custom'
+          ? 'ภาพพื้นหลังกำหนดเอง'
+          : DM_THEME_PRESETS.find((p) => p.id === next.presetId)?.label ?? 'เริ่มต้น';
+      void sendDmSystemMessage(
+        account.id,
+        peer.id,
+        `${myActorName} เปลี่ยนธีมแชตเป็น ${presetLabel}`
+      );
+    }
   };
 
   const handleThemeWallpaperPick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -1095,8 +1397,79 @@ function DmChatOverlay({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scrollToMessage = (messageId: string) => {
+    const el = document.querySelector(`[data-dm-msg-id="${messageId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(messageId);
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedMsgId(null);
+      }, 1700);
+    }
+  };
+
+  const startReply = (msg: DirectMessage) => {
+    if (msg.isSystem || isBlockedEitherWay) return;
+    const senderLabel =
+      msg.senderAccountId === account.id
+        ? 'คุณ'
+        : getDmDisplayName(account.id, peer, threadId);
+    setEditingMsg(null);
+    setReplyingTo(buildDmReplyRef(msg, senderLabel));
+    window.setTimeout(() => composerInputRef.current?.focus(), 40);
+  };
+
+  const startEdit = (msg: DirectMessage) => {
+    if (!canEditDirectMessage(msg, account.id) || isBlockedEitherWay) return;
+    setReplyingTo(null);
+    setPendingImage(null);
+    setPendingFile(null);
+    setEditingMsg(msg);
+    setText(msg.text);
+    window.setTimeout(() => composerInputRef.current?.focus(), 40);
+  };
+
+  const cancelComposeMode = () => {
+    if (editingMsg) {
+      setEditingMsg(null);
+      setText('');
+    }
+    setReplyingTo(null);
+  };
+
   const handleSend = async () => {
-    if (sending) return;
+    if (sending || isBlockedEitherWay) return;
+    if (editingMsg) {
+      if (!text.trim()) {
+        setErrorMsg('ข้อความต้องไม่ว่างเปล่า');
+        return;
+      }
+      setSending(true);
+      try {
+        const res = await editDirectMessage(editingMsg.id, account.id, text);
+        if (res.ok) {
+          setEditingMsg(null);
+          setText('');
+          setShareNotice('แก้ไขข้อความแล้ว');
+        } else {
+          setErrorMsg(res.error || 'แก้ไขข้อความไม่สำเร็จ');
+        }
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     if (!text.trim() && !pendingImage && !pendingFile) return;
     setSending(true);
     setShowAttachSheet(false);
@@ -1107,11 +1480,15 @@ function DmChatOverlay({
         text,
         imageDataUrl: pendingImage,
         fileAttachment: pendingFile,
+        replyTo: replyingTo,
       });
       if (sent) {
         setText('');
         setPendingImage(null);
         setPendingFile(null);
+        setReplyingTo(null);
+      } else {
+        setErrorMsg('ไม่สามารถส่งข้อความถึงผู้ใช้นี้ได้');
       }
     } catch {
       setErrorMsg('ส่งข้อความไม่สำเร็จ กรุณาลองใหม่');
@@ -1121,16 +1498,22 @@ function DmChatOverlay({
   };
 
   const handleSendSharedCard = async (card: DmSharedCard) => {
-    if (sending) return;
+    if (sending || isBlockedEitherWay) return;
     setSending(true);
     setShowAttachSheet(false);
     try {
-      await sendDirectMessage({
+      const sent = await sendDirectMessage({
         senderAccountId: account.id,
         recipientAccountId: peer.id,
         text: '',
         sharedCard: card,
+        replyTo: replyingTo,
       });
+      if (!sent) {
+        setErrorMsg('ไม่สามารถส่งการ์ดถึงผู้ใช้นี้ได้');
+      } else {
+        setReplyingTo(null);
+      }
     } catch {
       setErrorMsg('ส่งการ์ดไม่สำเร็จ กรุณาลองใหม่');
     } finally {
@@ -1139,6 +1522,11 @@ function DmChatOverlay({
   };
 
   const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape' && (replyingTo || editingMsg)) {
+      e.preventDefault();
+      cancelComposeMode();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSend();
@@ -1154,7 +1542,7 @@ function DmChatOverlay({
   };
 
   const startVoiceRecording = async () => {
-    if (isRecording || sending) return;
+    if (isRecording || sending || isBlockedEitherWay) return;
     setShowAttachSheet(false);
     setErrorMsg(null);
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -1249,9 +1637,9 @@ function DmChatOverlay({
     }
   };
 
-  const peerName = getDmDisplayName(account.id, peer);
+  const peerName = getDmDisplayName(account.id, peer, threadId);
   const peerClass = formatClassLabel(peer.profile, peer.handle);
-  const peerActiveNow = isAccountActiveNow(peer);
+  const peerActiveNow = isAccountActiveNow(peer) && !isBlockedEitherWay;
   const canSend = Boolean(text.trim() || pendingImage || pendingFile);
   const recentFiltered = prefs.recentEmojis
     .filter((e) => !prefs.quickEmojis.includes(e))
@@ -1374,10 +1762,10 @@ function DmChatOverlay({
             <button
               type="button"
               onClick={() => setPreviewProfile(peer)}
-              className={`pointer-events-auto flex-1 min-w-0 h-[48px] flex items-center gap-2.5 text-left pl-1.5 pr-4 rounded-full transition-all active:scale-[0.985] cursor-pointer shadow-[0_6px_18px_rgba(15,23,42,0.1)] ${
+              className={`pointer-events-auto flex-1 min-w-0 h-[48px] flex items-center gap-2.5 text-left pl-1.5 pr-4 rounded-full backdrop-blur-xl transition-all active:scale-[0.985] cursor-pointer shadow-[0_8px_24px_-4px_rgba(15,23,42,0.12)] ${
                 isDarkTheme
-                  ? 'bg-slate-900/60 hover:bg-slate-900/75 text-white'
-                  : 'bg-white/92 hover:bg-white text-[#222831]'
+                  ? 'bg-slate-900/58 hover:bg-slate-900/75 text-white ring-1 ring-white/15'
+                  : 'bg-white/88 hover:bg-white text-[#222831] ring-1 ring-white/90'
               }`}
             >
               <div className="w-9 h-9 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
@@ -1447,7 +1835,7 @@ function DmChatOverlay({
 
         {/* Messages stream */}
         <div
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-3"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 pt-2 pb-3 benchama-edge-fade-y"
           onClick={() => {
             if (showAttachSheet) setShowAttachSheet(false);
           }}
@@ -1483,24 +1871,43 @@ function DmChatOverlay({
                         </span>
                       </div>
                     )}
-                    <DmMessageBubble
-                      msg={msg}
-                      isMine={msg.senderAccountId === account.id}
-                      isLastMineSent={msg.id === lastMineSentId}
-                      bubbleAccent={activeAccent}
-                      isDarkTheme={isDarkTheme}
-                      accountsById={accountsById}
-                      existingPostIds={existingPostIds}
-                      existingTaskIds={existingTaskIds}
-                      onPreviewImage={setLightboxImage}
-                      onOpenProfile={setPreviewProfile}
-                      onOpenPost={(postId) => setOpenedSharedContent({ kind: 'post', id: postId })}
-                      onOpenTask={(taskId) => setOpenedSharedContent({ kind: 'task', id: taskId })}
-                      onLongPressReact={(target) => setReactTargetMsg(target)}
-                      onInspectReactions={(target) => setInspectReactionsMsg(target)}
-                      onRetrySend={(target) => void retryDirectMessage(target.id)}
-                      onCancelSend={(target) => cancelDirectMessage(target.id)}
-                    />
+                    {msg.isSystem ? (
+                      <div className="py-1 flex justify-center">
+                        <span
+                          className={`text-[12px] font-medium px-3.5 py-1 rounded-full text-center max-w-[88%] ${
+                            isDarkTheme
+                              ? 'bg-black/32 text-white/90 backdrop-blur-xs'
+                              : 'bg-white/75 text-[#475569] shadow-[0_1px_4px_rgba(15,23,42,0.06)] backdrop-blur-xs'
+                          }`}
+                        >
+                          {msg.text}
+                        </span>
+                      </div>
+                    ) : (
+                      <DmMessageBubble
+                        msg={msg}
+                        currentAccountId={account.id}
+                        isMine={msg.senderAccountId === account.id}
+                        isLastMineSent={msg.id === lastMineSentId}
+                        isHighlighted={highlightedMsgId === msg.id}
+                        bubbleAccent={activeAccent}
+                        isDarkTheme={isDarkTheme}
+                        accountsById={accountsById}
+                        existingPostIds={existingPostIds}
+                        existingTaskIds={existingTaskIds}
+                        onPreviewImage={setLightboxImage}
+                        onOpenProfile={setPreviewProfile}
+                        onOpenPost={(postId) => setOpenedSharedContent({ kind: 'post', id: postId })}
+                        onOpenTask={(taskId) => setOpenedSharedContent({ kind: 'task', id: taskId })}
+                        onLongPressReact={(target) => setReactTargetMsg(target)}
+                        onInspectReactions={(target) => setInspectReactionsMsg(target)}
+                        onRetrySend={(target) => void retryDirectMessage(target.id)}
+                        onCancelSend={(target) => cancelDirectMessage(target.id)}
+                        onQuickReply={startReply}
+                        onStartEdit={startEdit}
+                        onJumpToMessage={scrollToMessage}
+                      />
+                    )}
                   </div>
                 );
               })
@@ -1712,6 +2119,61 @@ function DmChatOverlay({
               tabIndex={-1}
             />
 
+            {/* Active Reply / Edit context bar above composer */}
+            {(editingMsg || replyingTo) && (
+              <div
+                className={`mb-2 rounded-[20px] px-3.5 py-2.5 backdrop-blur-xl flex items-center gap-2.5 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.16)] border ${
+                  isDarkTheme
+                    ? 'bg-slate-900/72 border-white/18 text-white'
+                    : 'bg-white/90 border-white/90 text-[#1e293b]'
+                }`}
+              >
+                <span
+                  className="w-1 self-stretch rounded-full shrink-0"
+                  style={{ backgroundColor: activeAccent }}
+                />
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center shrink-0 text-white"
+                  style={{ backgroundColor: activeAccent }}
+                >
+                  {editingMsg ? (
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={2.4} />
+                  ) : (
+                    <Reply className="w-3.5 h-3.5" strokeWidth={2.4} />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="text-[11.5px] font-bold leading-tight truncate"
+                    style={{ color: isDarkTheme ? '#93c5fd' : activeAccent }}
+                  >
+                    {editingMsg
+                      ? 'กำลังแก้ไขข้อความ'
+                      : `ตอบกลับถึง ${replyingTo?.senderName ?? ''}`}
+                  </p>
+                  <p
+                    className={`text-[12.5px] truncate leading-snug ${
+                      isDarkTheme ? 'text-white/75' : 'text-[#64748b]'
+                    }`}
+                  >
+                    {editingMsg ? editingMsg.text : replyingTo?.text || 'ข้อความแนบสื่อ'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelComposeMode}
+                  aria-label="ยกเลิก"
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    isDarkTheme
+                      ? 'hover:bg-white/15 text-white/80'
+                      : 'hover:bg-slate-100 text-[#64748b]'
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {/* Pending attachments preview floating cleanly above capsule */}
             {(pendingImage || pendingFile) && (
               <div className="mb-2 flex items-center gap-2 flex-wrap px-1">
@@ -1760,6 +2222,26 @@ function DmChatOverlay({
                 <VerifiedBadge handle={peer.handle} className="w-4 h-4" />
                 <span>บัญชีนี้เป็นบัญชีทางการ ไม่สามารถส่งข้อความได้</span>
               </div>
+            ) : blockedByMe ? (
+              <div className="min-h-[50px] pl-4 pr-2 py-1.5 rounded-full bg-white/92 backdrop-blur-xl border border-rose-200 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-between gap-2.5">
+                <span className="text-[13px] font-semibold text-[#b42318] truncate">
+                  คุณบล็อคผู้ใช้นี้แล้ว จึงส่งข้อความไม่ได้
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unblockUser(account.id, peer.id);
+                    setShareNotice(`ปลดบล็อค ${peerName} แล้ว`);
+                  }}
+                  className="h-[36px] px-3.5 rounded-full bg-[#15803d] hover:bg-[#166534] text-white text-[12.5px] font-semibold shrink-0 active:scale-95 transition cursor-pointer"
+                >
+                  ปลดบล็อค
+                </button>
+              </div>
+            ) : blockedByTarget ? (
+              <div className="h-[48px] px-4 rounded-full bg-white/92 backdrop-blur-xl border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
+                <span>ไม่สามารถส่งข้อความถึงผู้ใช้นี้ได้</span>
+              </div>
             ) : isRecording ? (
               <div className="h-[52px] px-2 rounded-full bg-[#fff1f2]/92 backdrop-blur-xl border border-[#fecdd3] shadow-[0_12px_32px_rgba(15,23,42,0.18)] flex items-center gap-2.5">
                 <button
@@ -1787,10 +2269,10 @@ function DmChatOverlay({
               </div>
             ) : (
               <div
-                className={`flex items-end gap-1.5 rounded-full pl-1.5 pr-2 py-1.5 backdrop-blur-2xl transition-colors ${
+                className={`flex items-end gap-1.5 rounded-[28px] pl-1.5 pr-2 py-1.5 backdrop-blur-2xl transition-all ${
                   isDarkTheme
-                    ? 'bg-slate-900/42 border border-white/22 shadow-[0_14px_38px_rgba(0,0,0,0.34)]'
-                    : 'bg-white/62 border border-white/80 shadow-[0_12px_34px_rgba(15,23,42,0.14)]'
+                    ? 'bg-slate-900/50 border border-white/22 shadow-[0_16px_40px_rgba(0,0,0,0.38)]'
+                    : 'bg-white/78 border border-white/95 shadow-[0_14px_36px_-4px_rgba(15,23,42,0.16)]'
                 }`}
               >
                 {/* Left circular Camera/Photo button matching screenshot 3 */}
@@ -1798,20 +2280,28 @@ function DmChatOverlay({
                   type="button"
                   onClick={() => imageInputRef.current?.click()}
                   aria-label="เลือกรูปภาพ"
-                  className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] transition-transform cursor-pointer shadow-sm"
+                  disabled={Boolean(editingMsg)}
+                  className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] disabled:opacity-45 transition-transform cursor-pointer shadow-sm"
                   style={{ backgroundColor: activeAccent }}
                 >
                   <Camera className="w-[18px] h-[18px]" strokeWidth={2.2} />
                 </button>
 
                 <textarea
+                  ref={composerInputRef}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={handleComposerKeyDown}
                   rows={1}
                   enterKeyHint="send"
                   autoComplete="off"
-                  placeholder={t('ส่งข้อความ...', 'Message...')}
+                  placeholder={
+                    editingMsg
+                      ? t('แก้ไขข้อความ...', 'Edit message...')
+                      : replyingTo
+                        ? t('เขียนคำตอบกลับ...', 'Write a reply...')
+                        : t('ส่งข้อความ...', 'Message...')
+                  }
                   maxLength={2000}
                   className={`flex-1 min-w-0 max-h-[110px] py-[7px] px-1.5 bg-transparent text-[15px] resize-none focus:outline-none leading-snug ${
                     isDarkTheme
@@ -1820,16 +2310,20 @@ function DmChatOverlay({
                   }`}
                 />
 
-                {canSend ? (
+                {canSend || editingMsg ? (
                   <button
                     type="button"
                     onClick={() => void handleSend()}
-                    disabled={sending}
-                    aria-label="ส่งข้อความ"
-                    className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] disabled:opacity-60 transition-all cursor-pointer shadow-sm"
+                    disabled={sending || (Boolean(editingMsg) && !text.trim())}
+                    aria-label={editingMsg ? 'บันทึกการแก้ไข' : 'ส่งข้อความ'}
+                    className="w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 active:scale-[0.92] disabled:opacity-50 transition-all cursor-pointer shadow-sm"
                     style={{ backgroundColor: activeAccent }}
                   >
-                    <Send className="w-4 h-4 -translate-x-[0.5px]" />
+                    {editingMsg ? (
+                      <Check className="w-4.5 h-4.5" strokeWidth={2.6} />
+                    ) : (
+                      <Send className="w-4 h-4 -translate-x-[0.5px]" />
+                    )}
                   </button>
                 ) : (
                   <div className="flex items-center shrink-0 gap-0.5">
@@ -1969,27 +2463,59 @@ function DmChatOverlay({
                   </button>
                 </div>
 
-                {/* Delete own message within 3 hours */}
-                {canDeleteDirectMessage(reactTargetMsg, account.id) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = reactTargetMsg.id;
-                      setReactTargetMsg(null);
-                      void deleteDirectMessage(targetId, account.id).then((res) => {
-                        if (res.ok) {
-                          setShareNotice('ลบข้อความแล้ว');
-                        } else if (res.error) {
-                          setErrorMsg(res.error);
-                        }
-                      });
-                    }}
-                    className="animate-benchama-modal h-10 px-4 rounded-full bg-white hover:bg-[#fff1f2] text-[#b42318] shadow-[0_12px_30px_rgba(15,23,42,0.18)] border border-[#fecdd3] inline-flex items-center gap-2 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>ลบข้อความนี้</span>
-                  </button>
-                )}
+                {/* Quick action pills: Reply, Edit (within 3h), Delete (within 3h) */}
+                <div className="animate-benchama-modal flex items-center justify-center gap-2 flex-wrap">
+                  {!reactTargetMsg.isSystem && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = reactTargetMsg;
+                        setReactTargetMsg(null);
+                        startReply(target);
+                      }}
+                      className="h-10 px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_12px_30px_rgba(15,23,42,0.18)] border border-slate-100 inline-flex items-center gap-2 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Reply className="w-4 h-4 text-[var(--app-accent)]" />
+                      <span>ตอบกลับ</span>
+                    </button>
+                  )}
+
+                  {canEditDirectMessage(reactTargetMsg, account.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = reactTargetMsg;
+                        setReactTargetMsg(null);
+                        startEdit(target);
+                      }}
+                      className="h-10 px-4 rounded-full bg-white hover:bg-[#f0f7ff] text-[#1e293b] shadow-[0_12px_30px_rgba(15,23,42,0.18)] border border-slate-100 inline-flex items-center gap-2 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4 text-[#0284c7]" />
+                      <span>แก้ไข</span>
+                    </button>
+                  )}
+
+                  {canDeleteDirectMessage(reactTargetMsg, account.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = reactTargetMsg.id;
+                        setReactTargetMsg(null);
+                        void deleteDirectMessage(targetId, account.id).then((res) => {
+                          if (res.ok) {
+                            setShareNotice('ลบข้อความแล้ว');
+                          } else if (res.error) {
+                            setErrorMsg(res.error);
+                          }
+                        });
+                      }}
+                      className="h-10 px-4 rounded-full bg-white hover:bg-[#fff1f2] text-[#b42318] shadow-[0_12px_30px_rgba(15,23,42,0.18)] border border-[#fecdd3] inline-flex items-center gap-2 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>ลบ</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </ViewportPortal>
@@ -2116,7 +2642,6 @@ function DmChatOverlay({
             sharedCard={sharePickerCard}
             onClose={() => setSharePickerCard(null)}
             onSent={(targetPeer) => {
-              setSharePickerCard(null);
               setShareNotice(
                 `แชร์การ์ดให้ ${targetPeer.profile.displayName || targetPeer.handle} แล้ว`
               );
@@ -2209,8 +2734,10 @@ function DmChatOverlay({
 
 function DmMessageBubble({
   msg,
+  currentAccountId,
   isMine,
   isLastMineSent,
+  isHighlighted,
   bubbleAccent,
   isDarkTheme,
   accountsById,
@@ -2224,10 +2751,15 @@ function DmMessageBubble({
   onInspectReactions,
   onRetrySend,
   onCancelSend,
+  onQuickReply,
+  onStartEdit,
+  onJumpToMessage,
 }: {
   msg: DirectMessage;
+  currentAccountId: string;
   isMine: boolean;
   isLastMineSent: boolean;
+  isHighlighted: boolean;
   bubbleAccent: string;
   isDarkTheme: boolean;
   accountsById: Map<string, BenchamaAccount>;
@@ -2241,6 +2773,9 @@ function DmMessageBubble({
   onInspectReactions: (msg: DirectMessage) => void;
   onRetrySend: (msg: DirectMessage) => void;
   onCancelSend: (msg: DirectMessage) => void;
+  onQuickReply: (msg: DirectMessage) => void;
+  onStartEdit: (msg: DirectMessage) => void;
+  onJumpToMessage: (messageId: string) => void;
 }) {
   const longPressTimerRef = useRef<number | null>(null);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -2309,24 +2844,52 @@ function DmMessageBubble({
     !hasSharedCard &&
     isOnlyFewEmojis(msg.text);
 
+  const canEditThis = canEditDirectMessage(msg, currentAccountId);
+
   return (
     <div
-      className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+      data-dm-msg-id={msg.id}
+      className={`group flex flex-col transition-all duration-300 ${
+        isMine ? 'items-end' : 'items-start'
+      } ${isHighlighted ? 'scale-[1.015]' : ''}`}
     >
       <div
         className={`flex items-center gap-1.5 max-w-full ${
           isMine ? 'flex-row' : 'flex-row-reverse'
         }`}
       >
-        {/* Subtle desktop hover reaction button */}
-        <button
-          type="button"
-          onClick={() => onLongPressReact(msg)}
-          aria-label="เพิ่มความรู้สึก"
-          className="hidden sm:flex opacity-0 group-hover:opacity-100 focus:opacity-100 w-7 h-7 rounded-full bg-white/90 hover:bg-white shadow-sm text-[#64748b] hover:text-[var(--app-accent)] items-center justify-center transition-all shrink-0 cursor-pointer"
-        >
-          <SmilePlus className="w-4 h-4" />
-        </button>
+        {/* Subtle desktop hover quick-action pill (Reply / Edit / React) */}
+        <div className="hidden sm:flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 items-center gap-0.5 rounded-full bg-white/92 backdrop-blur-md shadow-[0_6px_18px_-4px_rgba(15,23,42,0.16)] ring-1 ring-black/[0.04] p-0.5 transition-all shrink-0">
+          <button
+            type="button"
+            onClick={() => onQuickReply(msg)}
+            aria-label="ตอบกลับข้อความ"
+            title="ตอบกลับ"
+            className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] hover:text-[var(--app-accent)] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Reply className="w-3.5 h-3.5" />
+          </button>
+          {canEditThis && (
+            <button
+              type="button"
+              onClick={() => onStartEdit(msg)}
+              aria-label="แก้ไขข้อความ"
+              title="แก้ไข"
+              className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] hover:text-[#0284c7] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onLongPressReact(msg)}
+            aria-label="เพิ่มความรู้สึก"
+            title="แสดงความรู้สึก"
+            className="w-7 h-7 rounded-full hover:bg-slate-100 text-[#64748b] hover:text-[var(--app-accent)] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <SmilePlus className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
         {/* Press-and-hold interactive message body */}
         <div
@@ -2340,8 +2903,51 @@ function DmMessageBubble({
             clearLongPress();
             onLongPressReact(msg);
           }}
-          className="relative select-none sm:select-text max-w-full"
+          className={`relative select-none sm:select-text max-w-full rounded-[24px] transition-shadow duration-300 ${
+            isHighlighted
+              ? 'ring-3 ring-[var(--app-accent)]/60 shadow-[0_0_24px_var(--app-accent-shadow)]'
+              : ''
+          }`}
         >
+          {/* Quoted reply preview pill above sharedCard or bubble */}
+          {msg.replyTo && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onJumpToMessage(msg.replyTo!.id);
+              }}
+              className={`mb-1 flex items-center gap-2 max-w-[78vw] sm:max-w-[380px] rounded-[16px] px-3 py-1.5 text-left transition-all active:scale-[0.98] cursor-pointer ${
+                isMine ? 'ml-auto' : 'mr-auto'
+              } ${
+                isDarkTheme
+                  ? 'bg-white/14 hover:bg-white/20 text-white/90 border border-white/15 backdrop-blur-md'
+                  : 'bg-white/75 hover:bg-white/95 text-[#334155] border border-slate-200/70 shadow-2xs backdrop-blur-md'
+              }`}
+            >
+              <span
+                className="w-1 h-7 rounded-full shrink-0"
+                style={{ backgroundColor: isDarkTheme ? '#93c5fd' : bubbleAccent }}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold leading-tight truncate flex items-center gap-1 opacity-90">
+                  <Reply className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{msg.replyTo.senderName}</span>
+                </p>
+                <p className="text-[12px] truncate opacity-80 leading-snug">
+                  {msg.replyTo.text ||
+                    (msg.replyTo.hasImage
+                      ? 'รูปภาพ'
+                      : msg.replyTo.hasVoice
+                        ? 'คลิปเสียง'
+                        : msg.replyTo.hasFile
+                          ? 'ไฟล์แนบ'
+                          : 'ข้อความ')}
+                </p>
+              </div>
+            </button>
+          )}
+
           {msg.sharedCard ? (
             <div className="space-y-1.5">
               <DmSharedCardBubble
@@ -2376,8 +2982,8 @@ function DmMessageBubble({
                 <div
                   className={`rounded-[18px] px-3.5 py-2 text-[14px] ${
                     isMine
-                      ? 'text-white'
-                      : 'bg-white text-[#222831] shadow-xs'
+                      ? 'text-white shadow-[0_6px_18px_-6px_rgba(15,23,42,0.28)]'
+                      : 'bg-white text-[#222831] shadow-[0_2px_10px_rgba(15,23,42,0.06)] ring-1 ring-black/[0.04]'
                   }`}
                   style={isMine ? { backgroundColor: bubbleAccent } : undefined}
                 >
@@ -2413,7 +3019,7 @@ function DmMessageBubble({
                     }
                     onPreviewImage(msg.imageDataUrl!);
                   }}
-                  className="block overflow-hidden rounded-[22px] max-w-[260px] shadow-[0_8px_24px_rgba(15,23,42,0.16)] cursor-pointer active:scale-[0.985] transition-transform"
+                  className="block overflow-hidden rounded-[22px] max-w-[260px] shadow-[0_10px_28px_-6px_rgba(15,23,42,0.22)] ring-1 ring-black/5 cursor-pointer active:scale-[0.985] transition-transform"
                 >
                   <img
                     src={msg.imageDataUrl}
@@ -2428,11 +3034,11 @@ function DmMessageBubble({
                 <div
                   className={
                     bigEmoji
-                      ? 'text-[40px] leading-tight px-1'
-                      : `max-w-[82vw] sm:max-w-[440px] rounded-[22px] px-3.5 py-2.5 space-y-2 shadow-[0_2px_10px_rgba(15,23,42,0.06)] ${
+                      ? 'text-[42px] leading-tight px-1'
+                      : `max-w-[82vw] sm:max-w-[440px] rounded-[22px] px-4 py-2.5 space-y-2 ${
                           isMine
-                            ? 'text-white rounded-br-[6px]'
-                            : 'bg-white text-[#222831] rounded-bl-[6px]'
+                            ? 'text-white rounded-br-[7px] shadow-[0_8px_22px_-8px_rgba(15,23,42,0.32)]'
+                            : 'bg-white/96 text-[#1e293b] rounded-bl-[7px] shadow-[0_4px_16px_-4px_rgba(15,23,42,0.08)] ring-1 ring-black/[0.04]'
                         }`
                   }
                   style={
@@ -2476,19 +3082,30 @@ function DmMessageBubble({
                   )}
 
                   {msg.text && (
-                    <p
-                      className={
-                        bigEmoji
-                          ? 'leading-none'
-                          : 'text-[14.5px] leading-relaxed whitespace-pre-wrap break-words'
-                      }
-                    >
-                      {bigEmoji ? (
-                        msg.text
-                      ) : (
-                        <MentionText text={msg.text} accountsMap={accountsById} />
+                    <div className="space-y-0.5">
+                      <p
+                        className={
+                          bigEmoji
+                            ? 'leading-none'
+                            : 'text-[14.5px] leading-relaxed whitespace-pre-wrap break-words'
+                        }
+                      >
+                        {bigEmoji ? (
+                          msg.text
+                        ) : (
+                          <MentionText text={msg.text} accountsMap={accountsById} />
+                        )}
+                      </p>
+                      {msg.editedAt && !bigEmoji && (
+                        <p
+                          className={`text-[10.5px] leading-none text-right pt-0.5 ${
+                            isMine ? 'text-white/75' : 'text-[#94a3b8]'
+                          }`}
+                        >
+                          (แก้ไขแล้ว)
+                        </p>
                       )}
-                    </p>
+                    </div>
                   )}
                 </div>
               )}

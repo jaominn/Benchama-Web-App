@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   Bookmark,
   ChevronRight,
   ClipboardList,
@@ -8,12 +9,26 @@ import {
   MessageCircle,
   MessageSquareText,
   Trash2,
+  User,
+  Users,
   X,
 } from './AppIcons';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import { listAllAccounts, type BenchamaAccount } from '../lib/benchamaAuth';
 import { listTasks } from '../lib/benchamaData';
+import {
+  getDmDisplayName,
+  getDmPreviewText,
+  listArchivedDmThreads,
+  toggleArchiveDmPeer,
+} from '../lib/benchamaDm';
 import { deletePost, listPosts } from '../lib/benchamaDiscussion';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import {
+  GROUPS_UPDATED_EVENT,
+  listArchivedDmGroupsForAccount,
+  toggleArchiveDmGroup,
+  type DmGroupChat,
+} from '../lib/benchamaGroups';
 import {
   isInCollection,
   listKnowledgeItems,
@@ -22,12 +37,14 @@ import {
   toggleKnowledgeLike,
   type KnowledgeItem,
 } from '../lib/benchamaKnowledge';
+import { GroupChatOverlay } from './CreateGroupPage';
 import { stripRichTextTags } from './RichTextTools';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
+import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
-type ActivityTab = 'collections' | 'likes' | 'comments' | 'posts' | 'tasks';
+type ActivityTab = 'collections' | 'likes' | 'comments' | 'posts' | 'tasks' | 'archived';
 
 function safeUrl(url?: string): string | null {
   if (!url) return null;
@@ -40,7 +57,13 @@ function safeUrl(url?: string): string | null {
   return null;
 }
 
-export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
+export function AppActivityPanel({
+  account,
+  onOpenDm,
+}: {
+  account: BenchamaAccount;
+  onOpenDm?: (peerAccountId: string) => void;
+}) {
   const [tab, setTab] = useState<ActivityTab>('collections');
   const [version, setVersion] = useState(0);
   const [openedDetail, setOpenedDetail] = useState<{
@@ -48,6 +71,7 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
     id: string;
   } | null>(null);
   const [openedKnowledge, setOpenedKnowledge] = useState<KnowledgeItem | null>(null);
+  const [openedGroup, setOpenedGroup] = useState<DmGroupChat | null>(null);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -55,16 +79,21 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
     window.addEventListener(DATA_EVENTS.knowledge, bump);
     window.addEventListener(DATA_EVENTS.posts, bump);
     window.addEventListener(DATA_EVENTS.tasks, bump);
+    window.addEventListener(DATA_EVENTS.directMessages, bump);
+    window.addEventListener(GROUPS_UPDATED_EVENT, bump);
     return () => {
       window.removeEventListener(DATA_EVENTS.collections, bump);
       window.removeEventListener(DATA_EVENTS.knowledge, bump);
       window.removeEventListener(DATA_EVENTS.posts, bump);
       window.removeEventListener(DATA_EVENTS.tasks, bump);
+      window.removeEventListener(DATA_EVENTS.directMessages, bump);
+      window.removeEventListener(GROUPS_UPDATED_EVENT, bump);
     };
   }, []);
 
   const data = useMemo(() => {
     void version;
+    const accountsById = new Map(listAllAccounts().map((a) => [a.id, a]));
     const knowledge = listKnowledgeItems();
     const posts = listPosts();
     const tasks = listTasks();
@@ -80,7 +109,10 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
     );
     const myPosts = posts.filter((p) => p.createdByAccountId === account.id);
     const myTasks = tasks.filter((t) => t.createdByAccountId === account.id);
+    const archivedDms = listArchivedDmThreads(account.id);
+    const archivedGroups = listArchivedDmGroupsForAccount(account.id);
     return {
+      accountsById,
       knowledge,
       posts,
       tasks,
@@ -90,6 +122,8 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
       myComments,
       myPosts,
       myTasks,
+      archivedDms,
+      archivedGroups,
     };
   }, [account.id, version]);
 
@@ -97,8 +131,13 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
     ? data.knowledge.find((k) => k.id === openedKnowledge.id) ?? openedKnowledge
     : null;
 
+  const activeGroup = openedGroup
+    ? data.archivedGroups.find((g) => g.id === openedGroup.id) ?? null
+    : null;
+
   const tabs: Array<{ id: ActivityTab; label: string }> = [
     { id: 'collections', label: 'คอลเลกชัน' },
+    { id: 'archived', label: 'แชทที่จัดเก็บ' },
     { id: 'likes', label: 'ถูกใจ' },
     { id: 'comments', label: 'คอมเมนต์' },
     { id: 'posts', label: 'โพสต์' },
@@ -314,7 +353,135 @@ export function AppActivityPanel({ account }: { account: BenchamaAccount }) {
           )}
         </div>
       )}
+
+      {tab === 'archived' && (
+        <div className="space-y-3">
+          {data.archivedGroups.length === 0 && data.archivedDms.length === 0 ? (
+            <EmptyActivity
+              icon={<Archive className="w-9 h-9" />}
+              label="ยังไม่มีแชทที่จัดเก็บไว้"
+            />
+          ) : (
+            <>
+              {data.archivedGroups.map((grp) => {
+                const lastMsg = grp.messages[grp.messages.length - 1];
+                const preview = lastMsg
+                  ? lastMsg.text.trim() ||
+                    (lastMsg.voiceAttachment
+                      ? 'คลิปเสียง'
+                      : lastMsg.imageDataUrl
+                        ? 'รูปภาพ'
+                        : lastMsg.fileAttachment
+                          ? `ไฟล์: ${lastMsg.fileAttachment.name}`
+                          : `สมาชิก ${grp.memberIds.length} คน`)
+                  : `สมาชิก ${grp.memberIds.length} คน`;
+                return (
+                  <div
+                    key={grp.id}
+                    className="benchama-card p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenedGroup(grp)}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-black/5">
+                        {grp.avatarDataUrl ? (
+                          <img
+                            src={grp.avatarDataUrl}
+                            alt={grp.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Users className="w-5 h-5" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-bold text-[var(--app-accent)]">แชทกลุ่ม</p>
+                        <p className="text-[14.5px] font-bold text-[#1e293b] truncate">
+                          {grp.name}
+                        </p>
+                        <p className="text-[12.5px] text-[#64748b] truncate">{preview}</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleArchiveDmGroup(grp.id, account.id)}
+                      className="h-8 px-3 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-[12px] font-semibold shrink-0 cursor-pointer transition-colors"
+                    >
+                      นำออก
+                    </button>
+                  </div>
+                );
+              })}
+
+              {data.archivedDms.map((thread) => {
+                const peer = data.accountsById.get(thread.peerAccountId);
+                if (!peer) return null;
+                const peerName = getDmDisplayName(account.id, peer);
+                const preview = getDmPreviewText(thread.lastMessage) || 'ข้อความ';
+                return (
+                  <div
+                    key={thread.threadId}
+                    className="benchama-card p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenDm?.(peer.id);
+                      }}
+                      disabled={!onOpenDm}
+                      className={`flex items-center gap-3 min-w-0 flex-1 text-left ${
+                        onOpenDm ? 'cursor-pointer' : 'opacity-80'
+                      }`}
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+                        {peer.profile.avatarDataUrl ? (
+                          <img
+                            src={peer.profile.avatarDataUrl}
+                            alt={peerName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-5 h-5 text-[#5a9fff]" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14.5px] font-bold text-[#1e293b] truncate flex items-center gap-1 min-w-0">
+                          <span className="truncate">{peerName}</span>
+                          <VerifiedBadge
+                            account={peer}
+                            handle={peer.handle}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
+                        </p>
+                        <p className="text-[12.5px] text-[#64748b] truncate">{preview}</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleArchiveDmPeer(account.id, peer.id)}
+                      className="h-8 px-3 rounded-full bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] text-[12px] font-semibold shrink-0 cursor-pointer transition-colors"
+                    >
+                      นำออก
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
       </div>
+
+      {activeGroup && (
+        <GroupChatOverlay
+          account={account}
+          group={activeGroup}
+          accountsById={data.accountsById}
+          onBack={() => setOpenedGroup(null)}
+        />
+      )}
 
       {openedDetail && (
         <SharedContentDetailView

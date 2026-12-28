@@ -171,16 +171,21 @@ export function DmSharedCardBubble({
     const stars = Math.max(liveStarCount, 0);
     const isTicket = cardStyle === 'ticket';
     const isReceipt = cardStyle === 'receipt';
+    const isStub = cardStyle === 'minimal';
+    const isStamp = cardStyle === 'frame';
+    const isShaped = isTicket || isReceipt || isStub || isStamp;
     const shapeCls = isTicket
       ? 'student-id-shape--ticket-sm'
       : isReceipt
         ? 'student-id-shape--receipt-sm'
-        : 'rounded-[22px]';
-    const outerShapeCls = isTicket
+        : isStub
+          ? 'student-id-shape--stub-sm'
+          : isStamp
+            ? 'student-id-shape--stamp-sm'
+            : 'rounded-[22px]';
+    const outerShapeCls = isShaped
       ? 'student-id-shaped-wrap'
-      : isReceipt
-        ? 'student-id-shaped-wrap'
-        : 'rounded-[24px] p-[2px] shadow-[0_12px_30px_rgba(30,64,175,0.16)]';
+      : 'rounded-[24px] p-[2px] shadow-[0_12px_30px_rgba(30,64,175,0.16)]';
 
     return (
       <button
@@ -197,7 +202,7 @@ export function DmSharedCardBubble({
         }`}
         data-foil={foilId}
         style={
-          isTicket || isReceipt
+          isShaped
             ? undefined
             : { backgroundImage: getFoilAccentSwatch(foilId) }
         }
