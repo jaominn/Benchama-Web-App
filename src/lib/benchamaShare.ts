@@ -963,30 +963,52 @@ function drawCardTexture(
       ctx.stroke();
     }
   } else if (texture === 'hologram') {
-    // Soft, faint translucent brushed sheen
+    // Layered translucent contour outlines with stepped opacity depth & soft edge fade
     const veil = ctx.createLinearGradient(x, y, x + w, y + h);
-    veil.addColorStop(0, 'rgba(255, 255, 255, 0.04)');
-    veil.addColorStop(0.28, 'rgba(224, 242, 254, 0.11)');
-    veil.addColorStop(0.54, 'rgba(255, 255, 255, 0.14)');
-    veil.addColorStop(0.78, 'rgba(254, 249, 195, 0.09)');
-    veil.addColorStop(1, 'rgba(255, 255, 255, 0.04)');
+    veil.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    veil.addColorStop(0.32, 'rgba(224, 242, 254, 0.12)');
+    veil.addColorStop(0.54, 'rgba(255, 255, 255, 0.18)');
+    veil.addColorStop(0.76, 'rgba(254, 249, 195, 0.10)');
+    veil.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = veil;
     ctx.fillRect(x, y, w, h);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
-    ctx.lineWidth = 1.1;
-    for (let i = -h; i < w + h; i += 9) {
+    const contourLayers = [
+      { dy: -0.22, alpha: 0.14, width: 1.4 },
+      { dy: -0.14, alpha: 0.24, width: 1.6 },
+      { dy: -0.06, alpha: 0.36, width: 1.9 },
+      { dy: 0.0, alpha: 0.46, width: 2.3 },
+      { dy: 0.07, alpha: 0.34, width: 1.8 },
+      { dy: 0.15, alpha: 0.22, width: 1.5 },
+      { dy: 0.23, alpha: 0.12, width: 1.3 },
+    ];
+    for (const layer of contourLayers) {
+      const strokeGrad = ctx.createLinearGradient(x, y + h * 0.85, x + w, y + h * 0.15);
+      strokeGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      strokeGrad.addColorStop(0.36, `rgba(255, 255, 255, ${layer.alpha})`);
+      strokeGrad.addColorStop(0.68, `rgba(224, 242, 254, ${(layer.alpha * 0.72).toFixed(3)})`);
+      strokeGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.strokeStyle = strokeGrad;
+      ctx.lineWidth = layer.width;
+      const offsetY = h * layer.dy;
       ctx.beginPath();
-      ctx.moveTo(x + i, y);
-      ctx.lineTo(x + i + h * 0.55, y + h);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 2;
-    for (let i = -h; i < w + h; i += 23) {
-      ctx.beginPath();
-      ctx.moveTo(x + i, y);
-      ctx.lineTo(x + i + h * 0.55, y + h);
+      ctx.moveTo(x - w * 0.06, y + h * 0.84 + offsetY);
+      ctx.bezierCurveTo(
+        x + w * 0.18,
+        y + h * 0.66 + offsetY,
+        x + w * 0.36,
+        y + h * 0.44 + offsetY,
+        x + w * 0.56,
+        y + h * 0.42 + offsetY
+      );
+      ctx.bezierCurveTo(
+        x + w * 0.76,
+        y + h * 0.39 + offsetY,
+        x + w * 0.88,
+        y + h * 0.24 + offsetY,
+        x + w * 1.06,
+        y + h * 0.05 + offsetY
+      );
       ctx.stroke();
     }
   }

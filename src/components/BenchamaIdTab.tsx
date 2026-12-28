@@ -2233,11 +2233,11 @@ export function BenchamaIdTab({
                       </div>
                     </div>
 
-                    {/* Exclusive card foils for verified checkmark accounts */}
+                    {/* Exclusive card foils shown ONLY to verified checkmark accounts */}
                     {(() => {
-                      const exclusiveFoils = CARD_FOILS.filter((f) => f.badgeOnly);
-                      if (exclusiveFoils.length === 0) return null;
                       const unlocked = hasVerifiedCheckmarkBadge(account);
+                      const exclusiveFoils = CARD_FOILS.filter((f) => f.badgeOnly);
+                      if (!unlocked || exclusiveFoils.length === 0) return null;
                       return (
                         <div className="rounded-[20px] bg-[#f4f8ff] border border-[#dbeafe] p-3.5">
                           <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -2250,12 +2250,6 @@ export function BenchamaIdTab({
                                 )}
                               </span>
                             </p>
-                            {!unlocked && (
-                              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#64748b] shrink-0">
-                                <Lock className="w-3 h-3" />
-                                <span>{t('เฉพาะบัญชีติ๊กถูก', 'Verified only')}</span>
-                              </span>
-                            )}
                           </div>
                           <div className="flex flex-wrap gap-2.5">
                             {exclusiveFoils.map((foil) => {
@@ -2264,25 +2258,17 @@ export function BenchamaIdTab({
                                 <button
                                   key={foil.id}
                                   type="button"
-                                  disabled={!unlocked}
                                   onClick={() => {
-                                    if (!unlocked) return;
                                     setCardFoil(foil.id);
                                     setSavedNotice(null);
                                   }}
                                   aria-label={`สีแวววาวพิเศษ ${foil.label}`}
                                   aria-pressed={active}
-                                  title={
-                                    unlocked
-                                      ? foil.label
-                                      : 'เฉพาะบัญชีที่มีเครื่องหมายติ๊กถูกยืนยัน'
-                                  }
-                                  className={`group flex items-center gap-2.5 pr-3.5 pl-1.5 py-1.5 rounded-full border-2 transition-all ${
-                                    unlocked
-                                      ? active
-                                        ? 'border-[#2563eb] bg-white shadow-[0_4px_12px_rgba(37,99,235,0.16)] cursor-pointer active:scale-[0.97]'
-                                        : 'border-white/90 bg-white/80 hover:bg-white cursor-pointer active:scale-[0.97]'
-                                      : 'border-transparent bg-white/55 opacity-60 cursor-not-allowed'
+                                  title={foil.label}
+                                  className={`group flex items-center gap-2.5 pr-3.5 pl-1.5 py-1.5 rounded-full border-2 transition-all cursor-pointer active:scale-[0.97] ${
+                                    active
+                                      ? 'border-[#2563eb] bg-white shadow-[0_4px_12px_rgba(37,99,235,0.16)]'
+                                      : 'border-white/90 bg-white/80 hover:bg-white'
                                   }`}
                                 >
                                   <span
@@ -2294,8 +2280,6 @@ export function BenchamaIdTab({
                                         className="w-3.5 h-3.5 text-[#1e293b]"
                                         strokeWidth={3}
                                       />
-                                    ) : !unlocked ? (
-                                      <Lock className="w-3.5 h-3.5 text-[#1e293b]/80" />
                                     ) : null}
                                   </span>
                                   <span className="text-[12.5px] font-semibold text-[#1e293b] whitespace-nowrap">

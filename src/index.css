@@ -1472,45 +1472,48 @@
 
 @keyframes benchama-holo-shimmer {
   0% {
-    background-position: 0% 50%, 0% 0%, 0 0;
+    background-position: center center, 0% 50%;
   }
   50% {
-    background-position: 100% 50%, 60% 40%, 10px 10px;
+    background-position: center center, 100% 50%;
   }
   100% {
-    background-position: 0% 50%, 0% 0%, 0 0;
+    background-position: center center, 0% 50%;
   }
 }
 
-/* Soft, faint translucent brushed pearl sheen */
+/* Layered translucent contour-outline sheen with stepped intensity & soft edge fade */
 .student-id-texture--hologram {
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 260' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='g1' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='35%25' stop-color='%23ffffff' stop-opacity='0.52'/%3E%3Cstop offset='68%25' stop-color='%23e0f2fe' stop-opacity='0.36'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' x1='15%25' y1='100%25' x2='95%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='40%25' stop-color='%23ffffff' stop-opacity='0.34'/%3E%3Cstop offset='72%25' stop-color='%23fef9c3' stop-opacity='0.24'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='g3' x1='0%25' y1='50%25' x2='100%25' y2='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3Cstop offset='50%25' stop-color='%23ffffff' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M-24 218 C 68 176, 134 118, 224 110 C 304 103, 356 64, 444 12' stroke='url(%23g1)' stroke-width='1.55'/%3E%3Cpath d='M-18 238 C 78 192, 146 134, 238 126 C 318 119, 368 82, 448 34' stroke='url(%23g1)' stroke-width='1.15' opacity='0.78'/%3E%3Cpath d='M-12 256 C 88 208, 158 150, 252 142 C 330 135, 380 100, 452 56' stroke='url(%23g2)' stroke-width='1.0' opacity='0.64'/%3E%3Cpath d='M-6 272 C 98 224, 170 166, 266 158 C 344 151, 392 118, 456 78' stroke='url(%23g2)' stroke-width='0.9' opacity='0.44'/%3E%3Cpath d='M12 284 C 114 238, 186 184, 282 176 C 358 170, 404 138, 460 102' stroke='url(%23g3)' stroke-width='0.85' opacity='0.34'/%3E%3Cpath d='M-32 194 C 54 152, 118 96, 206 88 C 284 81, 338 42, 426 -8' stroke='url(%23g2)' stroke-width='1.05' opacity='0.54'/%3E%3Cpath d='M-38 168 C 42 128, 102 72, 188 64 C 264 57, 318 20, 404 -24' stroke='url(%23g3)' stroke-width='0.9' opacity='0.36'/%3E%3Cpath d='M-44 142 C 30 104, 88 48, 170 40 C 244 33, 296 -2, 380 -40' stroke='url(%23g3)' stroke-width='0.8' opacity='0.22'/%3E%3C/svg%3E"),
     linear-gradient(
-      118deg,
+      122deg,
       rgba(255, 255, 255, 0) 0%,
-      rgba(224, 242, 254, 0.14) 24%,
-      rgba(255, 255, 255, 0.18) 48%,
-      rgba(254, 249, 195, 0.12) 72%,
+      rgba(224, 242, 254, 0.14) 30%,
+      rgba(255, 255, 255, 0.2) 52%,
+      rgba(254, 249, 195, 0.12) 74%,
       rgba(255, 255, 255, 0) 100%
-    ),
-    repeating-linear-gradient(
-      116deg,
-      rgba(255, 255, 255, 0.1) 0px,
-      rgba(255, 255, 255, 0.1) 0.75px,
-      transparent 0.75px,
-      transparent 4.5px
-    ),
-    repeating-linear-gradient(
-      116deg,
-      rgba(255, 255, 255, 0.055) 0px,
-      rgba(255, 255, 255, 0.055) 1.5px,
-      transparent 1.5px,
-      transparent 11px
     );
-  background-size: 230% 230%, 100% 100%, 100% 100%;
-  mix-blend-mode: soft-light;
-  opacity: 0.72;
-  animation: benchama-holo-shimmer 8.5s ease-in-out infinite;
+  background-size: 100% 100%, 230% 230%;
+  background-position: center center, 0% 50%;
+  background-repeat: no-repeat, no-repeat;
+  -webkit-mask-image: radial-gradient(
+    ellipse 86% 84% at 52% 48%,
+    #000 32%,
+    rgba(0, 0, 0, 0.72) 58%,
+    rgba(0, 0, 0, 0.28) 78%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 86% 84% at 52% 48%,
+    #000 32%,
+    rgba(0, 0, 0, 0.72) 58%,
+    rgba(0, 0, 0, 0.28) 78%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.92;
+  animation: benchama-holo-shimmer 9s ease-in-out infinite;
 }
 
 /* Stub Pass style (stored as 'minimal'): sleek rounded ticket with semicircular tear notches on left & right */
