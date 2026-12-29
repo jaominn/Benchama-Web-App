@@ -475,7 +475,7 @@ export function DmTab({
                     type="button"
                     onClick={() => setActionThread(null)}
                     aria-label="ปิด"
-                    className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
+                    className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -611,7 +611,7 @@ export function DmTab({
                       setConfirmLeaveGroupId(null);
                     }}
                     aria-label="ปิด"
-                    className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
+                    className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2556,7 +2556,7 @@ function DmChatOverlay({
                     type="button"
                     onClick={() => setInspectReactionsMsg(null)}
                     aria-label="ปิดหน้าต่าง"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 shrink-0 cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -2682,7 +2682,6 @@ function DmChatOverlay({
             onPickWallpaper={() => themeBgInputRef.current?.click()}
             onBack={() => setShowThemeSheet(false)}
             onOpenProfile={(target) => {
-              setShowThemeSheet(false);
               setPreviewProfile(target);
             }}
             onNotice={(msg) => setShareNotice(msg)}

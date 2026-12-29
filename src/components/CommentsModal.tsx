@@ -157,7 +157,7 @@ export function CommentsModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่างความคิดเห็น"
-              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
+              className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
             >
               <X className="w-5 h-5" strokeWidth={2.2} />
             </button>

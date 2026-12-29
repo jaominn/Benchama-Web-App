@@ -307,7 +307,7 @@ export function ProfilePreviewProvider({
 
   // Crisp top scroll fade mask matching HomeView / BenchamaIdTab / TaskFeedTab
   const maskGradient = isBarStuck
-    ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 7.4rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 8.1rem), #000 calc(env(safe-area-inset-top, 0px) + 9.1rem), #000 100%)'
+    ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 8.6rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 9.25rem), #000 calc(env(safe-area-inset-top, 0px) + 10.1rem), #000 100%)'
     : isCardScrolledOut
       ? 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.95rem), rgba(0, 0, 0, 0.35) calc(env(safe-area-inset-top, 0px) + 4.8rem), #000 calc(env(safe-area-inset-top, 0px) + 5.8rem), #000 100%)'
       : 'linear-gradient(to bottom, transparent 0px, transparent calc(env(safe-area-inset-top, 0px) + 3.45rem), rgba(0, 0, 0, 0.38) calc(env(safe-area-inset-top, 0px) + 4.4rem), #000 calc(env(safe-area-inset-top, 0px) + 5.5rem), #000 100%)';
@@ -782,7 +782,7 @@ export function ProfilePreviewProvider({
                           viewerAccount={currentAccount}
                           enableStickyBar
                           scrollContainerEl={modalScrollEl}
-                          stickyOffsetPx={68}
+                          stickyOffsetPx={88}
                           portalZClass="z-[87]"
                           onStickyChange={setIsBarStuck}
                         />
@@ -984,7 +984,7 @@ export function ProfilePreviewProvider({
                       type="button"
                       onClick={() => setBadgePickerTarget(null)}
                       aria-label="ปิด"
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#64748b] hover:bg-slate-100 hover:text-[#1e293b] shrink-0 cursor-pointer"
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-[#64748b] hover:bg-slate-100 hover:text-[#1e293b] shrink-0 cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -1164,7 +1164,8 @@ export function ProfilePreviewProvider({
                 <button
                   type="button"
                   onClick={() => setWarningModalTarget(null)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1241,9 +1242,10 @@ export function ProfilePreviewProvider({
                     <button
                       type="button"
                       onClick={() => setManageWarningsTarget(null)}
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                      aria-label="ปิดหน้าต่าง"
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-5 h-5" />
                     </button>
                   </div>
 

@@ -1294,6 +1294,13 @@ async function startServer() {
   }
 
   interface RawFbPluginPost {
+    id?: string | null;
+    postID?: string | null;
+    postId?: string | null;
+    url?: string | null;
+    postURL?: string | null;
+    permalinkURL?: string | null;
+    permalink_url?: string | null;
     message?: string | null;
     createdTime?: number | null;
     attachmentType?: string | null;
@@ -1432,13 +1439,45 @@ async function startServer() {
           ? `โพสต์ที่แชร์จาก ${attached.actorName} — กดเปิดดูรายละเอียดฉบับเต็มบน Facebook`
           : 'กดเปิดดูโพสต์ฉบับเต็มบนเพจ Facebook');
 
+      const rawDirectUrl = [
+        post.permalinkURL,
+        post.permalink_url,
+        post.postURL,
+        post.url,
+      ].find(
+        (u): u is string =>
+          typeof u === 'string' && /^https:\/\/(?:www\.|m\.)?facebook\.com\//i.test(u.trim())
+      );
+      const rawFbPostId = [post.postID, post.postId, post.id].find(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0
+      );
+      const pageIdStr =
+        typeof props.pageID === 'string' && /^\d+$/.test(props.pageID.trim())
+          ? props.pageID.trim()
+          : null;
+      const trimmedCanonical = canonicalUrl.replace(/\/+$/, '');
+      const numericSlug = trimmedCanonical.match(/facebook\.com\/(\d+)$/)?.[1] ?? null;
+
+      let itemUrl = canonicalUrl;
+      if (rawDirectUrl) {
+        itemUrl = rawDirectUrl.trim();
+      } else if (rawFbPostId) {
+        itemUrl = pageIdStr
+          ? `https://www.facebook.com/permalink.php?story_fbid=${encodeURIComponent(rawFbPostId.trim())}&id=${encodeURIComponent(pageIdStr)}`
+          : `${trimmedCanonical}/posts/${encodeURIComponent(rawFbPostId.trim())}`;
+      } else if (attachmentType === 'video') {
+        itemUrl = numericSlug
+          ? `https://www.facebook.com/profile.php?id=${numericSlug}&sk=videos`
+          : `${trimmedCanonical}/videos/`;
+      }
+
       items.push({
         id: postId,
         source,
         title,
         summary,
         dateIso,
-        url: canonicalUrl,
+        url: itemUrl,
         ...(proxiedImages[0] ? { imageUrl: proxiedImages[0] } : {}),
         ...(proxiedImages.length > 0 ? { imageUrls: proxiedImages } : {}),
         attachmentType,

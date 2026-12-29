@@ -448,7 +448,7 @@ export function UserPostsSection({
       <SpringSegmentedTabs
         layout="grid"
         size="md"
-        ariaLabel="สลับมุมมองงานและพูดคุยของผู้ใช้"
+        ariaLabel="สลับมุมมองงานและโพสต์ของผู้ใช้"
         value={effectiveSubTab}
         onChange={setSubTab}
         items={[
@@ -457,7 +457,7 @@ export function UserPostsSection({
             label: 'งาน',
             count: canViewTasksContent ? userTasks.length : undefined,
           },
-          { id: 'discussion', label: 'พูดคุย', count: userPosts.length },
+          { id: 'discussion', label: 'โพสต์', count: userPosts.length },
         ]}
       />
     ) : (
@@ -467,14 +467,14 @@ export function UserPostsSection({
             ? canViewTasksContent
               ? `งาน (${userTasks.length})`
               : 'งาน'
-            : `พูดคุย (${userPosts.length})`}
+            : `โพสต์ (${userPosts.length})`}
         </div>
       </div>
     );
 
   return (
     <section className={className} aria-label="โพสต์และงานของผู้ใช้">
-      {/* Segmented pill toggle matching TaskFeedTab: งาน | พูดคุย */}
+      {/* Segmented pill toggle matching TaskFeedTab: งาน | โพสต์ */}
       {enableStickyBar ? (
         <>
           <div
@@ -550,7 +550,7 @@ export function UserPostsSection({
       ) : userPosts.length === 0 ? (
         <div className="px-4 py-10 text-center">
           <p className="text-[14px] text-[#5c6d80]">
-            ยังไม่มีโพสต์พูดคุยจาก {authorName}
+            ยังไม่มีโพสต์จาก {authorName}
           </p>
         </div>
       ) : (
@@ -793,7 +793,7 @@ export function UserPostsSection({
                   id="profile-edit-post-title"
                   className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
-                  แก้ไขโพสต์พูดคุย
+                  แก้ไขโพสต์
                 </h2>
                 <button
                   type="submit"

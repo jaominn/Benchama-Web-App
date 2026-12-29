@@ -385,43 +385,52 @@ export function DiscussionFeedView({
             onClick={resetAndCloseCompose}
           >
             <div
-              className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-6"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[520px] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <button
-                type="button"
-                onClick={resetAndCloseCompose}
-                className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              >
-                ยกเลิก
-              </button>
-              <h2
-                id="compose-post-title"
-                className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
-              >
-                {editingPostId ? 'แก้ไขโพสต์' : 'โพสต์ชุมชนใหม่'}
-              </h2>
-              <button
-                type="submit"
-                form="compose-post-form"
-                className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0"
-              >
-                {editingPostId ? 'บันทึก' : 'โพสต์'}
-              </button>
-            </div>
-
-            {composeError && (
-              <div
-                role="alert"
-                className="mb-3.5 flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-4 py-3 text-[13.5px] text-[#b42318]"
-              >
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{composeError}</span>
+              <div className="shrink-0 flex items-center justify-between gap-2 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 bg-white relative z-10">
+                <button
+                  type="button"
+                  onClick={resetAndCloseCompose}
+                  className="h-10 px-4 rounded-full text-[14.5px] font-semibold text-[#5f7690] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                >
+                  ยกเลิก
+                </button>
+                <h2
+                  id="compose-post-title"
+                  className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
+                >
+                  {editingPostId ? 'แก้ไขโพสต์' : 'โพสต์ชุมชนใหม่'}
+                </h2>
+                <button
+                  type="submit"
+                  form="compose-post-form"
+                  className="benchama-primary-btn h-10 px-5 text-[14px] font-semibold cursor-pointer shrink-0"
+                >
+                  {editingPostId ? 'บันทึก' : 'โพสต์'}
+                </button>
               </div>
-            )}
 
-            <form id="compose-post-form" onSubmit={handleSubmitPostModal} className="space-y-3.5">
+              <div
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-3 pb-6"
+                style={{
+                  WebkitMaskImage:
+                    'linear-gradient(to bottom, transparent 0px, #000 18px, #000 calc(100% - 18px), transparent 100%)',
+                  maskImage:
+                    'linear-gradient(to bottom, transparent 0px, #000 18px, #000 calc(100% - 18px), transparent 100%)',
+                }}
+              >
+                {composeError && (
+                  <div
+                    role="alert"
+                    className="mb-3.5 flex items-start gap-2 rounded-2xl bg-[#fff1f2] px-4 py-3 text-[13.5px] text-[#b42318]"
+                  >
+                    <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{composeError}</span>
+                  </div>
+                )}
+
+                <form id="compose-post-form" onSubmit={handleSubmitPostModal} className="space-y-3.5">
               <RichTextEditor
                 value={postText}
                 onChange={(next) => {
@@ -825,7 +834,8 @@ export function DiscussionFeedView({
                   className="hidden"
                 />
               </div>
-            </form>
+                </form>
+              </div>
             </div>
           </div>
         </ViewportPortal>

@@ -132,20 +132,87 @@ function writeNotifState(accountId: string, state: NotifStateRecord): void {
 interface NotificationsProviderProps {
   account: BenchamaAccount;
   onOpenDm: (peerAccountId: string) => void;
+  onOpenDmFromNotification?: (peerAccountId: string) => void;
   onOpenOwnProfile?: () => void;
   onOpenNotificationSettings?: () => void;
   reopenNonce?: number;
+  closeNonce?: number;
   children: ReactNode;
 }
 
 type PanelMode = 'list' | 'manage';
+type NotificationTimeBucket = 'today' | 'yesterday' | 'last7' | 'last30' | 'earlier';
+type NotificationFilter = 'all' | NotificationItem['kind'];
+
+const NOTIFICATION_TIME_BUCKETS: ReadonlyArray<{
+  id: NotificationTimeBucket;
+  label: string;
+}> = [
+  { id: 'today', label: 'วันนี้' },
+  { id: 'yesterday', label: 'เมื่อวาน' },
+  { id: 'last7', label: '7 วันที่ผ่านมา' },
+  { id: 'last30', label: '30 วันที่ผ่านมา' },
+  { id: 'earlier', label: 'ก่อนหน้านี้' },
+];
+
+const NOTIFICATION_KIND_ORDER: ReadonlyArray<NotificationItem['kind']> = [
+  'dm',
+  'mention',
+  'comment',
+  'reaction',
+  'task-done',
+  'star',
+  'follow',
+  'warning',
+];
+
+const NOTIFICATION_KIND_LABELS: Record<NotificationItem['kind'], string> = {
+  dm: 'ข้อความ',
+  mention: 'แท็กชื่อ',
+  comment: 'ความคิดเห็น',
+  reaction: 'ถูกใจ',
+  'task-done': 'งาน',
+  star: 'ดาว',
+  follow: 'ติดตาม',
+  warning: 'คำเตือน',
+};
+
+function getNotificationTimeBucket(
+  createdAtMs: number,
+  boundaries: {
+    startOfToday: number;
+    startOfYesterday: number;
+    startOfLast7: number;
+    startOfLast30: number;
+  }
+): NotificationTimeBucket {
+  if (createdAtMs >= boundaries.startOfToday) return 'today';
+  if (createdAtMs >= boundaries.startOfYesterday) return 'yesterday';
+  if (createdAtMs >= boundaries.startOfLast7) return 'last7';
+  if (createdAtMs >= boundaries.startOfLast30) return 'last30';
+  return 'earlier';
+}
+
+function getLocalDayBoundaries(now = new Date()) {
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+  return {
+    startOfToday: new Date(y, m, d).getTime(),
+    startOfYesterday: new Date(y, m, d - 1).getTime(),
+    startOfLast7: new Date(y, m, d - 6).getTime(),
+    startOfLast30: new Date(y, m, d - 29).getTime(),
+  };
+}
 
 export function NotificationsProvider({
   account,
   onOpenDm,
+  onOpenDmFromNotification,
   onOpenOwnProfile,
   onOpenNotificationSettings,
   reopenNonce = 0,
+  closeNonce = 0,
   children,
 }: NotificationsProviderProps) {
   const { openProfile } = useProfilePreview();
@@ -164,6 +231,7 @@ export function NotificationsProvider({
     id: string;
   } | null>(null);
   const [actionMenuId, setActionMenuId] = useState<string | null>(null);
+  const [activeFilter, setActiveFilter] = useState<NotificationFilter>('all');
 
   useEffect(() => {
     setNotifState(readNotifState(account.id));
@@ -545,7 +613,15 @@ export function NotificationsProvider({
     }
 
     return list.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 80);
-  }, [account.handle, account.id, account.profile.warnings, notifState, prefs, version]);
+  }, [
+    account.handle,
+    account.id,
+    account.profile.warnings,
+    notifState.deletedIds,
+    notifState.readIds,
+    prefs,
+    version,
+  ]);
 
   const unreadCount = useMemo(
     () => items.reduce((acc, item) => acc + (item.unread ? 1 : 0), 0),
@@ -560,23 +636,67 @@ export function NotificationsProvider({
   // Clear the bell red dot once the user opens Notifications Center
   useEffect(() => {
     if (!open) return;
-    const maxMs = items.reduce((max, i) => Math.max(max, i.createdAtMs), Date.now());
+    const maxItemMs = items.reduce((max, i) => Math.max(max, i.createdAtMs), 0);
     setNotifState((prev) => {
-      if ((prev.lastSeenAtMs ?? 0) >= maxMs) return prev;
-      const next = { ...prev, lastSeenAtMs: maxMs };
+      if ((prev.lastSeenAtMs ?? 0) >= maxItemMs) return prev;
+      const next = { ...prev, lastSeenAtMs: Math.max(maxItemMs, Date.now()) };
       writeNotifState(account.id, next);
       return next;
     });
   }, [account.id, items, open]);
 
+  const kindCounts = useMemo(() => {
+    const counts = new Map<NotificationItem['kind'], number>();
+    for (const item of items) {
+      counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+    }
+    return counts;
+  }, [items]);
+
+  const availableKinds = useMemo(
+    () => NOTIFICATION_KIND_ORDER.filter((k) => (kindCounts.get(k) ?? 0) > 0),
+    [kindCounts]
+  );
+
+  const effectiveFilter: NotificationFilter =
+    activeFilter !== 'all' && (kindCounts.get(activeFilter) ?? 0) === 0
+      ? 'all'
+      : activeFilter;
+
+  const filteredItems = useMemo(
+    () =>
+      effectiveFilter === 'all'
+        ? items
+        : items.filter((item) => item.kind === effectiveFilter),
+    [effectiveFilter, items]
+  );
+
+  const groupedItems = useMemo(() => {
+    const boundaries = getLocalDayBoundaries(new Date());
+    const buckets = new Map<NotificationTimeBucket, NotificationItem[]>();
+    for (const item of filteredItems) {
+      const bucketId = getNotificationTimeBucket(item.createdAtMs, boundaries);
+      const list = buckets.get(bucketId);
+      if (list) {
+        list.push(item);
+      } else {
+        buckets.set(bucketId, [item]);
+      }
+    }
+    return NOTIFICATION_TIME_BUCKETS.map((meta) => ({
+      ...meta,
+      items: buckets.get(meta.id) ?? [],
+    })).filter((group) => group.items.length > 0);
+  }, [filteredItems]);
+
   const validSelectedIds = useMemo(() => {
     if (selectedIds.length === 0) return [];
-    const existing = new Set(items.map((i) => i.id));
+    const existing = new Set(filteredItems.map((i) => i.id));
     return selectedIds.filter((id) => existing.has(id));
-  }, [items, selectedIds]);
+  }, [filteredItems, selectedIds]);
 
   const allSelected =
-    items.length > 0 && validSelectedIds.length === items.length;
+    filteredItems.length > 0 && validSelectedIds.length === filteredItems.length;
 
   const [isClosingOverlay, setIsClosingOverlay] = useState(false);
   const [skipEnterSlide, setSkipEnterSlide] = useState(false);
@@ -590,6 +710,7 @@ export function NotificationsProvider({
       setPanelMode('list');
       setSelectedIds([]);
       setActionMenuId(null);
+      setActiveFilter('all');
     }, 280);
   }, []);
 
@@ -600,6 +721,7 @@ export function NotificationsProvider({
     setPanelMode('list');
     setSelectedIds([]);
     setActionMenuId(null);
+    setActiveFilter('all');
   }, []);
 
   const openNotifications = useCallback(() => {
@@ -608,6 +730,7 @@ export function NotificationsProvider({
     setPanelMode('list');
     setSelectedIds([]);
     setActionMenuId(null);
+    setActiveFilter('all');
     setOpen(true);
   }, []);
 
@@ -620,6 +743,11 @@ export function NotificationsProvider({
     setActionMenuId(null);
     setOpen(true);
   }, [reopenNonce]);
+
+  useEffect(() => {
+    if (!closeNonce) return;
+    closeOverlayImmediate();
+  }, [closeNonce, closeOverlayImmediate]);
 
   const handleToggleItemRead = useCallback(
     (item: NotificationItem, e: MouseEvent) => {
@@ -667,7 +795,7 @@ export function NotificationsProvider({
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(items.map((i) => i.id));
+      setSelectedIds(filteredItems.map((i) => i.id));
     }
   };
 
@@ -716,25 +844,40 @@ export function NotificationsProvider({
         return prev;
       });
 
-      closeOverlay();
-
       if (item.profileAccountId) {
         openProfile(item.profileAccountId);
         return;
       }
-      if (item.navigateToOwnProfile || item.kind === 'star') {
-        onOpenOwnProfile?.();
+      if (item.kind === 'star') {
+        openProfile(account.id);
         return;
       }
       if (item.sourceType && item.sourceId) {
         setDetailTarget({ kind: item.sourceType, id: item.sourceId });
         return;
       }
+      if (item.navigateToOwnProfile) {
+        closeOverlayImmediate();
+        onOpenOwnProfile?.();
+        return;
+      }
       if (item.peerAccountId) {
-        onOpenDm(item.peerAccountId);
+        closeOverlayImmediate();
+        if (onOpenDmFromNotification) {
+          onOpenDmFromNotification(item.peerAccountId);
+        } else {
+          onOpenDm(item.peerAccountId);
+        }
       }
     },
-    [account.id, closeOverlay, onOpenDm, onOpenOwnProfile, openProfile]
+    [
+      account.id,
+      closeOverlayImmediate,
+      onOpenDm,
+      onOpenDmFromNotification,
+      onOpenOwnProfile,
+      openProfile,
+    ]
   );
 
   const ctxValue = useMemo(
@@ -760,7 +903,7 @@ export function NotificationsProvider({
                 : skipEnterSlide
                   ? ''
                   : 'animate-benchama-slide-right'
-            } fixed inset-0 z-[85] benchama-backdrop flex flex-col overflow-hidden`}
+            } fixed inset-0 z-[78] benchama-backdrop flex flex-col overflow-hidden`}
           >
             {/* Non-fixed header inside slide layer so enter/exit transitions never jump */}
             <header
@@ -812,7 +955,7 @@ export function NotificationsProvider({
                 <div className="pointer-events-auto flex items-center gap-2 shrink-0">
                   {!isManage ? (
                     <>
-                      {prefs.enabled && items.length > 0 && (
+                      {prefs.enabled && filteredItems.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
@@ -893,193 +1036,283 @@ export function NotificationsProvider({
                     </p>
                   </div>
                 ) : (
-                  items.map((item) => {
-                    const isSelected = validSelectedIds.includes(item.id);
-                    const isMenuOpen = actionMenuId === item.id;
-                    const badgeBg =
-                      item.kind === 'dm'
-                        ? 'bg-[#eff6ff] text-[#2563eb]'
-                        : item.kind === 'star'
-                          ? 'bg-[#fef9c3] text-[#ca8a04]'
-                          : item.kind === 'mention'
-                            ? 'bg-[#f5f3ff] text-[#7c3aed]'
-                            : item.kind === 'reaction'
-                              ? 'bg-[#fff1f2] text-[#e11d48]'
-                              : item.kind === 'warning'
-                                ? 'bg-[#fffbeb] text-[#d97706]'
-                                : 'bg-[#ecfdf5] text-[#059669]';
-
-                    return (
+                  <div className="space-y-5">
+                    {availableKinds.length > 1 && (
                       <div
-                        key={item.id}
-                        className={`benchama-card animate-benchama-card relative px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-2.5 transition-all duration-300 ease-[cubic-bezier(0.22,1.2,0.36,1)] ${
-                          isManage && isSelected
-                            ? 'ring-2 ring-[var(--app-accent)] scale-[0.99] bg-[#f8fbff]'
-                            : item.unread
-                              ? 'ring-1 ring-[#bfdbfe]'
-                              : ''
-                        }`}
+                        role="tablist"
+                        aria-label="กรองประเภทการแจ้งเตือน"
+                        className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                       >
                         <button
                           type="button"
+                          role="tab"
+                          aria-selected={effectiveFilter === 'all'}
                           onClick={() => {
-                            if (isManage) {
-                              handleToggleSelect(item.id);
-                            } else {
-                              handleSelectItem(item);
-                            }
+                            setActiveFilter('all');
+                            setSelectedIds([]);
+                            setActionMenuId(null);
                           }}
-                          className="flex-1 min-w-0 flex items-start text-left cursor-pointer active:scale-[0.985] transition-transform duration-150"
-                        >
-                          {/* Animated sliding selection checkbox */}
-                          <span
-                            aria-hidden="true"
-                            className={`overflow-hidden flex items-center shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
-                              isManage
-                                ? 'w-9 opacity-100 mr-1'
-                                : 'w-0 opacity-0 mr-0'
-                            }`}
-                          >
-                            <span
-                              className={`mt-3 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
-                                isSelected
-                                  ? 'bg-[var(--app-accent)] text-white scale-100 shadow-sm'
-                                  : 'bg-[#f1f5f9] border-2 border-[#cbd5e1] scale-95'
-                              }`}
-                            >
-                              {isSelected && (
-                                <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                              )}
-                            </span>
-                          </span>
-
-                          <div className="relative shrink-0 mt-0.5 mr-3.5">
-                            <div className="w-[48px] h-[48px] rounded-full bg-[#e8edf2] flex items-center justify-center overflow-hidden shrink-0">
-                              {item.actorAvatar ? (
-                                <img
-                                  src={item.actorAvatar}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <User className="w-5 h-5 text-[#64748b]" />
-                              )}
-                            </div>
-                            <span
-                              className={`absolute -right-0.5 -bottom-0.5 w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center ${badgeBg}`}
-                            >
-                              {item.emojiBadge ? (
-                                <span className="text-[12px] leading-none">{item.emojiBadge}</span>
-                              ) : item.kind === 'dm' ? (
-                                <MessageCircle className="w-3.5 h-3.5" />
-                              ) : item.kind === 'star' ? (
-                                <Star className="w-3.5 h-3.5" fill="currentColor" />
-                              ) : item.kind === 'mention' ? (
-                                <AtSign className="w-3.5 h-3.5" />
-                              ) : item.kind === 'reaction' ? (
-                                <SmilePlus className="w-3.5 h-3.5" />
-                              ) : item.kind === 'warning' ? (
-                                <AlertCircle className="w-3.5 h-3.5" />
-                              ) : item.kind === 'task-done' ? (
-                                <ClipboardList className="w-3.5 h-3.5" />
-                              ) : (
-                                <MessageSquare className="w-3.5 h-3.5" />
-                              )}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <p
-                                className={`text-[15px] leading-snug line-clamp-2 ${
-                                  item.unread
-                                    ? 'font-bold text-[#0f172a]'
-                                    : 'font-semibold text-[#334155]'
-                                }`}
-                              >
-                                {item.title}
-                              </p>
-                              {item.unread && !isManage && (
-                                <span
-                                  aria-label="ยังไม่อ่าน"
-                                  className="w-2.5 h-2.5 rounded-full bg-[#ef4444] shrink-0 mt-1.5"
-                                />
-                              )}
-                            </div>
-                            {item.body && (
-                              <p className="text-[13.5px] text-[#64748b] leading-snug line-clamp-2 mt-0.5">
-                                {item.body}
-                              </p>
-                            )}
-                            <p className="text-[11.5px] text-[#94a3b8] mt-1.5 tabular-nums">
-                              {formatThaiDateTimeShort(item.createdAtIso)}
-                            </p>
-                          </div>
-                        </button>
-
-                        {/* ••• per-item menu (slides out gracefully in manage mode) */}
-                        <div
-                          className={`relative shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1.2,0.36,1)] ${
-                            isManage
-                              ? 'w-0 opacity-0 scale-75 pointer-events-none overflow-hidden'
-                              : 'w-9 opacity-100 scale-100'
+                          className={`h-9 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all active:scale-95 cursor-pointer tabular-nums ${
+                            effectiveFilter === 'all'
+                              ? 'bg-[var(--app-accent)] text-white shadow-[0_4px_12px_var(--app-accent-shadow)]'
+                              : 'bg-white/85 hover:bg-white text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
                           }`}
                         >
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActionMenuId(isMenuOpen ? null : item.id);
-                            }}
-                            aria-label="ตัวเลือกการแจ้งเตือน"
-                            className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer active:scale-90 transition-all"
-                          >
-                            <MoreHorizontal className="w-5 h-5" />
-                          </button>
-
-                          {isMenuOpen && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-40"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActionMenuId(null);
-                                }}
-                              />
-                              <div
-                                role="menu"
-                                className="animate-benchama-modal origin-top-right absolute right-0 top-10 z-50 min-w-[205px] rounded-[22px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.18)] p-1.5 space-y-0.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={(e) => handleToggleItemRead(item, e)}
-                                  className="w-full h-10 px-3.5 rounded-full flex items-center gap-2.5 text-[13.5px] font-medium text-[#1e293b] hover:bg-[#f2f7ff] active:scale-[0.97] cursor-pointer transition-all whitespace-nowrap"
-                                >
-                                  <Check className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
-                                  <span>
-                                    {item.unread
-                                      ? 'ทำเครื่องหมายว่าอ่านแล้ว'
-                                      : 'ทำเครื่องหมายว่ายังไม่อ่าน'}
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={(e) => handleDeleteItem(item.id, e)}
-                                  className="w-full h-10 px-3.5 rounded-full flex items-center gap-2.5 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.97] cursor-pointer transition-all whitespace-nowrap"
-                                >
-                                  <Trash2 className="w-4 h-4 shrink-0" />
-                                  <span>ลบ</span>
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </div>
+                          ทั้งหมด {items.length}
+                        </button>
+                        {availableKinds.map((kind) => {
+                          const isActive = effectiveFilter === kind;
+                          const count = kindCounts.get(kind) ?? 0;
+                          return (
+                            <button
+                              key={kind}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => {
+                                setActiveFilter(kind);
+                                setSelectedIds([]);
+                                setActionMenuId(null);
+                              }}
+                              className={`h-9 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all active:scale-95 cursor-pointer tabular-nums ${
+                                isActive
+                                  ? 'bg-[var(--app-accent)] text-white shadow-[0_4px_12px_var(--app-accent-shadow)]'
+                                  : 'bg-white/85 hover:bg-white text-[#475569] shadow-[0_2px_8px_rgba(15,23,42,0.06)]'
+                              }`}
+                            >
+                              {NOTIFICATION_KIND_LABELS[kind]} {count}
+                            </button>
+                          );
+                        })}
                       </div>
-                    );
-                  })
+                    )}
+
+                    {groupedItems.map((group) => {
+                      const groupHasOpenMenu = group.items.some(
+                        (item) => item.id === actionMenuId
+                      );
+                      return (
+                        <section
+                          key={group.id}
+                          aria-label={group.label}
+                          className={`relative ${groupHasOpenMenu ? 'z-40' : ''}`}
+                        >
+                          <div className="flex items-center justify-between px-1 mb-2">
+                            <h2 className="text-[14.5px] font-bold text-[#1e293b] [text-shadow:0_1px_8px_rgba(255,255,255,0.85)]">
+                              {group.label}
+                            </h2>
+                            <span className="text-[12px] font-semibold text-[#5f7690] tabular-nums [text-shadow:0_1px_8px_rgba(255,255,255,0.85)]">
+                              {group.items.length} รายการ
+                            </span>
+                          </div>
+
+                          <div
+                            className={`benchama-card animate-benchama-card relative divide-y divide-slate-100 ${
+                              groupHasOpenMenu ? 'z-40' : ''
+                            }`}
+                          >
+                            {group.items.map((item, idx) => {
+                              const isFirst = idx === 0;
+                              const isLast = idx === group.items.length - 1;
+                              const isSelected = validSelectedIds.includes(item.id);
+                              const isMenuOpen = actionMenuId === item.id;
+                              const badgeBg =
+                                item.kind === 'dm'
+                                  ? 'bg-[#eff6ff] text-[#2563eb]'
+                                  : item.kind === 'star'
+                                    ? 'bg-[#fef9c3] text-[#ca8a04]'
+                                    : item.kind === 'mention'
+                                      ? 'bg-[#f5f3ff] text-[#7c3aed]'
+                                      : item.kind === 'reaction'
+                                        ? 'bg-[#fff1f2] text-[#e11d48]'
+                                        : item.kind === 'warning'
+                                          ? 'bg-[#fffbeb] text-[#d97706]'
+                                          : 'bg-[#ecfdf5] text-[#059669]';
+
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`relative px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-2.5 transition-colors duration-200 ${
+                                    isFirst ? 'rounded-t-[var(--radius-card)]' : ''
+                                  } ${
+                                    isLast ? 'rounded-b-[var(--radius-card)]' : ''
+                                  } ${isMenuOpen ? 'z-40' : ''} ${
+                                    isManage && isSelected
+                                      ? 'bg-[#eef5ff]'
+                                      : item.unread
+                                        ? 'bg-[#f5f9ff]/65 hover:bg-[#eef5ff]/80'
+                                        : 'hover:bg-slate-50/75'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isManage) {
+                                        handleToggleSelect(item.id);
+                                      } else {
+                                        handleSelectItem(item);
+                                      }
+                                    }}
+                                    className="flex-1 min-w-0 flex items-start text-left cursor-pointer active:scale-[0.985] transition-transform duration-150"
+                                  >
+                                    {/* Animated sliding selection checkbox */}
+                                    <span
+                                      aria-hidden="true"
+                                      className={`overflow-hidden flex items-center shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
+                                        isManage
+                                          ? 'w-9 opacity-100 mr-1'
+                                          : 'w-0 opacity-0 mr-0'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`mt-3 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                          isSelected
+                                            ? 'bg-[var(--app-accent)] text-white scale-100 shadow-sm'
+                                            : 'bg-[#f1f5f9] border-2 border-[#cbd5e1] scale-95'
+                                        }`}
+                                      >
+                                        {isSelected && (
+                                          <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                                        )}
+                                      </span>
+                                    </span>
+
+                                    <div className="relative shrink-0 mt-0.5 mr-3.5">
+                                      <div className="w-[48px] h-[48px] rounded-full bg-[#e8edf2] flex items-center justify-center overflow-hidden shrink-0">
+                                        {item.actorAvatar ? (
+                                          <img
+                                            src={item.actorAvatar}
+                                            alt=""
+                                            className="w-full h-full object-cover"
+                                          />
+                                        ) : (
+                                          <User className="w-5 h-5 text-[#64748b]" />
+                                        )}
+                                      </div>
+                                      <span
+                                        className={`absolute -right-0.5 -bottom-0.5 w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center ${badgeBg}`}
+                                      >
+                                        {item.emojiBadge ? (
+                                          <span className="text-[12px] leading-none">{item.emojiBadge}</span>
+                                        ) : item.kind === 'dm' ? (
+                                          <MessageCircle className="w-3.5 h-3.5" />
+                                        ) : item.kind === 'star' ? (
+                                          <Star className="w-3.5 h-3.5" fill="currentColor" />
+                                        ) : item.kind === 'mention' ? (
+                                          <AtSign className="w-3.5 h-3.5" />
+                                        ) : item.kind === 'reaction' ? (
+                                          <SmilePlus className="w-3.5 h-3.5" />
+                                        ) : item.kind === 'warning' ? (
+                                          <AlertCircle className="w-3.5 h-3.5" />
+                                        ) : item.kind === 'task-done' ? (
+                                          <ClipboardList className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <MessageSquare className="w-3.5 h-3.5" />
+                                        )}
+                                      </span>
+                                    </div>
+
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-start justify-between gap-2">
+                                        <p
+                                          className={`text-[15px] leading-snug line-clamp-2 ${
+                                            item.unread
+                                              ? 'font-bold text-[#0f172a]'
+                                              : 'font-semibold text-[#334155]'
+                                          }`}
+                                        >
+                                          {item.title}
+                                        </p>
+                                        {item.unread && !isManage && (
+                                          <span
+                                            aria-label="ยังไม่อ่าน"
+                                            className="w-2.5 h-2.5 rounded-full bg-[#ef4444] shrink-0 mt-1.5"
+                                          />
+                                        )}
+                                      </div>
+                                      {item.body && (
+                                        <p className="text-[13.5px] text-[#64748b] leading-snug line-clamp-2 mt-0.5">
+                                          {item.body}
+                                        </p>
+                                      )}
+                                      <p className="text-[11.5px] text-[#94a3b8] mt-1.5 tabular-nums">
+                                        <span className="font-semibold text-[#64748b]">
+                                          {NOTIFICATION_KIND_LABELS[item.kind]}
+                                        </span>
+                                        {' · '}
+                                        {formatThaiDateTimeShort(item.createdAtIso)}
+                                      </p>
+                                    </div>
+                                  </button>
+
+                                  {/* ••• per-item menu (slides out gracefully in manage mode) */}
+                                  <div
+                                    className={`relative shrink-0 transition-all duration-250 ease-[cubic-bezier(0.22,1.2,0.36,1)] ${
+                                      isManage
+                                        ? 'w-0 opacity-0 scale-75 pointer-events-none overflow-hidden'
+                                        : 'w-9 opacity-100 scale-100'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActionMenuId(isMenuOpen ? null : item.id);
+                                      }}
+                                      aria-label="ตัวเลือกการแจ้งเตือน"
+                                      className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer active:scale-90 transition-all"
+                                    >
+                                      <MoreHorizontal className="w-5 h-5" />
+                                    </button>
+
+                                    {isMenuOpen && (
+                                      <>
+                                        <div
+                                          className="fixed inset-0 z-40"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setActionMenuId(null);
+                                          }}
+                                        />
+                                        <div
+                                          role="menu"
+                                          className="animate-benchama-modal origin-top-right absolute right-0 top-10 z-50 min-w-[205px] rounded-[22px] bg-white border border-slate-100 shadow-[0_16px_40px_rgba(15,23,42,0.18)] p-1.5 space-y-0.5"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={(e) => handleToggleItemRead(item, e)}
+                                            className="w-full h-10 px-3.5 rounded-full flex items-center gap-2.5 text-[13.5px] font-medium text-[#1e293b] hover:bg-[#f2f7ff] active:scale-[0.97] cursor-pointer transition-all whitespace-nowrap"
+                                          >
+                                            <Check className="w-4 h-4 text-[var(--app-accent)] shrink-0" />
+                                            <span>
+                                              {item.unread
+                                                ? 'ทำเครื่องหมายว่าอ่านแล้ว'
+                                                : 'ทำเครื่องหมายว่ายังไม่อ่าน'}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={(e) => handleDeleteItem(item.id, e)}
+                                            className="w-full h-10 px-3.5 rounded-full flex items-center gap-2.5 text-[13.5px] font-medium text-[#b42318] hover:bg-[#fff1f2] active:scale-[0.97] cursor-pointer transition-all whitespace-nowrap"
+                                          >
+                                            <Trash2 className="w-4 h-4 shrink-0" />
+                                            <span>ลบ</span>
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
@@ -1096,7 +1329,7 @@ export function NotificationsProvider({
               <div className="pointer-events-auto w-full max-w-[420px] flex items-center gap-2 bg-white/95 backdrop-blur-md rounded-full p-2 shadow-[0_14px_38px_rgba(15,23,42,0.16)] ring-1 ring-white/80">
                 <button
                   type="button"
-                  disabled={!isManage || items.length === 0}
+                  disabled={!isManage || filteredItems.length === 0}
                   onClick={handleToggleSelectAll}
                   aria-label={allSelected ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}
                   title={allSelected ? 'ยกเลิกเลือกทั้งหมด' : 'เลือกทั้งหมด'}
@@ -1143,7 +1376,7 @@ export function NotificationsProvider({
           kind={detailTarget.kind}
           contentId={detailTarget.id}
           viewerAccount={account}
-          zIndexClass="z-[92]"
+          zIndexClass="z-[82]"
           onClose={() => setDetailTarget(null)}
           onOpenRelated={(kind, id) => setDetailTarget({ kind, id })}
         />

@@ -1206,6 +1206,34 @@ function sanitizeDmSharedCard(
     };
   }
 
+  if (
+    card.kind === 'news' &&
+    (card.source === 'council' || card.source === 'school' || card.source === 'pr')
+  ) {
+    const safeUrl =
+      typeof card.url === 'string' && /^https?:\/\//i.test(card.url.trim())
+        ? card.url.trim().slice(0, 500)
+        : '';
+    const safeImg =
+      typeof card.imageUrl === 'string' && /^https?:\/\//i.test(card.imageUrl.trim())
+        ? card.imageUrl.trim().slice(0, 500)
+        : null;
+    if (!safeUrl) return null;
+    return {
+      kind: 'news',
+      targetAccountId: card.targetAccountId,
+      newsId: safeStr(card.newsId, 160),
+      source: card.source,
+      sourceLabel: safeStr(card.sourceLabel, 60),
+      title: safeStr(card.title, 180),
+      summary: safeStr(card.summary, 300),
+      url: safeUrl,
+      imageUrl: safeImg,
+      dateIso: safeIso(card.dateIso),
+      isVideo: Boolean(card.isVideo),
+    };
+  }
+
   return null;
 }
 

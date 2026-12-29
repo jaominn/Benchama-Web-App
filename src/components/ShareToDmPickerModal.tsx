@@ -26,6 +26,7 @@ interface ShareToDmPickerModalProps {
   currentAccount: BenchamaAccount;
   sharedCard: DmSharedCard;
   title?: string;
+  zIndexClass?: string;
   onClose: () => void;
   onSent: (peer: BenchamaAccount) => void;
   onCopyLink?: () => void;
@@ -35,6 +36,7 @@ export function ShareToDmPickerModal({
   currentAccount,
   sharedCard,
   title = 'แชร์ไปยังข้อความ',
+  zIndexClass = 'z-[96]',
   onClose,
   onSent,
   onCopyLink,
@@ -121,7 +123,9 @@ export function ShareToDmPickerModal({
       ? buildPostShareUrl(sharedCard.postId)
       : sharedCard.kind === 'task'
         ? buildTaskShareUrl(sharedCard.taskId)
-        : null;
+        : sharedCard.kind === 'news' && /^https?:\/\//i.test(sharedCard.url)
+          ? sharedCard.url
+          : null;
 
   const handleCopyLink = async () => {
     if (!shareLinkUrl) return;
@@ -135,7 +139,7 @@ export function ShareToDmPickerModal({
   return (
     <ViewportPortal lockScroll>
       <div
-        className="fixed inset-0 z-[96] bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6"
+        className={`fixed inset-0 ${zIndexClass} bg-slate-900/42 backdrop-blur-[3px] flex items-end sm:items-center justify-center sm:p-6`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -156,7 +160,7 @@ export function ShareToDmPickerModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center cursor-pointer active:scale-95 transition-all"
+              className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#5f7690] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
             >
               <X className="w-5 h-5" strokeWidth={2.2} />
             </button>

@@ -4,14 +4,12 @@ import {
   Bookmark,
   ChevronRight,
   ClipboardList,
-  ExternalLink,
   Heart,
   MessageCircle,
   MessageSquareText,
   Trash2,
   User,
   Users,
-  X,
 } from './AppIcons';
 import { listAllAccounts, type BenchamaAccount } from '../lib/benchamaAuth';
 import { listTasks } from '../lib/benchamaData';
@@ -30,7 +28,6 @@ import {
   type DmGroupChat,
 } from '../lib/benchamaGroups';
 import {
-  isInCollection,
   listKnowledgeItems,
   listUserCollections,
   toggleCollection,
@@ -38,24 +35,13 @@ import {
   type KnowledgeItem,
 } from '../lib/benchamaKnowledge';
 import { GroupChatOverlay } from './CreateGroupPage';
+import { KnowledgeDetailPage } from './KnowledgeDetailPage';
 import { stripRichTextTags } from './RichTextTools';
 import { SharedContentDetailView } from './SharedContentDetailView';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { VerifiedBadge } from './VerifiedBadge';
-import { ViewportPortal } from './ViewportPortal';
 
 type ActivityTab = 'collections' | 'likes' | 'comments' | 'posts' | 'tasks' | 'archived';
-
-function safeUrl(url?: string): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
-  } catch {
-    // ignore invalid URL
-  }
-  return null;
-}
 
 export function AppActivityPanel({
   account,
@@ -494,91 +480,12 @@ export function AppActivityPanel({
       )}
 
       {activeKnowledge && (
-        <ViewportPortal lockScroll>
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setOpenedKnowledge(null)}
-            className="fixed inset-0 z-[105] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="benchama-card w-full max-w-[420px] p-5 space-y-3 max-h-[85dvh] overflow-y-auto"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-bold text-[var(--app-accent)] mb-0.5">
-                    {activeKnowledge.category === 'camp'
-                      ? 'ค่ายวิชาการ / กิจกรรม'
-                      : activeKnowledge.category === 'exam'
-                      ? 'สนามสอบ / ทุนการศึกษา'
-                      : 'คลังความรู้ชุมชน'}
-                  </p>
-                  <h3 className="text-[17px] font-bold text-[#1e293b] leading-snug">
-                    {activeKnowledge.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOpenedKnowledge(null)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
-                {activeKnowledge.description}
-              </p>
-              {(activeKnowledge.applyPeriod || activeKnowledge.announceDate) && (
-                <div className="rounded-2xl bg-[#f4f7fb] p-3 text-[12.5px] text-[#475569] space-y-1">
-                  {activeKnowledge.applyPeriod && <p>เปิดรับสมัคร: {activeKnowledge.applyPeriod}</p>}
-                  {activeKnowledge.announceDate && <p>ประกาศผล: {activeKnowledge.announceDate}</p>}
-                </div>
-              )}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleKnowledgeLike(activeKnowledge.id, account.id)}
-                  className={`flex-1 h-10 rounded-full text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeKnowledge.likedBy.includes(account.id)
-                      ? 'bg-rose-50 text-rose-600'
-                      : 'bg-[#f1f5f9] text-[#475569]'
-                  }`}
-                >
-                  <Heart className="w-4 h-4" />
-                  <span>{activeKnowledge.likedBy.length}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleCollection(account.id, 'knowledge', activeKnowledge.id)}
-                  className={`flex-1 h-10 rounded-full text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    isInCollection(account.id, 'knowledge', activeKnowledge.id)
-                      ? 'bg-[#eef5ff] text-[var(--app-accent)]'
-                      : 'bg-[#f1f5f9] text-[#475569]'
-                  }`}
-                >
-                  <Bookmark className="w-4 h-4" />
-                  <span>
-                    {isInCollection(account.id, 'knowledge', activeKnowledge.id)
-                      ? 'บันทึกแล้ว'
-                      : 'บันทึก'}
-                  </span>
-                </button>
-              </div>
-              {safeUrl(activeKnowledge.link) && (
-                <a
-                  href={safeUrl(activeKnowledge.link)!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="benchama-primary-btn w-full h-10 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
-                >
-                  <span>เปิดลิงก์ต้นทาง</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
-            </div>
-          </div>
-        </ViewportPortal>
+        <KnowledgeDetailPage
+          item={activeKnowledge}
+          account={account}
+          onClose={() => setOpenedKnowledge(null)}
+          onDeleted={() => setOpenedKnowledge(null)}
+        />
       )}
     </div>
   );

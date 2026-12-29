@@ -17,6 +17,9 @@ import {
   MessageSquare,
   ChevronRight,
   BookOpen,
+  ExternalLink,
+  Newspaper,
+  Play,
 } from './AppIcons';
 import {
   getSpecialSyncCode,
@@ -434,7 +437,7 @@ export function DmSharedCardBubble({
         >
           <div className="flex items-center gap-2 text-[12px] font-semibold text-[#64748b] mb-1.5">
             <MessageSquareText className="w-3.5 h-3.5 shrink-0 opacity-70" />
-            <span>โพสต์พูดคุย</span>
+            <span>โพสต์</span>
           </div>
           <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#475569]">
             <Trash2 className="w-4 h-4 shrink-0 text-[#94a3b8]" />
@@ -462,7 +465,7 @@ export function DmSharedCardBubble({
         <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#1d4ed8] mb-2.5">
           <span className="inline-flex items-center gap-1.5">
             <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
-            <span>โพสต์พูดคุย</span>
+            <span>โพสต์</span>
           </span>
           {onOpenPost && (
             <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2563eb]">
@@ -620,13 +623,64 @@ export function DmSharedCardBubble({
     );
   }
 
+  if (card.kind === 'news') {
+    const safeUrl = /^https?:\/\//i.test(card.url) ? card.url : '#';
+    const safeImg =
+      card.imageUrl && /^https?:\/\//i.test(card.imageUrl) ? card.imageUrl : null;
+    return (
+      <a
+        href={safeUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group block w-[264px] sm:w-[290px] max-w-[82vw] text-left rounded-[22px] border border-[#bfdbfe] bg-white overflow-hidden shadow-[0_8px_22px_rgba(34,102,184,0.1)] hover:scale-[1.01] active:scale-[0.985] transition-transform cursor-pointer no-underline"
+      >
+        {safeImg && (
+          <div className="relative w-full aspect-[16/9] bg-[#eef2f6] overflow-hidden">
+            <img
+              src={safeImg}
+              alt={card.title}
+              className="w-full h-full object-cover object-center"
+            />
+            {card.isVideo && (
+              <div className="absolute inset-0 bg-black/15 flex items-center justify-center">
+                <span className="w-10 h-10 rounded-full bg-black/55 backdrop-blur-sm text-white flex items-center justify-center">
+                  <Play className="w-4.5 h-4.5 ml-0.5" />
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="p-3.5 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#1d4ed8]">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <Newspaper className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{card.sourceLabel || 'ข่าวสาร'}</span>
+            </span>
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2563eb] shrink-0">
+              <span>{card.isVideo ? 'ดูวิดีโอ' : 'อ่านข่าว'}</span>
+              <ExternalLink className="w-3 h-3" />
+            </span>
+          </div>
+          <p className="text-[14px] font-bold text-[#1e293b] leading-snug line-clamp-2">
+            {card.title}
+          </p>
+          {card.summary && card.summary.trim() !== card.title.trim() && (
+            <p className="text-[12.5px] text-[#475569] leading-snug line-clamp-2">
+              {card.summary}
+            </p>
+          )}
+        </div>
+      </a>
+    );
+  }
+
   if (card.kind === 'mention') {
     const label =
       card.sourceType === 'task'
         ? 'งาน'
         : card.sourceType === 'comment'
           ? 'ความคิดเห็น'
-          : 'โพสต์พูดคุย';
+          : 'โพสต์';
     const senderName = liveAccount?.profile.displayName || card.displayName || card.handle;
     return (
       <button
@@ -801,7 +855,7 @@ export function DmInboxCardPreview({
       <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#eff6ff] border border-[#bfdbfe] px-2 py-1 text-[12px]">
         <MessageSquareText className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
         <span className={`truncate ${unread ? 'font-semibold text-[#1e3a8a]' : 'text-[#1e40af]'}`}>
-          {prefix}โพสต์: {card.text || 'โพสต์พูดคุย'}
+          {prefix}โพสต์: {card.text || 'โพสต์'}
         </span>
       </div>
     );
@@ -824,6 +878,17 @@ export function DmInboxCardPreview({
         <AtSign className="w-3.5 h-3.5 text-[#7c3aed] shrink-0" />
         <span className={`truncate ${unread ? 'font-semibold text-[#4c1d95]' : 'text-[#5b21b6]'}`}>
           แท็กคุณ: {card.excerpt}
+        </span>
+      </div>
+    );
+  }
+
+  if (card.kind === 'news') {
+    return (
+      <div className="mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl bg-[#eff6ff] border border-[#bfdbfe] px-2 py-1 text-[12px]">
+        <Newspaper className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+        <span className={`truncate ${unread ? 'font-semibold text-[#1e3a8a]' : 'text-[#1e40af]'}`}>
+          {prefix}ข่าว: {card.title}
         </span>
       </div>
     );

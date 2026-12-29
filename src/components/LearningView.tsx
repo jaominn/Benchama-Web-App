@@ -30,6 +30,7 @@ import {
   type KnowledgeSubType,
   type OrgSector,
 } from '../lib/benchamaKnowledge';
+import { KnowledgeDetailPage } from './KnowledgeDetailPage';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { UnifiedKnowledgeCard } from './UnifiedFeedCards';
@@ -71,6 +72,7 @@ export function LearningView({
   const [uploadingImages, setUploadingImages] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
+  const [selectedItem, setSelectedItem] = useState<KnowledgeItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -360,6 +362,7 @@ export function LearningView({
                     liked={liked}
                     saved={saved}
                     canDelete={canDelete}
+                    onOpenDetail={() => setSelectedItem(item)}
                     onOpenProfile={(target) => openProfile(target)}
                     onToggleLike={() => toggleKnowledgeLike(item.id, account.id)}
                     onToggleSave={() => toggleCollection(account.id, 'knowledge', item.id)}
@@ -388,9 +391,9 @@ export function LearningView({
               id="learning-composer-form"
               onSubmit={handleSubmit}
               onClick={(e) => e.stopPropagation()}
-              className="benchama-card animate-benchama-modal my-auto w-full max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:p-6 space-y-3"
+              className="benchama-card animate-benchama-modal my-auto w-full max-w-[440px] max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-2 pb-1">
+              <div className="shrink-0 flex items-center justify-between gap-2 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 bg-white relative z-10">
                 <button
                   type="button"
                   onClick={() => setComposerOpen(false)}
@@ -417,6 +420,16 @@ export function LearningView({
                   โพสต์
                 </button>
               </div>
+
+              <div
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 pt-3 pb-6 space-y-3"
+                style={{
+                  WebkitMaskImage:
+                    'linear-gradient(to bottom, transparent 0px, #000 18px, #000 calc(100% - 18px), transparent 100%)',
+                  maskImage:
+                    'linear-gradient(to bottom, transparent 0px, #000 18px, #000 calc(100% - 18px), transparent 100%)',
+                }}
+              >
 
               {tab === 'community' && (
                 <div className="grid grid-cols-2 gap-2">
@@ -563,6 +576,7 @@ export function LearningView({
                   </div>
                 )}
               </div>
+              </div>
             </form>
           </div>
         )}
@@ -638,6 +652,17 @@ export function LearningView({
               </div>
             )}
           </div>
+        )}
+        {selectedItem && (
+          <KnowledgeDetailPage
+            item={selectedItem}
+            account={account}
+            onClose={() => setSelectedItem(null)}
+            onDeleted={() => {
+              setSelectedItem(null);
+              setVersion((v) => v + 1);
+            }}
+          />
         )}
       </div>
     </ViewportPortal>

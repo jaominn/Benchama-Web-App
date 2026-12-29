@@ -135,6 +135,20 @@ export interface DmMentionCard {
   excerpt: string;
 }
 
+export interface DmNewsCard {
+  kind: 'news';
+  targetAccountId: string;
+  newsId: string;
+  source: 'council' | 'school' | 'pr';
+  sourceLabel: string;
+  title: string;
+  summary: string;
+  url: string;
+  imageUrl: string | null;
+  dateIso: string;
+  isVideo: boolean;
+}
+
 export type DmSharedCard =
   | DmAttendanceCard
   | DmProfileCard
@@ -142,7 +156,8 @@ export type DmSharedCard =
   | DmStarsCard
   | DmPostCard
   | DmTaskCard
-  | DmMentionCard;
+  | DmMentionCard
+  | DmNewsCard;
 
 export type DmSendStatus = 'sending' | 'sent' | 'failed';
 
@@ -1438,7 +1453,7 @@ export function getDmPreviewText(msg: DirectMessage): string {
         : `${c.kindLabel}: ${c.subject}`;
     }
     if (c.kind === 'post') {
-      return `แชร์โพสต์: ${c.text.slice(0, 60) || 'โพสต์พูดคุย'}`;
+      return `แชร์โพสต์: ${c.text.slice(0, 60) || 'โพสต์'}`;
     }
     if (c.kind === 'task') {
       return `แชร์งาน: ${c.title || 'รายการงาน'}`;
@@ -1449,8 +1464,11 @@ export function getDmPreviewText(msg: DirectMessage): string {
           ? 'งาน'
           : c.sourceType === 'comment'
             ? 'ความคิดเห็น'
-            : 'โพสต์พูดคุย';
+            : 'โพสต์';
       return `แท็กคุณใน${label}: ${c.excerpt.slice(0, 50)}`;
+    }
+    if (c.kind === 'news') {
+      return `แชร์ข่าว: ${c.title.slice(0, 60) || c.sourceLabel}`;
     }
   }
   if (msg.text.trim()) return msg.text.trim();

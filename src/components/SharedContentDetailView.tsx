@@ -586,7 +586,7 @@ export function SharedContentDetailView({
   };
 
   const isMissing = (kind === 'post' && !post) || (kind === 'task' && !task);
-  const headerTitle = kind === 'post' ? 'โพสต์พูดคุย' : 'รายละเอียดงาน';
+  const headerTitle = kind === 'post' ? 'โพสต์' : 'รายละเอียดงาน';
 
   const mainContent = (
     <main
@@ -1790,9 +1790,9 @@ export function SharedContentDetailView({
                   type="button"
                   onClick={() => setShowCommentTaskPicker(false)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] cursor-pointer"
+                  className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] shrink-0 cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
               {tasks.length === 0 ? (
@@ -1864,7 +1864,7 @@ export function SharedContentDetailView({
                   id="detail-edit-post-title"
                   className="text-[17px] sm:text-[18px] font-bold text-[#313538] truncate text-center flex-1"
                 >
-                  แก้ไขโพสต์พูดคุย
+                  แก้ไขโพสต์
                 </h2>
                 <button
                   type="submit"

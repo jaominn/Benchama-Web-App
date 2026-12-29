@@ -12,14 +12,11 @@ import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
-  Heart,
   ImagePlus,
   MoreHorizontal,
   Newspaper,
   Play,
   Sparkles,
-  Trash2,
   User,
   Users,
   X,
@@ -37,7 +34,6 @@ import {
 } from '../lib/benchamaAuth';
 import {
   deleteTask,
-  formatThaiDateTimeShort,
   incrementTaskShareCount,
   isTaskVisibleToRoom,
   listTasks,
@@ -72,7 +68,6 @@ import {
   getRecentNews,
   NEWS_SOURCE_LABELS,
   NEWS_SOURCE_TITLES,
-  SOCIAL_LINKS,
   type NewsItem,
   type NewsSource,
 } from '../lib/benchamaNews';
@@ -83,15 +78,14 @@ import {
   unfollowUser,
 } from '../lib/benchamaSocial';
 import { FixedHeaderFadeScrim, setScrollMaskOverride } from './FixedHeaderFadeScrim';
+import { KnowledgeDetailPage } from './KnowledgeDetailPage';
 import { LearningView } from './LearningView';
 import {
   FeaturedNewsPreviewCard,
   formatVideoDuration,
-  NewsEngagementBar,
+  NewsArticlePage,
   NewsImage,
-  NewsMediaCarousel,
   NewsModal,
-  safeExternalNewsUrl,
   useLiveNews,
 } from './NewsView';
 import { useProfilePreview } from './ProfilePreviewContext';
@@ -1665,92 +1659,15 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
         <NewsModal source={openNewsSource} onClose={() => setOpenNewsSource(null)} />
       )}
       {openedNewsItem && (
-        <ViewportPortal lockScroll>
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setOpenedNewsItem(null)}
-            className="fixed inset-0 z-[106] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="benchama-card animate-benchama-modal w-full max-w-[440px] max-h-[85dvh] flex flex-col overflow-hidden"
-            >
-              {/* Fixed header with bordered close button */}
-              <div className="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100 bg-white flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[11.5px] font-bold text-[var(--app-accent)] mb-0.5">
-                    {NEWS_SOURCE_TITLES[openedNewsItem.source]}
-                  </p>
-                  <h3 className="text-[16.5px] font-bold text-[#1e293b] leading-snug">
-                    {openedNewsItem.title}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOpenedNewsItem(null)}
-                  aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full bg-white border border-slate-200/90 shadow-[0_1px_4px_rgba(15,23,42,0.06)] flex items-center justify-center text-[#475569] hover:bg-slate-50 hover:text-[#1e293b] hover:border-slate-300 transition cursor-pointer shrink-0 benchama-press"
-                >
-                  <X className="w-4.5 h-4.5" strokeWidth={2.2} />
-                </button>
-              </div>
-
-              {/* Scrollable body */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3">
-                <NewsMediaCarousel
-                  item={openedNewsItem}
-                  href={safeExternalNewsUrl(
-                    openedNewsItem.url,
-                    SOCIAL_LINKS[openedNewsItem.source].facebook
-                  )}
-                  maxHeightClass="max-h-[340px]"
-                  roundedClass="rounded-2xl"
-                />
-                {!openedNewsItem.isPhotoOnly && (
-                  <p className="text-[12px] text-[#64748b]">
-                    เผยแพร่เมื่อ {formatThaiDateTimeShort(openedNewsItem.dateIso)}
-                  </p>
-                )}
-                <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
-                  {openedNewsItem.summary}
-                </p>
-                <NewsEngagementBar item={openedNewsItem} />
-              </div>
-
-              {/* Fixed bottom action layer */}
-              <div className="shrink-0 px-5 pt-3 pb-4 border-t border-slate-100 bg-white flex flex-col sm:flex-row gap-2">
-                <a
-                  href={safeExternalNewsUrl(
-                    openedNewsItem.url,
-                    SOCIAL_LINKS[openedNewsItem.source].facebook
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="benchama-primary-btn flex-1 h-10 px-4 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
-                >
-                  <span>
-                    {openedNewsItem.attachmentType === 'video'
-                      ? 'เปิดดูวิดีโอบน Facebook'
-                      : 'เปิดโพสต์ต้นทางบน Facebook'}
-                  </span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const src = openedNewsItem.source;
-                    setOpenedNewsItem(null);
-                    setOpenNewsSource(src);
-                  }}
-                  className="h-10 px-4 rounded-full bg-[#eef5ff] hover:bg-[#dfeaff] text-[var(--app-accent)] text-[13px] font-bold cursor-pointer benchama-press shrink-0"
-                >
-                  ดูข่าวเพจนี้ทั้งหมด
-                </button>
-              </div>
-            </div>
-          </div>
-        </ViewportPortal>
+        <NewsArticlePage
+          item={openedNewsItem}
+          account={account}
+          onClose={() => setOpenedNewsItem(null)}
+          onOpenSource={(src) => {
+            setOpenedNewsItem(null);
+            setOpenNewsSource(src);
+          }}
+        />
       )}
       {showAllOfficialModal && (
         <ViewportPortal lockScroll>
@@ -1778,9 +1695,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                   type="button"
                   onClick={() => setShowAllOfficialModal(false)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
                 >
-                  <X className="w-4.5 h-4.5" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
@@ -1838,125 +1755,34 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
         />
       )}
       {activeKnowledge && (
-        <ViewportPortal lockScroll>
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setOpenedKnowledge(null)}
-            className="fixed inset-0 z-[105] bg-slate-900/45 backdrop-blur-[3px] flex items-center justify-center p-5"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="benchama-card w-full max-w-[420px] p-5 space-y-3 max-h-[85dvh] overflow-y-auto"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-bold text-[var(--app-accent)] mb-0.5">
-                    {activeKnowledge.category === 'camp'
-                      ? 'คลังค่าย'
-                      : activeKnowledge.category === 'exam'
-                      ? 'คลังข้อสอบ'
-                      : 'คลังความรู้ชุมชน'}
-                  </p>
-                  <h3 className="text-[17px] font-bold text-[#1e293b] leading-snug">
-                    {activeKnowledge.title}
-                  </h3>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {(account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
-                    account.username.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
-                    activeKnowledge.authorAccountId === account.id) && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        deleteKnowledgeItem(activeKnowledge.id);
-                        setOpenedKnowledge(null);
-                        setVersion((v) => v + 1);
-                      }}
-                      aria-label="ลบรายการ"
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setOpenedKnowledge(null)}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <p className="text-[14px] text-[#334155] leading-relaxed whitespace-pre-line">
-                {activeKnowledge.description}
-              </p>
-              {(activeKnowledge.applyPeriod || activeKnowledge.announceDate) && (
-                <div className="rounded-2xl bg-[#f4f7fb] p-3 text-[12.5px] text-[#475569] space-y-1">
-                  {activeKnowledge.applyPeriod && <p>เปิดรับสมัคร: {activeKnowledge.applyPeriod}</p>}
-                  {activeKnowledge.announceDate && <p>ประกาศผล: {activeKnowledge.announceDate}</p>}
-                </div>
-              )}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleKnowledgeLike(activeKnowledge.id, account.id)}
-                  className={`flex-1 h-10 rounded-full text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeKnowledge.likedBy.includes(account.id)
-                      ? 'bg-rose-50 text-rose-600'
-                      : 'bg-[#f1f5f9] text-[#475569]'
-                  }`}
-                >
-                  <Heart className="w-4 h-4" />
-                  <span>{activeKnowledge.likedBy.length}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleCollection(account.id, 'knowledge', activeKnowledge.id)}
-                  className={`flex-1 h-10 rounded-full text-[13px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                    isInCollection(account.id, 'knowledge', activeKnowledge.id)
-                      ? 'bg-[#eef5ff] text-[var(--app-accent)]'
-                      : 'bg-[#f1f5f9] text-[#475569]'
-                  }`}
-                >
-                  <Bookmark className="w-4 h-4" />
-                  <span>
-                    {isInCollection(account.id, 'knowledge', activeKnowledge.id)
-                      ? 'บันทึกแล้ว'
-                      : 'บันทึก'}
-                  </span>
-                </button>
-              </div>
-              {safeExternalNewsUrl(activeKnowledge.link, '') && (
-                <a
-                  href={safeExternalNewsUrl(activeKnowledge.link, '')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="benchama-primary-btn w-full h-10 text-[13.5px] font-bold flex items-center justify-center gap-1.5"
-                >
-                  <span>เปิดลิงก์ต้นทาง</span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
-            </div>
-          </div>
-        </ViewportPortal>
+        <KnowledgeDetailPage
+          item={activeKnowledge}
+          account={account}
+          onClose={() => setOpenedKnowledge(null)}
+          onDeleted={() => {
+            setOpenedKnowledge(null);
+            setVersion((v) => v + 1);
+          }}
+        />
       )}
       {shareState && (
         <ShareToDmPickerModal
           currentAccount={account}
           sharedCard={shareState.card}
-          title={shareState.kind === 'post' ? 'แชร์โพสต์ไปยังข้อความ' : 'แชร์งานไปยังข้อความ'}
+          title={
+            shareState.kind === 'post'
+              ? 'แชร์โพสต์ไปยังข้อความ'
+              : 'แชร์งานไปยังข้อความ'
+          }
           onClose={() => setShareState(null)}
           onSent={() => {
             if (shareState.kind === 'post') {
               incrementPostShareCount(shareState.id);
+              setVersion((v) => v + 1);
             } else {
               incrementTaskShareCount(shareState.id);
+              setVersion((v) => v + 1);
             }
-            setVersion((v) => v + 1);
           }}
         />
       )}

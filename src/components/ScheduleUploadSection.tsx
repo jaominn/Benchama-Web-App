@@ -396,7 +396,7 @@ export function ScheduleUploadSection({
               type="button"
               onClick={onCloseModal}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -648,7 +648,7 @@ export function ScheduleUploadSection({
               type="button"
               onClick={onCloseModal}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1341,7 +1341,7 @@ export function ClassEntryEditModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-[44px] h-[44px] rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer active:scale-95"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer active:scale-95"
             >
               <X className="w-5 h-5" strokeWidth={2.2} />
             </button>

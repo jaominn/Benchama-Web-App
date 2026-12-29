@@ -3102,7 +3102,7 @@ export function BenchamaIdTab({
                     type="button"
                     onClick={() => setShowUnlockModal(false)}
                     aria-label="ปิดหน้าต่าง"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -3263,7 +3263,7 @@ export function BenchamaIdTab({
                       type="button"
                       onClick={() => setEditingCoverSide(null)}
                       aria-label="ปิดหน้าต่าง"
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer"
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3358,7 +3358,7 @@ export function BenchamaIdTab({
                     type="button"
                     onClick={() => setShowDeleteConfirm(false)}
                     aria-label="ปิดหน้าต่าง"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -3702,9 +3702,9 @@ export function BenchamaIdTab({
                   type="button"
                   onClick={() => setActiveWarningModal(null)}
                   aria-label="ปิด"
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 shrink-0 cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
               <div className="rounded-2xl bg-[#fff1f2] p-3.5 text-[14px] text-[#881337] whitespace-pre-wrap">

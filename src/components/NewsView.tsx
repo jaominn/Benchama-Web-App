@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,8 +9,10 @@ import {
   Newspaper,
   Play,
   RotateCw,
+  Send,
   Share2,
 } from './AppIcons';
+import { getSessionAccount, type BenchamaAccount } from '../lib/benchamaAuth';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
@@ -29,6 +31,7 @@ import {
   type NewsItem,
   type NewsSource,
 } from '../lib/benchamaNews';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { NewsCardSkeletonList, NewsHeroSkeleton } from './Skeleton';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -271,35 +274,17 @@ export function NewsMediaCarousel({
       ? item.albumPhotoCount
       : images.length;
 
-  const goPrev = (e?: React.MouseEvent) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    setActiveIndex((prev) => (prev - 1 + images.length) % images.length);
-  };
-
-  const goNext = (e?: React.MouseEvent) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    setActiveIndex((prev) => (prev + 1) % images.length);
-  };
-
-  const handleTouchStart = (e: React.TouchEvent) => {
+  const beginDrag = (clientX: number, clientY: number) => {
     if (!isMulti) return;
-    const t = e.touches[0];
-    dragStartRef.current = { x: t.clientX, y: t.clientY, locked: null };
+    dragStartRef.current = { x: clientX, y: clientY, locked: null };
     didSwipeRef.current = false;
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
+  const moveDrag = (clientX: number, clientY: number) => {
     const start = dragStartRef.current;
     if (!start) return;
-    const t = e.touches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
+    const dx = clientX - start.x;
+    const dy = clientY - start.y;
     if (!start.locked) {
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
         start.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
@@ -314,7 +299,7 @@ export function NewsMediaCarousel({
     }
   };
 
-  const handleTouchEnd = () => {
+  const endDrag = () => {
     const start = dragStartRef.current;
     dragStartRef.current = null;
     if (!start || start.locked !== 'x') {
@@ -332,13 +317,35 @@ export function NewsMediaCarousel({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div
-        className={`relative w-full overflow-hidden bg-slate-100 select-none ${isMulti ? 'touch-pan-y' : ''} ${roundedClass}`}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        className={`relative w-full overflow-hidden bg-slate-100 select-none ${isMulti ? 'touch-pan-y cursor-grab active:cursor-grabbing' : ''} ${roundedClass}`}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          if (t) beginDrag(t.clientX, t.clientY);
+        }}
+        onTouchMove={(e) => {
+          const t = e.touches[0];
+          if (t) moveDrag(t.clientX, t.clientY);
+        }}
+        onTouchEnd={endDrag}
+        onTouchCancel={endDrag}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0 || !isMulti) return;
+          beginDrag(e.clientX, e.clientY);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'mouse' || !dragStartRef.current) return;
+          moveDrag(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          endDrag();
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          endDrag();
+        }}
       >
         <a
           href={href}
@@ -387,14 +394,14 @@ export function NewsMediaCarousel({
         </a>
 
         {isVideo && (
-          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
+          <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/62 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
             <Play className="w-3 h-3" />
             <span>{durationLabel ?? 'วิดีโอ'}</span>
           </div>
         )}
 
         {!isVideo && isMulti && (
-          <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
+          <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/62 backdrop-blur-md text-white text-[11px] font-bold inline-flex items-center gap-1 tabular-nums pointer-events-none">
             <ImagePlus className="w-3 h-3" />
             <span>
               {safeIndex + 1}/{images.length}
@@ -403,26 +410,6 @@ export function NewsMediaCarousel({
           </div>
         )}
 
-        {isMulti && (
-          <>
-            <button
-              type="button"
-              onClick={goPrev}
-              aria-label="รูปก่อนหน้า"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white backdrop-blur-md shadow-[0_4px_12px_rgba(15,23,42,0.18)] text-[#1e293b] flex items-center justify-center cursor-pointer active:scale-95 transition"
-            >
-              <ChevronLeft className="w-5 h-5" strokeWidth={2.3} />
-            </button>
-            <button
-              type="button"
-              onClick={goNext}
-              aria-label="รูปถัดไป"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white backdrop-blur-md shadow-[0_4px_12px_rgba(15,23,42,0.18)] text-[#1e293b] flex items-center justify-center cursor-pointer active:scale-95 transition"
-            >
-              <ChevronRight className="w-5 h-5" strokeWidth={2.3} />
-            </button>
-          </>
-        )}
       </div>
 
       {isMulti && (
@@ -456,11 +443,18 @@ export function NewsMediaCarousel({
 export function NewsArticlePage({
   item,
   onClose,
+  account,
+  onOpenSource,
 }: {
   item: NewsItem;
   onClose: () => void;
+  account?: BenchamaAccount;
+  onOpenSource?: (source: NewsSource) => void;
 }) {
   const { isClosing, triggerClose } = useAnimatedClose(onClose);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedFallback, setCopiedFallback] = useState(false);
+  const activeAccount = account ?? getSessionAccount();
   const sourceTitle = NEWS_SOURCE_TITLES[item.source];
   const targetUrl = safeExternalNewsUrl(item.url, SOCIAL_LINKS[item.source].facebook);
   const imgs = getNewsImages(item);
@@ -468,6 +462,19 @@ export function NewsArticlePage({
   const durationLabel = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
   const totalPhotos = Math.max(imgs.length, item.albumPhotoCount ?? 0);
   const isAlbum = !isVideo && (totalPhotos > 1 || item.attachmentType === 'album');
+
+  const handleShareClick = () => {
+    if (activeAccount) {
+      setShareOpen(true);
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(targetUrl).then(() => {
+        setCopiedFallback(true);
+        window.setTimeout(() => setCopiedFallback(false), 1800);
+      });
+    }
+  };
 
   return (
     <ViewportPortal lockScroll>
@@ -514,8 +521,8 @@ export function NewsArticlePage({
         </header>
 
         <div
-          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-20 benchama-edge-fade-y"
-          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4rem)' }}
+          className="flex-1 overflow-y-auto px-4 sm:px-6 pt-6 benchama-edge-fade-y"
+          style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 9.5rem)' }}
         >
           <article className="max-w-[720px] mx-auto benchama-card overflow-hidden animate-benchama-card">
             <NewsMediaCarousel
@@ -552,24 +559,75 @@ export function NewsArticlePage({
               </p>
 
               <NewsEngagementBar item={item} className="pt-1" />
-
-              <div className="pt-2">
-                <a
-                  href={targetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="benchama-primary-btn w-full h-[48px] text-[14.5px] font-bold flex items-center justify-center gap-2"
-                >
-                  <span>
-                    {isVideo ? 'เปิดดูวิดีโอบน Facebook' : 'เปิดดูโพสต์ต้นทางบน Facebook'}
-                  </span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </div>
             </div>
           </article>
         </div>
+
+        {/* Fixed floating bottom action buttons (no outer frame) */}
+        <div
+          className="fixed inset-x-0 bottom-0 z-20 px-4 sm:px-6 pt-6 pointer-events-none"
+          style={{
+            paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.9rem)',
+            background:
+              'linear-gradient(to top, rgba(242,248,255,0.94) 48%, rgba(242,248,255,0.62) 78%, rgba(242,248,255,0) 100%)',
+          }}
+        >
+          <div className="max-w-[720px] mx-auto pointer-events-auto grid grid-cols-2 sm:flex sm:items-center gap-2.5">
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="col-span-2 sm:order-3 sm:flex-1 benchama-primary-btn h-[46px] px-5 text-[14.5px] font-bold inline-flex items-center justify-center gap-2 no-underline shadow-[0_8px_22px_var(--app-accent-shadow)] active:scale-[0.98] transition-transform whitespace-nowrap"
+            >
+              <span>{isVideo ? 'ดูวิดีโอบน Facebook' : 'ดูบน Facebook'}</span>
+              <ExternalLink className="w-4 h-4 shrink-0" />
+            </a>
+
+            <button
+              type="button"
+              onClick={handleShareClick}
+              className={`${onOpenSource ? 'col-span-1' : 'col-span-2'} sm:order-1 sm:flex-none h-[44px] sm:h-[46px] px-4 rounded-full bg-white/95 hover:bg-white backdrop-blur-md text-[var(--app-accent)] text-[13.5px] font-bold shadow-[0_4px_16px_rgba(15,23,42,0.1)] inline-flex items-center justify-center gap-1.5 cursor-pointer benchama-press whitespace-nowrap`}
+            >
+              <Send className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <span>{copiedFallback ? 'คัดลอกลิงก์แล้ว' : 'แชร์ไปยังแชต'}</span>
+            </button>
+
+            {onOpenSource && (
+              <button
+                type="button"
+                onClick={() => onOpenSource(item.source)}
+                className="col-span-1 sm:order-2 sm:flex-none h-[44px] sm:h-[46px] px-4 rounded-full bg-white/95 hover:bg-white backdrop-blur-md text-[#1e293b] text-[13.5px] font-bold shadow-[0_4px_16px_rgba(15,23,42,0.1)] inline-flex items-center justify-center gap-1.5 cursor-pointer benchama-press whitespace-nowrap"
+              >
+                <Newspaper className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                <span>ดูข่าวทั้งหมด</span>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
+
+      {shareOpen && activeAccount && (
+        <ShareToDmPickerModal
+          currentAccount={activeAccount}
+          zIndexClass="z-[112]"
+          title="แชร์ข่าวไปยังข้อความ"
+          sharedCard={{
+            kind: 'news',
+            targetAccountId: activeAccount.id,
+            newsId: item.id,
+            source: item.source,
+            sourceLabel: sourceTitle,
+            title: item.title,
+            summary: item.summary || '',
+            url: targetUrl,
+            imageUrl: imgs[0] ?? null,
+            dateIso: item.dateIso,
+            isVideo,
+          }}
+          onClose={() => setShareOpen(false)}
+          onSent={() => {}}
+        />
+      )}
     </ViewportPortal>
   );
 }
@@ -627,8 +685,111 @@ function NewsUnavailableEmblem({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function NewsPreviewSlideContent({
+  item,
+}: {
+  item: NewsItem;
+}) {
+  const sourceLabel = NEWS_SOURCE_LABELS[item.source];
+  const images = getNewsImages(item);
+  const isVideo = item.attachmentType === 'video';
+  const videoDuration = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
+  const photoCount = Math.max(images.length, item.albumPhotoCount ?? 0);
+  const isAlbum = !isVideo && (photoCount > 1 || item.attachmentType === 'album');
+  const parsedDate = new Date(item.dateIso);
+  const dateLabel =
+    !item.isPhotoOnly && !Number.isNaN(parsedDate.getTime())
+      ? `${parsedDate.getFullYear()}.${String(parsedDate.getMonth() + 1).padStart(2, '0')}.${String(parsedDate.getDate()).padStart(2, '0')}`
+      : null;
+
+  const trimmedSummary = item.summary?.trim() || '';
+  const showSummary = trimmedSummary.length > 0 && trimmedSummary !== item.title.trim();
+
+  const sourceBadgeClass =
+    item.source === 'pr'
+      ? 'text-[#059669]'
+      : item.source === 'council'
+        ? 'text-[#b45309]'
+        : 'text-[var(--app-accent)]';
+
+  const noImageToneGradient =
+    item.source === 'pr'
+      ? 'from-[#ecfdf5] via-[#f4fbf8] to-white'
+      : item.source === 'council'
+        ? 'from-[#fefce8] via-[#fffdf2] to-white'
+        : 'from-[#eef5ff] via-[#f6faff] to-white';
+
+  return (
+    <div className="relative w-full h-full flex flex-col justify-end overflow-hidden bg-white">
+      {/* Full-bleed background photo layer */}
+      <div className="absolute inset-0 bg-[#eef2f6]">
+        {images[0] ? (
+          <NewsImage
+            src={images[0]}
+            alt={item.title}
+            className="w-full h-full object-cover object-center block pointer-events-none"
+          />
+        ) : (
+          <div
+            className={`w-full h-full bg-gradient-to-br ${noImageToneGradient} flex items-center justify-center pb-28 text-[#94a3b8]/70`}
+          >
+            <Newspaper className="w-11 h-11" />
+          </div>
+        )}
+
+        {isVideo && (
+          <div className="absolute inset-0 pb-24 flex items-center justify-center bg-black/12 pointer-events-none">
+            <span className="w-12 h-12 rounded-full bg-black/52 backdrop-blur-md text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] flex items-center justify-center">
+              <Play className="w-5 h-5 ml-0.5" />
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Floating capsule source badge */}
+      <span
+        className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.14)] text-[11px] font-bold leading-none inline-flex items-center max-w-[calc(100%-1.5rem)] truncate ${sourceBadgeClass}`}
+      >
+        {sourceLabel}
+      </span>
+
+      {/* Silk-smooth optical white gradient (seamless overlap with card base) */}
+      <div className="relative z-10 pt-24 px-5 pb-3 -mb-px benchama-smooth-white-fade">
+        <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-1 overflow-hidden">
+          {(dateLabel || isVideo || isAlbum) && (
+            <p className="text-[11.5px] font-medium text-[#64748b] truncate shrink-0 leading-[1.35]">
+              {dateLabel && <span>{dateLabel}</span>}
+              {isVideo && (
+                <span>
+                  {dateLabel ? ' · ' : ''}วิดีโอ{videoDuration ? ` ${videoDuration}` : ''}
+                </span>
+              )}
+              {isAlbum && (
+                <span>
+                  {dateLabel || isVideo ? ' · ' : ''}{photoCount} รูป
+                </span>
+              )}
+            </p>
+          )}
+
+          <h3 className="text-[15.5px] sm:text-[16.5px] font-bold text-[#14202c] leading-[1.35] line-clamp-2 shrink-0">
+            {item.title}
+          </h3>
+
+          {showSummary && (
+            <p className="text-[13px] sm:text-[13.5px] text-[#475569] leading-[1.42] line-clamp-2">
+              {trimmedSummary}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Large animated news preview card shared across both Home and Explore screens.
+ * Outer card stays firmly anchored while slides use a smooth iOS-style depth-slide pager.
  */
 export function FeaturedNewsPreviewCard({
   onOpenSource,
@@ -642,50 +803,138 @@ export function FeaturedNewsPreviewCard({
   const { loading, refresh } = useLiveNews();
   const items = getPreviewCarouselNews();
   const [index, setIndex] = useState(0);
-  const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [detailItem, setDetailItem] = useState<NewsItem | null>(null);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; y: number; locked: 'x' | 'y' | null } | null>(null);
+  const [isHovered, setIsHovered] = useState(false);
+  const [transition, setTransition] = useState<{
+    from: number;
+    to: number;
+    dir: 'next' | 'prev';
+    kind: 'commit' | 'cancel';
+    running: boolean;
+    startOffsetPx: number;
+  } | null>(null);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const dragStartRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    locked: 'x' | 'y' | null;
+    width: number;
+  } | null>(null);
   const didSwipeRef = useRef(false);
+  const animTimerRef = useRef<number | null>(null);
+  const animRafRef = useRef<number | null>(null);
+  const count = items.length;
+  const currentIdx = count > 0 ? ((index % count) + count) % count : 0;
 
   useEffect(() => {
-    if (items.length <= 1 || isDragging) return;
-    const timer = window.setInterval(() => {
-      setDirection('next');
-      setIndex((prev) => (prev + 1) % items.length);
-    }, 4200);
-    return () => window.clearInterval(timer);
-  }, [items.length, isDragging]);
+    return () => {
+      if (animTimerRef.current !== null) window.clearTimeout(animTimerRef.current);
+      if (animRafRef.current !== null) window.cancelAnimationFrame(animRafRef.current);
+    };
+  }, []);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (items.length <= 1) return;
-    const t = e.touches[0];
-    dragStartRef.current = { x: t.clientX, y: t.clientY, locked: null };
+  // Preload adjacent slide images so incoming cards appear instantly while swiping
+  useEffect(() => {
+    if (count <= 1) return;
+    const neighborIndices = [(currentIdx + 1) % count, (currentIdx - 1 + count) % count];
+    for (const ni of neighborIndices) {
+      const url = getNewsImages(items[ni])[0];
+      if (url) {
+        const img = new Image();
+        img.src = url;
+      }
+    }
+  }, [count, currentIdx, items]);
+
+  const startSlideTransition = useCallback(
+    (
+      from: number,
+      to: number,
+      dir: 'next' | 'prev',
+      kind: 'commit' | 'cancel',
+      startOffsetPx = 0
+    ) => {
+      if (animTimerRef.current !== null) window.clearTimeout(animTimerRef.current);
+      if (animRafRef.current !== null) window.cancelAnimationFrame(animRafRef.current);
+
+      setTransition({ from, to, dir, kind, running: false, startOffsetPx });
+      animRafRef.current = window.requestAnimationFrame(() => {
+        animRafRef.current = window.requestAnimationFrame(() => {
+          setTransition((prev) => (prev ? { ...prev, running: true } : null));
+        });
+      });
+
+      const durationMs = kind === 'commit' ? 340 : 280;
+      animTimerRef.current = window.setTimeout(() => {
+        animTimerRef.current = null;
+        if (kind === 'commit') {
+          setIndex(to);
+        }
+        setTransition(null);
+      }, durationMs);
+    },
+    []
+  );
+
+  const goToIndex = useCallback(
+    (targetRaw: number, explicitDir?: 'next' | 'prev') => {
+      if (count <= 1 || transition) return;
+      const to = ((targetRaw % count) + count) % count;
+      if (to === currentIdx) return;
+      const dir =
+        explicitDir ??
+        (to === (currentIdx + 1) % count
+          ? 'next'
+          : to === (currentIdx - 1 + count) % count
+            ? 'prev'
+            : to > currentIdx
+              ? 'next'
+              : 'prev');
+      startSlideTransition(currentIdx, to, dir, 'commit', 0);
+    },
+    [count, currentIdx, startSlideTransition, transition]
+  );
+
+  useEffect(() => {
+    if (count <= 1 || isDragging || isHovered || detailItem || transition) return;
+    const timer = window.setInterval(() => {
+      goToIndex((currentIdx + 1) % count, 'next');
+    }, 4800);
+    return () => window.clearInterval(timer);
+  }, [count, currentIdx, detailItem, goToIndex, isDragging, isHovered, transition]);
+
+  const beginDrag = (clientX: number, clientY: number) => {
+    if (count <= 1 || transition) return;
+    const width = stageRef.current?.offsetWidth || 320;
+    dragStartRef.current = { x: clientX, y: clientY, time: Date.now(), locked: null, width };
     didSwipeRef.current = false;
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
+  const moveDrag = (clientX: number, clientY: number) => {
     const start = dragStartRef.current;
     if (!start) return;
-    const t = e.touches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
+    const dx = clientX - start.x;
+    const dy = clientY - start.y;
     if (!start.locked) {
-      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
         start.locked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       } else {
         return;
       }
     }
     if (start.locked === 'x') {
+      const clamped = Math.max(-start.width, Math.min(start.width, dx));
       setIsDragging(true);
-      setDragOffset(Math.max(-140, Math.min(140, dx)));
-      if (Math.abs(dx) > 10) didSwipeRef.current = true;
+      setDragOffset(clamped);
+      if (Math.abs(dx) > 8) didSwipeRef.current = true;
     }
   };
 
-  const handleTouchEnd = () => {
+  const endDrag = () => {
     const start = dragStartRef.current;
     dragStartRef.current = null;
     if (!start || start.locked !== 'x') {
@@ -693,19 +942,53 @@ export function FeaturedNewsPreviewCard({
       setDragOffset(0);
       return;
     }
-    const threshold = 42;
-    if (dragOffset <= -threshold) {
-      setDirection('next');
-      setIndex((prev) => (prev + 1) % items.length);
-    } else if (dragOffset >= threshold) {
-      setDirection('prev');
-      setIndex((prev) => (prev - 1 + items.length) % items.length);
-    }
+    const elapsed = Math.max(1, Date.now() - start.time);
+    const velocity = Math.abs(dragOffset) / elapsed;
+    const commitThreshold = Math.min(72, start.width * 0.22);
+    const shouldCommit = Math.abs(dragOffset) >= commitThreshold || (Math.abs(dragOffset) >= 24 && velocity >= 0.35);
+
+    const dir: 'next' | 'prev' = dragOffset < 0 ? 'next' : 'prev';
+    const targetIdx =
+      dir === 'next' ? (currentIdx + 1) % count : (currentIdx - 1 + count) % count;
+    const releaseOffset = dragOffset;
+
     setIsDragging(false);
     setDragOffset(0);
+
+    if (releaseOffset === 0) return;
+    if (shouldCommit) {
+      startSlideTransition(currentIdx, targetIdx, dir, 'commit', releaseOffset);
+    } else {
+      startSlideTransition(currentIdx, targetIdx, dir, 'cancel', releaseOffset);
+    }
   };
 
-  const currentIdx = items.length > 0 ? index % items.length : 0;
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) beginDrag(t.clientX, t.clientY);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) moveDrag(t.clientX, t.clientY);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    beginDrag(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse' || !dragStartRef.current) return;
+    moveDrag(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    endDrag();
+  };
+
   const current = items[currentIdx];
 
   if (!current) {
@@ -808,47 +1091,86 @@ export function FeaturedNewsPreviewCard({
     );
   }
 
-  const sourceLabel = NEWS_SOURCE_LABELS[current.source];
-  const currentImages = getNewsImages(current);
-  const currentIsVideo = current.attachmentType === 'video';
-  const currentVideoDuration = currentIsVideo ? formatVideoDuration(current.videoDurationMs) : null;
-  const currentPhotoCount = Math.max(currentImages.length, current.albumPhotoCount ?? 0);
-  const currentIsAlbum = !currentIsVideo && (currentPhotoCount > 1 || current.attachmentType === 'album');
-  const parsedDate = new Date(current.dateIso);
-  const dateLabel =
-    !current.isPhotoOnly && !Number.isNaN(parsedDate.getTime())
-      ? `${parsedDate.getFullYear()}.${String(parsedDate.getMonth() + 1).padStart(2, '0')}.${String(parsedDate.getDate()).padStart(2, '0')}`
+  // Derive active slide visuals for pure 1:1 horizontal sliding in the swipe direction
+  const activeDir: 'next' | 'prev' | null = transition
+    ? transition.dir
+    : isDragging && dragOffset !== 0
+      ? dragOffset < 0
+        ? 'next'
+        : 'prev'
       : null;
 
-  const trimmedSummary = current.summary?.trim() || '';
-  const showSummary = trimmedSummary.length > 0 && trimmedSummary !== current.title.trim();
+  const outgoingIdx = transition ? transition.from : currentIdx;
+  const incomingIdx = transition
+    ? transition.to
+    : activeDir === 'next'
+      ? (currentIdx + 1) % count
+      : activeDir === 'prev'
+        ? (currentIdx - 1 + count) % count
+        : null;
 
-  const sourceBadgeClass =
-    current.source === 'pr'
-      ? 'text-[#059669]'
-      : current.source === 'council'
-        ? 'text-[#b45309]'
-        : 'text-[var(--app-accent)]';
+  const outgoingItem = items[outgoingIdx];
+  const incomingItem = incomingIdx !== null && incomingIdx !== outgoingIdx ? items[incomingIdx] : null;
+  const activeDotIdx = transition && transition.kind === 'commit' ? transition.to : currentIdx;
 
-  const noImageToneGradient =
-    current.source === 'pr'
-      ? 'from-[#ecfdf5] via-[#f4fbf8] to-white'
-      : current.source === 'council'
-        ? 'from-[#fefce8] via-[#fffdf2] to-white'
-        : 'from-[#eef5ff] via-[#f6faff] to-white';
+  const transitionEasing =
+    transition?.kind === 'commit'
+      ? '320ms cubic-bezier(0.22, 1, 0.36, 1)'
+      : '260ms cubic-bezier(0.22, 1, 0.36, 1)';
+
+  let outgoingStyle: React.CSSProperties | undefined;
+  let incomingStyle: React.CSSProperties | undefined;
+
+  if (transition) {
+    const startOutgoingTransform = `translate3d(${transition.startOffsetPx}px, 0, 0)`;
+    const startIncomingTransform =
+      transition.dir === 'next'
+        ? `translate3d(calc(100% + ${transition.startOffsetPx}px), 0, 0)`
+        : `translate3d(calc(-100% + ${transition.startOffsetPx}px), 0, 0)`;
+
+    const endCommit = transition.kind === 'commit';
+    const endOutgoingTransform = endCommit
+      ? transition.dir === 'next'
+        ? 'translate3d(-100%, 0, 0)'
+        : 'translate3d(100%, 0, 0)'
+      : 'translate3d(0%, 0, 0)';
+    const endIncomingTransform = endCommit
+      ? 'translate3d(0%, 0, 0)'
+      : transition.dir === 'next'
+        ? 'translate3d(100%, 0, 0)'
+        : 'translate3d(-100%, 0, 0)';
+
+    outgoingStyle = {
+      transform: transition.running ? endOutgoingTransform : startOutgoingTransform,
+      transition: transition.running ? `transform ${transitionEasing}` : 'none',
+    };
+    incomingStyle = {
+      transform: transition.running ? endIncomingTransform : startIncomingTransform,
+      transition: transition.running ? `transform ${transitionEasing}` : 'none',
+    };
+  } else if (isDragging && dragOffset !== 0 && activeDir) {
+    outgoingStyle = {
+      transform: `translate3d(${dragOffset}px, 0, 0)`,
+      transition: 'none',
+    };
+    incomingStyle = {
+      transform:
+        activeDir === 'next'
+          ? `translate3d(calc(100% + ${dragOffset}px), 0, 0)`
+          : `translate3d(calc(-100% + ${dragOffset}px), 0, 0)`,
+      transition: 'none',
+    };
+  }
 
   return (
     <div className={`space-y-2.5 ${fillHeight ? 'md:h-full md:flex md:flex-col md:min-h-0' : ''}`}>
       <div className="h-[48px] flex items-center justify-between gap-2 px-1 shrink-0">
         <h2 className="text-[18px] sm:text-[19px] font-bold text-[#1e293b] leading-none">{title}</h2>
-        {items.length > 1 && (
+        {count > 1 && (
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setDirection('prev');
-                setIndex((prev) => (prev - 1 + items.length) % items.length);
-              }}
+              onClick={() => goToIndex((currentIdx - 1 + count) % count, 'prev')}
               aria-label="ข่าวก่อนหน้า"
               className="w-[48px] h-[48px] benchama-capsule text-[#1e293b] flex items-center justify-center cursor-pointer shrink-0"
             >
@@ -856,10 +1178,7 @@ export function FeaturedNewsPreviewCard({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setDirection('next');
-                setIndex((prev) => (prev + 1) % items.length);
-              }}
+              onClick={() => goToIndex((currentIdx + 1) % count, 'next')}
               aria-label="ข่าวถัดไป"
               className="w-[48px] h-[48px] benchama-capsule text-[#1e293b] flex items-center justify-center cursor-pointer shrink-0"
             >
@@ -877,112 +1196,55 @@ export function FeaturedNewsPreviewCard({
           }
           setDetailItem(current);
         }}
-        className={`relative benchama-card overflow-hidden select-none touch-pan-y cursor-pointer flex flex-col ${
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={endDrag}
+        onTouchCancel={endDrag}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className={`relative benchama-card bg-white overflow-hidden select-none touch-pan-y cursor-pointer flex flex-col ${
           fillHeight
             ? 'h-[352px] sm:h-[376px] md:h-auto md:flex-1 md:min-h-[320px]'
             : 'h-[352px] sm:h-[376px] md:h-[396px] lg:h-[412px]'
         }`}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
-        style={{
-          transform: dragOffset ? `translate3d(${dragOffset * 0.45}px, 0, 0)` : undefined,
-          transition: isDragging
-            ? 'none'
-            : 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
       >
-        {/* Animated slide body with full-bleed image and bottom-up white gradient */}
-        <div
-          key={current.id}
-          className={`relative flex-1 min-h-0 flex flex-col justify-end overflow-hidden ${
-            direction === 'prev'
-              ? 'animate-benchama-news-prev'
-              : 'animate-benchama-news-next'
-          }`}
-        >
-          {/* Full-bleed background photo layer */}
-          <div className="absolute inset-0 bg-[#eef2f6]">
-            {currentImages[0] ? (
-              <NewsImage
-                src={currentImages[0]}
-                alt={current.title}
-                className="w-full h-full object-cover object-center block"
-              />
-            ) : (
-              <div
-                className={`w-full h-full bg-gradient-to-br ${noImageToneGradient} flex items-center justify-center pb-28 text-[#94a3b8]/70`}
-              >
-                <Newspaper className="w-11 h-11" />
-              </div>
-            )}
-
-            {currentIsVideo && (
-              <div className="absolute inset-0 pb-24 flex items-center justify-center bg-black/12 pointer-events-none">
-                <span className="w-12 h-12 rounded-full bg-black/52 backdrop-blur-md text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] flex items-center justify-center">
-                  <Play className="w-5 h-5 ml-0.5" />
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Floating capsule source badge */}
-          <span
-            className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-full bg-white/92 backdrop-blur-md shadow-[0_2px_10px_rgba(15,23,42,0.14)] text-[11px] font-bold leading-none inline-flex items-center max-w-[calc(100%-1.5rem)] truncate ${sourceBadgeClass}`}
+        {/* Stationary clipped viewport: slides move cleanly 1:1 in the swipe direction */}
+        <div ref={stageRef} className="relative flex-1 min-h-0 overflow-hidden bg-white">
+          <div
+            className="absolute inset-0 z-10 will-change-transform"
+            style={outgoingStyle}
           >
-            {sourceLabel}
-          </span>
-
-          {/* Silk-smooth optical white gradient (seamless overlap with card base) */}
-          <div className="relative z-10 pt-24 px-5 pb-3 -mb-px benchama-smooth-white-fade">
-            <div className="h-[106px] sm:h-[112px] flex flex-col justify-end gap-1 overflow-hidden">
-              {(dateLabel || currentIsVideo || currentIsAlbum) && (
-                <p className="text-[11.5px] font-medium text-[#64748b] truncate shrink-0 leading-[1.35]">
-                  {dateLabel && <span>{dateLabel}</span>}
-                  {currentIsVideo && (
-                    <span>
-                      {dateLabel ? ' · ' : ''}วิดีโอ{currentVideoDuration ? ` ${currentVideoDuration}` : ''}
-                    </span>
-                  )}
-                  {currentIsAlbum && (
-                    <span>
-                      {dateLabel || currentIsVideo ? ' · ' : ''}{currentPhotoCount} รูป
-                    </span>
-                  )}
-                </p>
-              )}
-
-              <h3 className="text-[15.5px] sm:text-[16.5px] font-bold text-[#14202c] leading-[1.35] line-clamp-2 shrink-0">
-                {current.title}
-              </h3>
-
-              {showSummary && (
-                <p className="text-[13px] sm:text-[13.5px] text-[#475569] leading-[1.42] line-clamp-2">
-                  {trimmedSummary}
-                </p>
-              )}
-            </div>
+            <NewsPreviewSlideContent item={outgoingItem} />
           </div>
+
+          {incomingItem && (
+            <div
+              className="absolute inset-0 z-20 will-change-transform"
+              style={incomingStyle}
+            >
+              <NewsPreviewSlideContent item={incomingItem} />
+            </div>
+          )}
         </div>
 
-        {/* Pagination indicator dots inside the bottom of the white card frame */}
-        {items.length > 1 && (
+        {/* Pagination indicator dots anchored inside the bottom of the white card frame */}
+        {count > 1 && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative z-20 -mt-[2px] bg-white px-5 pt-[6px] pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
+            className="relative z-30 -mt-[2px] bg-white px-5 pt-[6px] pb-3.5 flex items-center justify-center gap-1.5 shrink-0 cursor-default"
           >
             {items.map((it, dotIdx) => (
               <button
                 key={it.id}
                 type="button"
                 aria-label={`ไปที่ข่าวที่ ${dotIdx + 1}`}
-                onClick={() => {
-                  setDirection(dotIdx < currentIdx ? 'prev' : 'next');
-                  setIndex(dotIdx);
-                }}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  dotIdx === currentIdx
+                onClick={() => goToIndex(dotIdx)}
+                className={`h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+                  dotIdx === activeDotIdx
                     ? 'w-5 bg-[var(--app-accent)]'
                     : 'w-1.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
                 }`}
@@ -996,6 +1258,14 @@ export function FeaturedNewsPreviewCard({
         <NewsArticlePage
           item={detailItem}
           onClose={() => setDetailItem(null)}
+          onOpenSource={
+            onOpenSource
+              ? (src) => {
+                  setDetailItem(null);
+                  onOpenSource(src);
+                }
+              : undefined
+          }
         />
       )}
     </div>
@@ -1305,6 +1575,7 @@ export function NewsModal({
           <NewsArticlePage
             item={selectedArticle}
             onClose={() => setSelectedArticle(null)}
+            onOpenSource={() => setSelectedArticle(null)}
           />
         )}
 

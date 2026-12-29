@@ -1128,7 +1128,7 @@ export function HomeTab({
                   type="button"
                   onClick={() => setShowClassDetailModal(false)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1249,7 +1249,7 @@ export function HomeTab({
                   type="button"
                   onClick={() => setShowExamDetailModal(false)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1668,7 +1668,7 @@ function SchoolHolidayManagerModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[#5f7690] hover:bg-slate-100 hover:text-[#2b3036] transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

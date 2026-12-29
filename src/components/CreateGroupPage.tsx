@@ -1934,7 +1934,7 @@ function GroupEditChatOverlay({
                   type="button"
                   onClick={() => setShowNicknameModal(false)}
                   aria-label="ปิดหน้าต่าง"
-                  className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
+                  className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2013,7 +2013,8 @@ function GroupEditChatOverlay({
                 <button
                   type="button"
                   onClick={() => setShowAddMembers(false)}
-                  className="w-9 h-9 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center cursor-pointer"
+                  aria-label="ปิดหน้าต่าง"
+                  className="w-10 h-10 rounded-full hover:bg-slate-100 text-[#64748b] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>

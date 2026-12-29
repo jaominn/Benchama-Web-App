@@ -274,7 +274,7 @@ export function ActivityHistoryModal({
               type="button"
               onClick={onClose}
               aria-label="ปิดหน้าต่าง"
-              className="w-[44px] h-[44px] rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer active:scale-95"
+              className="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-[#5f7690] transition-colors shrink-0 cursor-pointer active:scale-95"
             >
               <X className="w-5 h-5" strokeWidth={2.2} />
             </button>

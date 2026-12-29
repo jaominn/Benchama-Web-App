@@ -105,9 +105,9 @@ export function AddToHomeScreenBanner() {
                   type="button"
                   onClick={() => setShowGuide(false)}
                   aria-label={t('ปิด', 'Close')}
-                  className="w-9 h-9 rounded-full bg-[#f8fafc] hover:bg-[#eef2f6] border border-slate-200/90 text-[#334155] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className="w-10 h-10 rounded-full bg-[#f8fafc] hover:bg-[#eef2f6] border border-slate-200/90 text-[#334155] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 

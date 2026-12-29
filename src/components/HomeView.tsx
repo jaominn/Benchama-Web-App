@@ -107,6 +107,9 @@ export function HomeView({
     fromNotifications?: boolean;
   } | null>(null);
   const returnTabAfterNotifRef = useRef<AppTab>('home');
+  const returnToNotifOnDmCloseRef = useRef(false);
+  const [reopenNotifNonce, setReopenNotifNonce] = useState(0);
+  const [closeNotifNonce, setCloseNotifNonce] = useState(0);
   const unreadDmCount = useDmUnreadCount(account.id);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(() =>
     getTodayAttendance(account.id)
@@ -397,8 +400,26 @@ export function HomeView({
   }, [account.id]);
 
   const handleOpenDm = useCallback((peerAccountId: string) => {
+    returnToNotifOnDmCloseRef.current = false;
+    setCloseNotifNonce(Date.now());
     setDmPeerAccountId(peerAccountId);
     setActiveTab('dm');
+  }, []);
+
+  const handleOpenDmFromNotification = useCallback((peerAccountId: string) => {
+    returnTabAfterNotifRef.current = activeTabRef.current;
+    returnToNotifOnDmCloseRef.current = true;
+    setDmPeerAccountId(peerAccountId);
+    setActiveTab('dm');
+  }, []);
+
+  const handleDmPeerChange = useCallback((nextPeerId: string | null) => {
+    setDmPeerAccountId(nextPeerId);
+    if (nextPeerId === null && returnToNotifOnDmCloseRef.current) {
+      returnToNotifOnDmCloseRef.current = false;
+      setActiveTab(returnTabAfterNotifRef.current);
+      setReopenNotifNonce(Date.now());
+    }
   }, []);
 
   return (
@@ -408,6 +429,8 @@ export function HomeView({
       onTodayRecordChange={setTodayRecord}
       onOpenDm={handleOpenDm}
       onOpenOwnProfile={() => {
+        returnToNotifOnDmCloseRef.current = false;
+        setCloseNotifNonce(Date.now());
         setDmPeerAccountId(null);
         setActiveTab('id');
       }}
@@ -415,7 +438,11 @@ export function HomeView({
     <NotificationsProvider
       account={account}
       onOpenDm={handleOpenDm}
+      onOpenDmFromNotification={handleOpenDmFromNotification}
+      reopenNonce={reopenNotifNonce}
+      closeNonce={closeNotifNonce}
       onOpenOwnProfile={() => {
+        returnToNotifOnDmCloseRef.current = false;
         setDmPeerAccountId(null);
         setActiveTab('id');
       }}
@@ -474,8 +501,9 @@ export function HomeView({
           <DmTab
             account={account}
             initialPeerAccountId={dmPeerAccountId}
-            onPeerChange={setDmPeerAccountId}
+            onPeerChange={handleDmPeerChange}
             onGoToSearch={() => {
+              returnToNotifOnDmCloseRef.current = false;
               setDmPeerAccountId(null);
               setActiveTab('search');
             }}
@@ -512,6 +540,7 @@ export function HomeView({
             onConsumeAccountSubViewIntent={() => setAccountSubViewIntent(null)}
             onReturnToNotifications={() => {
               setActiveTab(returnTabAfterNotifRef.current);
+              setReopenNotifNonce(Date.now());
             }}
           />
         )}
@@ -520,6 +549,7 @@ export function HomeView({
       <BottomNav
         activeTab={activeTab}
         onChange={(tab) => {
+          returnToNotifOnDmCloseRef.current = false;
           if (tab !== 'dm') setDmPeerAccountId(null);
           setActiveTab(tab);
         }}
