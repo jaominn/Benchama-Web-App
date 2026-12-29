@@ -13,6 +13,7 @@ import {
   type DmSharedCard,
 } from '../lib/benchamaDm';
 import {
+  buildKnowledgeShareUrl,
   buildPostShareUrl,
   buildTaskShareUrl,
   copyTextToClipboard,
@@ -123,9 +124,11 @@ export function ShareToDmPickerModal({
       ? buildPostShareUrl(sharedCard.postId)
       : sharedCard.kind === 'task'
         ? buildTaskShareUrl(sharedCard.taskId)
-        : sharedCard.kind === 'news' && /^https?:\/\//i.test(sharedCard.url)
-          ? sharedCard.url
-          : null;
+        : sharedCard.kind === 'knowledge'
+          ? buildKnowledgeShareUrl(sharedCard.knowledgeId)
+          : sharedCard.kind === 'news' && /^https?:\/\//i.test(sharedCard.url)
+            ? sharedCard.url
+            : null;
 
   const handleCopyLink = async () => {
     if (!shareLinkUrl) return;

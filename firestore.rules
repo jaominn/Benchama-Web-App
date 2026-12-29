@@ -217,8 +217,12 @@ service cloud.firestore {
       return poll == null || (
         poll is map
         && poll.keys().hasAll(['options'])
-        && poll.keys().hasOnly(['id', 'question', 'options', 'expiresAt', 'createdAt'])
+        && poll.keys().hasOnly(['id', 'question', 'options', 'allowMultiple', 'expiresAt', 'createdAt'])
+        && (!('id' in poll) || isValidId(poll.id))
         && (!('question' in poll) || (poll.question is string && poll.question.size() <= 200))
+        && (!('allowMultiple' in poll) || poll.allowMultiple is bool)
+        && (!('expiresAt' in poll) || isOptionalIso(poll.expiresAt))
+        && (!('createdAt' in poll) || isOptionalIso(poll.createdAt))
         && poll.options is list && poll.options.size() >= 2 && poll.options.size() <= 10
         && (poll.options.size() == 0 || poll.options[0] is map)
       );
@@ -364,61 +368,89 @@ service cloud.firestore {
     function isValidDmSharedCard(card) {
       return card == null || (
         card is map
-        && card.keys().hasAll(['kind', 'targetAccountId', 'displayName', 'handle'])
-        && isValidId(card.targetAccountId)
-        && card.displayName is string && card.displayName.size() <= 60
-        && card.handle is string && card.handle.size() <= 40
         && (
-          (card.kind == 'attendance'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'dateKey', 'status', 'reason', 'updatedAt'])
-            && isValidDateKey(card.dateKey)
-            && (card.status in ['present', 'absent', 'late', 'holiday', 'other', 'unmarked'])
-            && card.reason is string && card.reason.size() <= 200
-            && isOptionalIso(card.updatedAt))
-          || (card.kind == 'profile'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'bio', 'starCount', 'cardFoil', 'cardTexture', 'cardStyle'])
-            && card.classroom is string && card.classroom.size() <= 40
-            && card.bio is string && card.bio.size() <= 180
-            && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
-            && isValidCardFoil(card.cardFoil)
-            && isValidCardTexture(card.cardTexture)
-            && isValidCardStyle(card.cardStyle))
-          || (card.kind == 'stars'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'starCount', 'cardFoil'])
-            && card.classroom is string && card.classroom.size() <= 40
-            && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
-            && isValidCardFoil(card.cardFoil))
-          || (card.kind == 'nextClass'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'state', 'kindLabel', 'subject', 'startTime', 'endTime', 'room', 'teacher', 'period', 'dayLabel'])
-            && (card.state in ['ongoing', 'upcoming', 'dismissed', 'empty'])
-            && card.kindLabel is string && card.kindLabel.size() <= 40
-            && card.subject is string && card.subject.size() <= 120
-            && card.startTime is string && card.startTime.size() <= 10
-            && card.endTime is string && card.endTime.size() <= 10
-            && card.room is string && card.room.size() <= 60
-            && card.teacher is string && card.teacher.size() <= 80
-            && (card.period == null || (card.period is number && card.period >= 0 && card.period <= 30))
-            && card.dayLabel is string && card.dayLabel.size() <= 40)
-          || (card.kind == 'post'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'postId', 'text', 'hasImage', 'hasFile', 'createdAt'])
-            && isValidId(card.postId)
-            && card.text is string && card.text.size() <= 400
-            && card.hasImage is bool
-            && card.hasFile is bool
-            && isValidIso(card.createdAt))
-          || (card.kind == 'task'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'taskId', 'title', 'subject', 'description', 'assignedDate', 'dueDate'])
-            && isValidId(card.taskId)
-            && card.title is string && card.title.size() <= 120
-            && card.subject is string && card.subject.size() <= 80
-            && card.description is string && card.description.size() <= 300
-            && isOptionalDateKey(card.assignedDate)
-            && isOptionalDateKey(card.dueDate))
-          || (card.kind == 'mention'
-            && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'sourceType', 'sourceId', 'excerpt'])
-            && (card.sourceType in ['post', 'task', 'comment'])
-            && isValidId(card.sourceId)
-            && card.excerpt is string && card.excerpt.size() <= 240)
+          (card.kind == 'news'
+            && card.keys().hasAll(['kind', 'targetAccountId', 'newsId', 'source', 'sourceLabel', 'title', 'summary', 'url', 'imageUrl', 'dateIso', 'isVideo'])
+            && card.keys().hasOnly(['kind', 'targetAccountId', 'newsId', 'source', 'sourceLabel', 'title', 'summary', 'url', 'imageUrl', 'dateIso', 'isVideo'])
+            && isValidId(card.targetAccountId)
+            && card.newsId is string && card.newsId.size() <= 160
+            && (card.source in ['council', 'school', 'pr'])
+            && card.sourceLabel is string && card.sourceLabel.size() <= 60
+            && card.title is string && card.title.size() <= 180
+            && card.summary is string && card.summary.size() <= 300
+            && card.url is string && card.url.size() >= 1 && card.url.size() <= 500 && card.url.matches('^https?://.*')
+            && (card.imageUrl == null || (card.imageUrl is string && card.imageUrl.size() <= 1500 && card.imageUrl.matches('^(/api/news-image\\?|https?://).*')))
+            && isValidIso(card.dateIso)
+            && card.isVideo is bool)
+          || (
+            card.keys().hasAll(['kind', 'targetAccountId', 'displayName', 'handle'])
+            && isValidId(card.targetAccountId)
+            && card.displayName is string && card.displayName.size() <= 60
+            && card.handle is string && card.handle.size() <= 40
+            && (
+              (card.kind == 'attendance'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'dateKey', 'status', 'reason', 'updatedAt'])
+                && isValidDateKey(card.dateKey)
+                && (card.status in ['present', 'absent', 'late', 'holiday', 'other', 'unmarked'])
+                && card.reason is string && card.reason.size() <= 200
+                && isOptionalIso(card.updatedAt))
+              || (card.kind == 'profile'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'bio', 'starCount', 'cardFoil', 'cardTexture', 'cardStyle'])
+                && card.classroom is string && card.classroom.size() <= 40
+                && card.bio is string && card.bio.size() <= 180
+                && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
+                && isValidCardFoil(card.cardFoil)
+                && isValidCardTexture(card.cardTexture)
+                && isValidCardStyle(card.cardStyle))
+              || (card.kind == 'stars'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'classroom', 'starCount', 'cardFoil'])
+                && card.classroom is string && card.classroom.size() <= 40
+                && card.starCount is number && card.starCount >= 0 && card.starCount <= 1000000
+                && isValidCardFoil(card.cardFoil))
+              || (card.kind == 'nextClass'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'state', 'kindLabel', 'subject', 'startTime', 'endTime', 'room', 'teacher', 'period', 'dayLabel'])
+                && (card.state in ['ongoing', 'upcoming', 'dismissed', 'empty'])
+                && card.kindLabel is string && card.kindLabel.size() <= 40
+                && card.subject is string && card.subject.size() <= 120
+                && card.startTime is string && card.startTime.size() <= 10
+                && card.endTime is string && card.endTime.size() <= 10
+                && card.room is string && card.room.size() <= 60
+                && card.teacher is string && card.teacher.size() <= 80
+                && (card.period == null || (card.period is number && card.period >= 0 && card.period <= 30))
+                && card.dayLabel is string && card.dayLabel.size() <= 40)
+              || (card.kind == 'post'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'postId', 'text', 'hasImage', 'hasFile', 'createdAt'])
+                && isValidId(card.postId)
+                && card.text is string && card.text.size() <= 400
+                && card.hasImage is bool
+                && card.hasFile is bool
+                && isValidIso(card.createdAt))
+              || (card.kind == 'task'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'taskId', 'title', 'subject', 'description', 'assignedDate', 'dueDate'])
+                && isValidId(card.taskId)
+                && card.title is string && card.title.size() <= 120
+                && card.subject is string && card.subject.size() <= 80
+                && card.description is string && card.description.size() <= 300
+                && isOptionalDateKey(card.assignedDate)
+                && isOptionalDateKey(card.dueDate))
+              || (card.kind == 'mention'
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'sourceType', 'sourceId', 'excerpt'])
+                && (card.sourceType in ['post', 'task', 'comment'])
+                && isValidId(card.sourceId)
+                && card.excerpt is string && card.excerpt.size() <= 240)
+              || (card.kind == 'knowledge'
+                && card.keys().hasAll(['kind', 'targetAccountId', 'displayName', 'handle', 'knowledgeId', 'category', 'subType', 'title', 'description', 'studyTrack', 'applyPeriod', 'createdAt'])
+                && card.keys().hasOnly(['kind', 'targetAccountId', 'displayName', 'handle', 'knowledgeId', 'category', 'subType', 'title', 'description', 'studyTrack', 'applyPeriod', 'createdAt'])
+                && isValidId(card.knowledgeId)
+                && (card.category in ['camp', 'exam', 'community'])
+                && (card.subType in ['camp', 'exam'])
+                && card.title is string && card.title.size() <= 200
+                && card.description is string && card.description.size() <= 300
+                && card.studyTrack is string && card.studyTrack.size() <= 120
+                && card.applyPeriod is string && card.applyPeriod.size() <= 120
+                && isValidIso(card.createdAt))
+            )
+          )
         )
       );
     }
@@ -438,7 +470,7 @@ service cloud.firestore {
         && (!('hasImage' in reply) || reply.hasImage is bool)
         && (!('hasFile' in reply) || reply.hasFile is bool)
         && (!('hasVoice' in reply) || reply.hasVoice is bool)
-        && (!('sharedCardKind' in reply) || reply.sharedCardKind == null || reply.sharedCardKind in ['attendance', 'profile', 'stars', 'nextClass', 'post', 'task', 'mention'])
+        && (!('sharedCardKind' in reply) || reply.sharedCardKind == null || reply.sharedCardKind in ['attendance', 'profile', 'stars', 'nextClass', 'post', 'task', 'mention', 'news', 'knowledge'])
       );
     }
 

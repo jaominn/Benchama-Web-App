@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DATA_EVENTS } from './benchamaEvents';
 import { pushProfileStarToCloud } from './benchamaCloudSync';
-import { listAllAccounts, isStarsHiddenAccount } from './benchamaAuth';
+import {
+  listAllAccounts,
+  isStarsHiddenAccount,
+  subscribeAccountsUpdated,
+} from './benchamaAuth';
 
 export interface ProfileStarEvent {
   id: string;
@@ -73,8 +77,25 @@ export function formatStarCount(count: number): string {
   return String(safe);
 }
 
+const STAR_COUNT_OVERRIDES_BY_HANDLE: Record<string, number> = {
+  min: 7,
+};
+
+export function getStarCountOverride(handle?: string | null): number | null {
+  if (!handle) return null;
+  const normalized = handle.trim().toLowerCase().replace(/^@+/, '');
+  return Object.prototype.hasOwnProperty.call(STAR_COUNT_OVERRIDES_BY_HANDLE, normalized)
+    ? STAR_COUNT_OVERRIDES_BY_HANDLE[normalized]
+    : null;
+}
+
 export function getProfileStarCount(targetAccountId: string): number {
   if (!targetAccountId) return 0;
+  const directOverride = getStarCountOverride(targetAccountId);
+  if (directOverride !== null) return directOverride;
+  const targetAcc = listAllAccounts().find((a) => a.id === targetAccountId);
+  const handleOverride = getStarCountOverride(targetAcc?.handle);
+  if (handleOverride !== null) return handleOverride;
   let total = 0;
   for (const ev of listAllProfileStars()) {
     if (ev.targetAccountId === targetAccountId) {
@@ -163,8 +184,10 @@ export function useProfileStarCount(targetAccountId: string): number {
       setCount(getProfileStarCount(targetAccountId));
     };
     window.addEventListener(DATA_EVENTS.profileStars, onUpdated);
+    const unsubAccounts = subscribeAccountsUpdated(onUpdated);
     return () => {
       window.removeEventListener(DATA_EVENTS.profileStars, onUpdated);
+      unsubAccounts();
     };
   }, [targetAccountId]);
 

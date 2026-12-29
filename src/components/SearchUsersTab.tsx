@@ -543,7 +543,7 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
     id: string;
   } | null>(null);
   const [shareState, setShareState] = useState<{
-    kind: 'post' | 'task';
+    kind: 'post' | 'task' | 'knowledge';
     id: string;
     card: DmSharedCard;
   } | null>(null);
@@ -1281,6 +1281,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                               deleteKnowledgeItem(k.id);
                               setVersion((v) => v + 1);
                             }}
+                            onShare={(card) =>
+                              setShareState({ kind: 'knowledge', id: k.id, card })
+                            }
                             onOpenImages={(imgs, idx) =>
                               setLightbox({ images: imgs, index: idx })
                             }
@@ -1464,6 +1467,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                           deleteKnowledgeItem(c.id);
                           setVersion((v) => v + 1);
                         }}
+                        onShare={(card) =>
+                          setShareState({ kind: 'knowledge', id: c.id, card })
+                        }
                         onOpenImages={(imgs, idx) =>
                           setLightbox({ images: imgs, index: idx })
                         }
@@ -1501,6 +1507,9 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
                           deleteKnowledgeItem(c.id);
                           setVersion((v) => v + 1);
                         }}
+                        onShare={(card) =>
+                          setShareState({ kind: 'knowledge', id: c.id, card })
+                        }
                         onOpenImages={(imgs, idx) =>
                           setLightbox({ images: imgs, index: idx })
                         }
@@ -1772,14 +1781,16 @@ export function SearchUsersTab({ account }: SearchUsersTabProps) {
           title={
             shareState.kind === 'post'
               ? 'แชร์โพสต์ไปยังข้อความ'
-              : 'แชร์งานไปยังข้อความ'
+              : shareState.kind === 'task'
+                ? 'แชร์งานไปยังข้อความ'
+                : 'แชร์ค่าย / คลังข้อสอบไปยังข้อความ'
           }
           onClose={() => setShareState(null)}
           onSent={() => {
             if (shareState.kind === 'post') {
               incrementPostShareCount(shareState.id);
               setVersion((v) => v + 1);
-            } else {
+            } else if (shareState.kind === 'task') {
               incrementTaskShareCount(shareState.id);
               setVersion((v) => v + 1);
             }

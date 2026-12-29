@@ -455,8 +455,11 @@ export function NewsArticlePage({
   const [shareOpen, setShareOpen] = useState(false);
   const [copiedFallback, setCopiedFallback] = useState(false);
   const activeAccount = account ?? getSessionAccount();
-  const sourceTitle = NEWS_SOURCE_TITLES[item.source];
-  const targetUrl = safeExternalNewsUrl(item.url, SOCIAL_LINKS[item.source].facebook);
+  const sourceTitle = NEWS_SOURCE_TITLES[item.source] ?? 'ข่าวสาร';
+  const targetUrl = safeExternalNewsUrl(
+    item.url,
+    SOCIAL_LINKS[item.source]?.facebook ?? 'https://www.facebook.com'
+  );
   const imgs = getNewsImages(item);
   const isVideo = item.attachmentType === 'video';
   const durationLabel = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
@@ -690,7 +693,7 @@ function NewsPreviewSlideContent({
 }: {
   item: NewsItem;
 }) {
-  const sourceLabel = NEWS_SOURCE_LABELS[item.source];
+  const sourceLabel = NEWS_SOURCE_LABELS[item.source] ?? 'ข่าวสาร';
   const images = getNewsImages(item);
   const isVideo = item.attachmentType === 'video';
   const videoDuration = isVideo ? formatVideoDuration(item.videoDurationMs) : null;
@@ -1109,9 +1112,15 @@ export function FeaturedNewsPreviewCard({
         ? (currentIdx - 1 + count) % count
         : null;
 
-  const outgoingItem = items[outgoingIdx];
-  const incomingItem = incomingIdx !== null && incomingIdx !== outgoingIdx ? items[incomingIdx] : null;
-  const activeDotIdx = transition && transition.kind === 'commit' ? transition.to : currentIdx;
+  const outgoingItem = items[outgoingIdx] ?? current;
+  const incomingItem =
+    incomingIdx !== null && incomingIdx < count && incomingIdx !== outgoingIdx
+      ? items[incomingIdx] ?? null
+      : null;
+  const activeDotIdx =
+    transition && transition.kind === 'commit' && transition.to < count
+      ? transition.to
+      : currentIdx;
 
   const transitionEasing =
     transition?.kind === 'commit'

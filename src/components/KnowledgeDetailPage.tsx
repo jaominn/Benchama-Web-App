@@ -3,10 +3,13 @@ import {
   BookOpen,
   Bookmark,
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Heart,
+  Link2,
+  Share2,
   Sparkles,
   Trash2,
   User,
@@ -18,6 +21,7 @@ import {
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
 import { formatThaiDateTimeShort } from '../lib/benchamaData';
+import { buildKnowledgeDmCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import {
   deleteKnowledgeItem,
@@ -29,8 +33,10 @@ import {
   type KnowledgeItem,
   type OrgSector,
 } from '../lib/benchamaKnowledge';
+import { buildKnowledgeShareUrl, copyTextToClipboard } from '../lib/benchamaShare';
 import { useAnimatedClose } from '../lib/useAnimatedClose';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { VerifiedBadge } from './VerifiedBadge';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -56,7 +62,8 @@ const DETAIL_CONTENT_MASK_GRADIENT =
 
 export interface KnowledgeDetailPageProps {
   item: KnowledgeItem;
-  account: BenchamaAccount;
+  account: BenchamaAccount | null;
+  standalonePage?: boolean;
   onClose: () => void;
   onDeleted?: () => void;
 }
@@ -67,6 +74,7 @@ export interface KnowledgeDetailPageProps {
 export function KnowledgeDetailPage({
   item: initialItem,
   account,
+  standalonePage = false,
   onClose,
   onDeleted,
 }: KnowledgeDetailPageProps) {
@@ -76,6 +84,8 @@ export function KnowledgeDetailPage({
   const [accountsVersion, setAccountsVersion] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -96,22 +106,27 @@ export function KnowledgeDetailPage({
     return listKnowledgeItems().find((k) => k.id === initialItem.id) ?? initialItem;
   }, [initialItem, version]);
 
+  const rawAuthorHandle = typeof liveItem.authorHandle === 'string' ? liveItem.authorHandle : '';
   const author = useMemo(() => {
     void accountsVersion;
     const all = listAllAccounts();
     return (
       all.find((a) => a.id === liveItem.authorAccountId) ??
-      all.find(
-        (a) => a.handle.toLowerCase() === liveItem.authorHandle.toLowerCase()
-      ) ??
-      null
+      (rawAuthorHandle
+        ? all.find(
+            (a) => (a.handle || '').toLowerCase() === rawAuthorHandle.toLowerCase()
+          ) ?? null
+        : null)
     );
-  }, [liveItem.authorAccountId, liveItem.authorHandle, accountsVersion]);
+  }, [liveItem.authorAccountId, rawAuthorHandle, accountsVersion]);
 
   const isCampAccount =
-    account.handle.trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
-    account.username.trim().toLowerCase().replace(/^@+/, '') === 'camp';
-  const canDelete = isCampAccount || liveItem.authorAccountId === account.id;
+    Boolean(account) &&
+    ((account!.handle || '').trim().toLowerCase().replace(/^@+/, '') === 'camp' ||
+      (account!.username || '').trim().toLowerCase().replace(/^@+/, '') === 'camp');
+  const canDelete = Boolean(
+    account && (isCampAccount || liveItem.authorAccountId === account.id)
+  );
 
   const isExam = liveItem.category === 'exam' || liveItem.subType === 'exam';
   const headerTitle = isExam ? 'คลังข้อสอบ' : 'คลังค่าย';
@@ -132,18 +147,45 @@ export function KnowledgeDetailPage({
       : 'bg-[#dceeff] text-[#1e3a5f]';
 
   const fallbackAuthorName =
-    liveItem.authorHandle.toLowerCase() === 'camp'
+    rawAuthorHandle.toLowerCase() === 'camp'
       ? 'คลังค่าย & ข้อสอบ'
-      : liveItem.authorHandle;
+      : rawAuthorHandle || 'BenchamaID';
   const authorName = author?.profile.displayName || fallbackAuthorName;
-  const authorHandle = author?.handle || liveItem.authorHandle;
+  const authorHandle = author?.handle || rawAuthorHandle || 'benchama';
 
   const images = Array.isArray(liveItem.images)
     ? liveItem.images.slice(0, MAX_KNOWLEDGE_IMAGES)
     : [];
+  const likedBy = Array.isArray(liveItem.likedBy) ? liveItem.likedBy : [];
+  const tags = Array.isArray(liveItem.tags) ? liveItem.tags : [];
   const safeLink = getSafeExternalUrl(liveItem.link);
-  const liked = liveItem.likedBy.includes(account.id);
-  const saved = isInCollection(account.id, 'knowledge', liveItem.id);
+  const liked = account ? likedBy.includes(account.id) : false;
+  const saved = account ? isInCollection(account.id, 'knowledge', liveItem.id) : false;
+  const shareUrl = buildKnowledgeShareUrl(liveItem.id);
+  const sharedCard = useMemo(
+    () =>
+      buildKnowledgeDmCard({
+        knowledgeId: liveItem.id,
+        authorAccountId: liveItem.authorAccountId || author?.id || 'system_camp',
+        authorName,
+        authorHandle,
+        category: liveItem.category,
+        subType: liveItem.subType,
+        title: liveItem.title,
+        description: liveItem.description || '',
+        studyTrack: liveItem.studyTrack,
+        applyPeriod: liveItem.applyPeriod,
+        createdAt: liveItem.createdAt,
+      }),
+    [liveItem, author?.id, authorName, authorHandle]
+  );
+
+  const handleCopyShareLink = async () => {
+    const ok = await copyTextToClipboard(shareUrl);
+    if (!ok) return;
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2000);
+  };
 
   const handleDelete = () => {
     deleteKnowledgeItem(liveItem.id);
@@ -174,7 +216,7 @@ export function KnowledgeDetailPage({
             <button
               type="button"
               onClick={triggerClose}
-              aria-label="ย้อนกลับ"
+              aria-label={standalonePage ? 'กลับสู่หน้าหลัก' : 'ย้อนกลับ'}
               className="w-[46px] h-[46px] rounded-full bg-white/92 hover:bg-white shadow-[0_6px_18px_rgba(15,23,42,0.1)] text-[#2b3036] flex items-center justify-center active:scale-[0.94] transition-all shrink-0 cursor-pointer"
             >
               <ChevronLeft className="w-6 h-6" strokeWidth={2.3} />
@@ -217,8 +259,13 @@ export function KnowledgeDetailPage({
                 <div className="flex items-start justify-between gap-3">
                   <button
                     type="button"
-                    onClick={() => openProfile(author ?? authorHandle)}
-                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
+                    disabled={!account}
+                    onClick={() => {
+                      if (account) openProfile(author ?? authorHandle);
+                    }}
+                    className={`flex items-center gap-3 min-w-0 text-left transition-opacity ${
+                      account ? 'cursor-pointer hover:opacity-85' : 'cursor-default'
+                    }`}
                   >
                     <div className="w-10 h-10 rounded-full bg-[#eef5ff] border-2 border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
                       {author?.profile.avatarDataUrl ? (
@@ -265,7 +312,7 @@ export function KnowledgeDetailPage({
                   >
                     {categoryLabel}
                   </span>
-                  {liveItem.sector && (
+                  {liveItem.sector && KNOWLEDGE_SECTOR_LABELS[liveItem.sector] && (
                     <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[12px] font-semibold">
                       {KNOWLEDGE_SECTOR_LABELS[liveItem.sector]}
                     </span>
@@ -357,9 +404,9 @@ export function KnowledgeDetailPage({
                 )}
 
                 {/* Tags */}
-                {liveItem.tags.length > 0 && (
+                {tags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
-                    {liveItem.tags.map((tg) => (
+                    {tags.map((tg) => (
                       <span
                         key={tg}
                         className="px-2.5 py-0.5 rounded-full bg-[#f4f7fb] text-[#4b5b6c] text-[12.5px] font-medium"
@@ -370,16 +417,20 @@ export function KnowledgeDetailPage({
                   </div>
                 )}
 
-                {/* Action Pills (matches SharedContentDetailView like / bookmark pills) */}
+                {/* Action Pills (matches SharedContentDetailView like / bookmark / share / copy-link) */}
                 <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={!account}
                     onClick={() => {
+                      if (!account) return;
                       toggleKnowledgeLike(liveItem.id, account.id);
                       setVersion((v) => v + 1);
                     }}
                     aria-pressed={liked}
-                    className={`h-[40px] px-4 rounded-full inline-flex items-center justify-center gap-1.5 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer tabular-nums ${
+                    className={`h-[40px] px-4 rounded-full inline-flex items-center justify-center gap-1.5 text-[13.5px] font-semibold active:scale-95 transition-all tabular-nums ${
+                      account ? 'cursor-pointer' : 'opacity-70 cursor-default'
+                    } ${
                       liked
                         ? 'bg-rose-50 text-rose-600'
                         : 'bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569]'
@@ -389,27 +440,62 @@ export function KnowledgeDetailPage({
                       className="w-4 h-4"
                       fill={liked ? 'currentColor' : 'none'}
                     />
-                    <span>{liveItem.likedBy.length}</span>
+                    <span>{likedBy.length}</span>
                   </button>
+
+                  {account && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleCollection(account.id, 'knowledge', liveItem.id);
+                        setVersion((v) => v + 1);
+                      }}
+                      aria-pressed={saved}
+                      className={`h-[40px] px-4 rounded-full inline-flex items-center justify-center gap-1.5 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer ${
+                        saved
+                          ? 'bg-[#eef5ff] text-[var(--app-accent)]'
+                          : 'bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569]'
+                      }`}
+                    >
+                      <Bookmark
+                        className="w-4 h-4"
+                        fill={saved ? 'currentColor' : 'none'}
+                      />
+                      <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
+                    </button>
+                  )}
+
+                  {account && (
+                    <button
+                      type="button"
+                      onClick={() => setShareOpen(true)}
+                      className="h-[40px] px-4 rounded-full inline-flex items-center justify-center gap-1.5 text-[13.5px] font-semibold bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569] active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span>แชร์ไปแชต</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleCollection(account.id, 'knowledge', liveItem.id);
-                      setVersion((v) => v + 1);
-                    }}
-                    aria-pressed={saved}
+                    onClick={() => void handleCopyShareLink()}
                     className={`h-[40px] px-4 rounded-full inline-flex items-center justify-center gap-1.5 text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer ${
-                      saved
-                        ? 'bg-[#eef5ff] text-[var(--app-accent)]'
+                      copiedLink
+                        ? 'bg-[#dcfce7] text-[#166534]'
                         : 'bg-[#f1f5f9] hover:bg-[#e8eff7] text-[#475569]'
                     }`}
                   >
-                    <Bookmark
-                      className="w-4 h-4"
-                      fill={saved ? 'currentColor' : 'none'}
-                    />
-                    <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
+                    {copiedLink ? (
+                      <>
+                        <Check className="w-4 h-4" strokeWidth={2.4} />
+                        <span>คัดลอกลิงก์แล้ว</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="w-4 h-4" />
+                        <span>คัดลอกลิงก์</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </article>
@@ -442,6 +528,22 @@ export function KnowledgeDetailPage({
         )}
       </div>
 
+      {shareOpen && account && (
+        <ShareToDmPickerModal
+          currentAccount={account}
+          zIndexClass="z-[112]"
+          title={
+            isExam
+              ? 'แชร์คลังข้อสอบไปยังข้อความ'
+              : liveItem.category === 'community'
+                ? 'แชร์รายการจากชุมชนไปยังข้อความ'
+                : 'แชร์ค่ายไปยังข้อความ'
+          }
+          sharedCard={sharedCard}
+          onClose={() => setShareOpen(false)}
+          onSent={() => {}}
+        />
+      )}
       {/* Delete confirmation dialog */}
       {confirmDelete && (
         <div

@@ -24,6 +24,7 @@ import {
 } from '../lib/benchamaData';
 import { formatFileSize, type DiscussionPost } from '../lib/benchamaDiscussion';
 import {
+  buildKnowledgeDmCard,
   buildPostDmCard,
   buildProfileDmCard,
   buildStarsDmCard,
@@ -802,6 +803,7 @@ export interface UnifiedKnowledgeCardProps {
   onToggleLike: () => void;
   onToggleSave: () => void;
   onDelete?: () => void;
+  onShare?: (card: DmSharedCard) => void;
   onOpenImages?: (images: string[], index: number) => void;
   className?: string;
 }
@@ -817,6 +819,7 @@ export function UnifiedKnowledgeCard({
   onToggleLike,
   onToggleSave,
   onDelete,
+  onShare,
   onOpenImages,
   className = '',
 }: UnifiedKnowledgeCardProps) {
@@ -837,14 +840,17 @@ export function UnifiedKnowledgeCard({
         ? 'bg-[#ecfdf5] text-[#047857]'
         : 'bg-[#dceeff] text-[#1e3a5f]';
 
+  const rawAuthorHandle = typeof item.authorHandle === 'string' ? item.authorHandle : '';
   const fallbackAuthorName =
-    item.authorHandle.toLowerCase() === 'camp'
+    rawAuthorHandle.toLowerCase() === 'camp'
       ? 'คลังค่าย & ข้อสอบ'
-      : item.authorHandle;
+      : rawAuthorHandle || 'BenchamaID';
 
   const images = Array.isArray(item.images)
     ? item.images.slice(0, MAX_KNOWLEDGE_IMAGES)
     : [];
+  const tags = Array.isArray(item.tags) ? item.tags : [];
+  const likedBy = Array.isArray(item.likedBy) ? item.likedBy : [];
 
   return (
     <article
@@ -874,7 +880,7 @@ export function UnifiedKnowledgeCard({
         <span className={`px-2.5 py-0.5 rounded-full text-[12px] font-semibold ${categoryChipStyle}`}>
           {categoryLabel}
         </span>
-        {item.sector && (
+        {item.sector && KNOWLEDGE_SECTOR_LABELS[item.sector] && (
           <span className="px-2.5 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[12px] font-semibold">
             {KNOWLEDGE_SECTOR_LABELS[item.sector]}
           </span>
@@ -953,9 +959,9 @@ export function UnifiedKnowledgeCard({
       )}
 
       {/* Hashtags */}
-      {item.tags.length > 0 && (
+      {tags.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {item.tags.map((tg) => (
+          {tags.map((tg) => (
             <span
               key={tg}
               className="px-2.5 py-0.5 rounded-full bg-[#f4f7fb] text-[#4b5b6c] text-[12px] font-medium"
@@ -989,7 +995,7 @@ export function UnifiedKnowledgeCard({
                 liked ? 'text-[#ef4444] scale-110' : 'text-[#4b5b6c]'
               }`}
             />
-            {item.likedBy.length > 0 && <span>{item.likedBy.length}</span>}
+            {likedBy.length > 0 && <span>{likedBy.length}</span>}
           </button>
 
           <button
@@ -1011,6 +1017,34 @@ export function UnifiedKnowledgeCard({
             />
             <span>{saved ? 'บันทึกแล้ว' : 'บันทึก'}</span>
           </button>
+
+          {onShare && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onShare(
+                  buildKnowledgeDmCard({
+                    knowledgeId: item.id,
+                    authorAccountId: item.authorAccountId || author?.id || 'system_camp',
+                    authorName: author?.profile.displayName || fallbackAuthorName,
+                    authorHandle: author?.handle || rawAuthorHandle || 'camp',
+                    category: item.category,
+                    subType: item.subType,
+                    title: item.title,
+                    description: item.description || '',
+                    studyTrack: item.studyTrack,
+                    applyPeriod: item.applyPeriod,
+                    createdAt: item.createdAt,
+                  })
+                );
+              }}
+              aria-label="แชร์รายการนี้"
+              className="h-[40px] min-w-[40px] px-3 rounded-full bg-[#f4f7fb] hover:bg-[#e8eff7] inline-flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-[#4b5b6c] active:scale-95 transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Share2 className="w-[18px] h-[18px] shrink-0" strokeWidth={2.1} />
+            </button>
+          )}
         </div>
 
         {safeLink && (

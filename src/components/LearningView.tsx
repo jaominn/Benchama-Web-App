@@ -13,6 +13,7 @@ import {
   subscribeAccountsUpdated,
   type BenchamaAccount,
 } from '../lib/benchamaAuth';
+import type { DmSharedCard } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
 import { useAppLanguage } from '../lib/benchamaI18n';
 import { useAnimatedClose } from '../lib/useAnimatedClose';
@@ -32,6 +33,7 @@ import {
 } from '../lib/benchamaKnowledge';
 import { KnowledgeDetailPage } from './KnowledgeDetailPage';
 import { useProfilePreview } from './ProfilePreviewContext';
+import { ShareToDmPickerModal } from './ShareToDmPickerModal';
 import { SpringSegmentedTabs } from './SpringSegmentedTabs';
 import { UnifiedKnowledgeCard } from './UnifiedFeedCards';
 import { ViewportPortal } from './ViewportPortal';
@@ -73,6 +75,7 @@ export function LearningView({
   const [imageError, setImageError] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ images: string[]; index: number } | null>(null);
   const [selectedItem, setSelectedItem] = useState<KnowledgeItem | null>(null);
+  const [shareCard, setShareCard] = useState<DmSharedCard | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -370,6 +373,7 @@ export function LearningView({
                       deleteKnowledgeItem(item.id);
                       setVersion((v) => v + 1);
                     }}
+                    onShare={(card) => setShareCard(card)}
                     onOpenImages={(imgs, idx) => setLightbox({ images: imgs, index: idx })}
                   />
                 );
@@ -662,6 +666,16 @@ export function LearningView({
               setSelectedItem(null);
               setVersion((v) => v + 1);
             }}
+          />
+        )}
+        {shareCard && (
+          <ShareToDmPickerModal
+            currentAccount={account}
+            zIndexClass="z-[112]"
+            title="แชร์ค่าย / คลังข้อสอบไปยังข้อความ"
+            sharedCard={shareCard}
+            onClose={() => setShareCard(null)}
+            onSent={() => {}}
           />
         )}
       </div>

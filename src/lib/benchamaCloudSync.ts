@@ -436,10 +436,10 @@ function sanitizePoll(poll: DiscussionPoll | null | undefined): DiscussionPoll |
         : [],
       color: typeof o.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(o.color) ? o.color : '#3b82f6',
     }));
-  if (options.length === 0) return null;
+  if (options.length < 2) return null;
   return {
     ...(typeof poll.question === 'string' && poll.question.trim()
-      ? { question: safeStr(poll.question, 300) }
+      ? { question: safeStr(poll.question, 200) }
       : {}),
     options,
     ...(poll.allowMultiple !== undefined ? { allowMultiple: Boolean(poll.allowMultiple) } : {}),
@@ -1214,9 +1214,12 @@ function sanitizeDmSharedCard(
       typeof card.url === 'string' && /^https?:\/\//i.test(card.url.trim())
         ? card.url.trim().slice(0, 500)
         : '';
+    const rawImg = typeof card.imageUrl === 'string' ? card.imageUrl.trim() : '';
     const safeImg =
-      typeof card.imageUrl === 'string' && /^https?:\/\//i.test(card.imageUrl.trim())
-        ? card.imageUrl.trim().slice(0, 500)
+      rawImg &&
+      rawImg.length <= 1500 &&
+      /^(\/api\/news-image\?|https?:\/\/)/i.test(rawImg)
+        ? rawImg
         : null;
     if (!safeUrl) return null;
     return {
@@ -1231,6 +1234,30 @@ function sanitizeDmSharedCard(
       imageUrl: safeImg,
       dateIso: safeIso(card.dateIso),
       isVideo: Boolean(card.isVideo),
+    };
+  }
+
+  if (
+    card.kind === 'knowledge' &&
+    VALID_ID_RE.test(card.knowledgeId) &&
+    (card.category === 'camp' ||
+      card.category === 'exam' ||
+      card.category === 'community') &&
+    (card.subType === 'camp' || card.subType === 'exam')
+  ) {
+    return {
+      kind: 'knowledge',
+      targetAccountId: card.targetAccountId,
+      displayName: safeStr(card.displayName, 60),
+      handle: safeStr(card.handle, 40),
+      knowledgeId: card.knowledgeId,
+      category: card.category,
+      subType: card.subType,
+      title: safeStr(card.title, 200),
+      description: safeStr(card.description, 300),
+      studyTrack: safeStr(card.studyTrack, 120),
+      applyPeriod: safeStr(card.applyPeriod, 120),
+      createdAt: safeIso(card.createdAt),
     };
   }
 
@@ -1258,6 +1285,8 @@ const VALID_DM_CARD_KINDS = new Set([
   'post',
   'task',
   'mention',
+  'news',
+  'knowledge',
 ]);
 
 function sanitizeDmReplyRef(

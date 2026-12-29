@@ -105,6 +105,7 @@ import {
   type DmThreadTheme,
 } from '../lib/benchamaDm';
 import { DATA_EVENTS } from '../lib/benchamaEvents';
+import { listKnowledgeItems } from '../lib/benchamaKnowledge';
 import {
   canSeeOnlineDot,
   isBlockedByMe,
@@ -140,6 +141,7 @@ import {
 import { DmThemeBackdrop } from './DmThemeBackdrop';
 import { DmWaveformAudioPlayer } from './DmWaveformAudioPlayer';
 import { FixedHeaderFadeScrim } from './FixedHeaderFadeScrim';
+import { KnowledgeDetailPage } from './KnowledgeDetailPage';
 import { MentionText } from './MentionTools';
 import { useProfilePreview } from './ProfilePreviewContext';
 import { PullToRefresh } from './PullToRefresh';
@@ -1028,7 +1030,7 @@ function DmChatOverlay({
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [attachMenuStyle, setAttachMenuStyle] = useState<CSSProperties | null>(null);
   const [openedSharedContent, setOpenedSharedContent] = useState<{
-    kind: 'post' | 'task';
+    kind: 'post' | 'task' | 'knowledge';
     id: string;
   } | null>(null);
   const [contentVersion, setContentVersion] = useState(0);
@@ -1199,9 +1201,11 @@ function DmChatOverlay({
     const bump = () => setContentVersion((v) => v + 1);
     window.addEventListener(DATA_EVENTS.posts, bump);
     window.addEventListener(DATA_EVENTS.tasks, bump);
+    window.addEventListener(DATA_EVENTS.knowledge, bump);
     return () => {
       window.removeEventListener(DATA_EVENTS.posts, bump);
       window.removeEventListener(DATA_EVENTS.tasks, bump);
+      window.removeEventListener(DATA_EVENTS.knowledge, bump);
     };
   }, []);
 
@@ -1214,6 +1218,16 @@ function DmChatOverlay({
     void contentVersion;
     return new Set(listTasks().map((t) => t.id));
   }, [contentVersion]);
+
+  const knowledgeById = useMemo(() => {
+    void contentVersion;
+    return new Map(listKnowledgeItems().map((k) => [k.id, k] as const));
+  }, [contentVersion]);
+
+  const existingKnowledgeIds = useMemo(
+    () => new Set(knowledgeById.keys()),
+    [knowledgeById]
+  );
 
   useEffect(() => {
     if (!showAttachSheet) {
@@ -1896,10 +1910,14 @@ function DmChatOverlay({
                         accountsById={accountsById}
                         existingPostIds={existingPostIds}
                         existingTaskIds={existingTaskIds}
+                        existingKnowledgeIds={existingKnowledgeIds}
                         onPreviewImage={setLightboxImage}
                         onOpenProfile={setPreviewProfile}
                         onOpenPost={(postId) => setOpenedSharedContent({ kind: 'post', id: postId })}
                         onOpenTask={(taskId) => setOpenedSharedContent({ kind: 'task', id: taskId })}
+                        onOpenKnowledge={(knowledgeId) =>
+                          setOpenedSharedContent({ kind: 'knowledge', id: knowledgeId })
+                        }
                         onLongPressReact={(target) => setReactTargetMsg(target)}
                         onInspectReactions={(target) => setInspectReactionsMsg(target)}
                         onRetrySend={(target) => void retryDirectMessage(target.id)}
@@ -2651,26 +2669,40 @@ function DmChatOverlay({
           />
         )}
 
-        {/* Full-screen shared post / task detail view */}
-        {openedSharedContent && (
-          <SharedContentDetailView
-            kind={openedSharedContent.kind}
-            contentId={openedSharedContent.id}
-            viewerAccount={account}
-            onClose={() => setOpenedSharedContent(null)}
-            onOpenRelated={(nextKind, nextId) =>
-              setOpenedSharedContent({ kind: nextKind, id: nextId })
-            }
-            onOpenProfile={(target) => {
-              const resolved =
-                typeof target === 'string' ? accountsById.get(target) ?? null : target;
-              if (resolved) {
-                setOpenedSharedContent(null);
-                setPreviewProfile(resolved);
+        {/* Full-screen shared post / task / knowledge detail view */}
+        {openedSharedContent &&
+          (openedSharedContent.kind === 'knowledge' ? (
+            (() => {
+              const targetKnowledge = knowledgeById.get(openedSharedContent.id);
+              if (!targetKnowledge) return null;
+              return (
+                <KnowledgeDetailPage
+                  item={targetKnowledge}
+                  account={account}
+                  onClose={() => setOpenedSharedContent(null)}
+                  onDeleted={() => setOpenedSharedContent(null)}
+                />
+              );
+            })()
+          ) : (
+            <SharedContentDetailView
+              kind={openedSharedContent.kind}
+              contentId={openedSharedContent.id}
+              viewerAccount={account}
+              onClose={() => setOpenedSharedContent(null)}
+              onOpenRelated={(nextKind, nextId) =>
+                setOpenedSharedContent({ kind: nextKind, id: nextId })
               }
-            }}
-          />
-        )}
+              onOpenProfile={(target) => {
+                const resolved =
+                  typeof target === 'string' ? accountsById.get(target) ?? null : target;
+                if (resolved) {
+                  setOpenedSharedContent(null);
+                  setPreviewProfile(resolved);
+                }
+              }}
+            />
+          ))}
 
         {/* Full-screen Edit Chat Page (•••) completely replaces chat stream */}
         {showThemeSheet && (
@@ -2744,10 +2776,12 @@ function DmMessageBubble({
   accountsById,
   existingPostIds,
   existingTaskIds,
+  existingKnowledgeIds,
   onPreviewImage,
   onOpenProfile,
   onOpenPost,
   onOpenTask,
+  onOpenKnowledge,
   onLongPressReact,
   onInspectReactions,
   onRetrySend,
@@ -2767,10 +2801,12 @@ function DmMessageBubble({
   accountsById: Map<string, BenchamaAccount>;
   existingPostIds: Set<string>;
   existingTaskIds: Set<string>;
+  existingKnowledgeIds: Set<string>;
   onPreviewImage: (url: string) => void;
   onOpenProfile: (target: BenchamaAccount) => void;
   onOpenPost: (postId: string) => void;
   onOpenTask: (taskId: string) => void;
+  onOpenKnowledge: (knowledgeId: string) => void;
   onLongPressReact: (msg: DirectMessage) => void;
   onInspectReactions: (msg: DirectMessage) => void;
   onRetrySend: (msg: DirectMessage) => void;
@@ -3113,6 +3149,7 @@ function DmMessageBubble({
                 isMine={isMine}
                 existingPostIds={existingPostIds}
                 existingTaskIds={existingTaskIds}
+                existingKnowledgeIds={existingKnowledgeIds}
                 onOpenProfile={(target) => {
                   if (longPressedRef.current) {
                     longPressedRef.current = false;
@@ -3133,6 +3170,13 @@ function DmMessageBubble({
                     return;
                   }
                   onOpenTask(taskId);
+                }}
+                onOpenKnowledge={(knowledgeId) => {
+                  if (longPressedRef.current) {
+                    longPressedRef.current = false;
+                    return;
+                  }
+                  onOpenKnowledge(knowledgeId);
                 }}
               />
               {msg.text && (

@@ -20,6 +20,7 @@ import {
   ExternalLink,
   Newspaper,
   Play,
+  Sparkles,
 } from './AppIcons';
 import {
   getSpecialSyncCode,
@@ -142,8 +143,10 @@ interface DmSharedCardBubbleProps {
   onOpenProfile?: (targetAccount: BenchamaAccount) => void;
   onOpenPost?: (postId: string) => void;
   onOpenTask?: (taskId: string) => void;
+  onOpenKnowledge?: (knowledgeId: string) => void;
   existingPostIds?: Set<string>;
   existingTaskIds?: Set<string>;
+  existingKnowledgeIds?: Set<string>;
 }
 
 export function DmSharedCardBubble({
@@ -152,8 +155,10 @@ export function DmSharedCardBubble({
   onOpenProfile,
   onOpenPost,
   onOpenTask,
+  onOpenKnowledge,
   existingPostIds,
   existingTaskIds,
+  existingKnowledgeIds,
 }: DmSharedCardBubbleProps) {
   const liveAccount = accountsById.get(card.targetAccountId) ?? null;
   const liveStarCount = useProfileStarCount(card.targetAccountId);
@@ -626,7 +631,9 @@ export function DmSharedCardBubble({
   if (card.kind === 'news') {
     const safeUrl = /^https?:\/\//i.test(card.url) ? card.url : '#';
     const safeImg =
-      card.imageUrl && /^https?:\/\//i.test(card.imageUrl) ? card.imageUrl : null;
+      card.imageUrl && /^(\/api\/news-image\?|https?:\/\/)/i.test(card.imageUrl)
+        ? card.imageUrl
+        : null;
     return (
       <a
         href={safeUrl}
@@ -671,6 +678,130 @@ export function DmSharedCardBubble({
           )}
         </div>
       </a>
+    );
+  }
+
+  if (card.kind === 'knowledge') {
+    const isDeleted =
+      Boolean(existingKnowledgeIds) && !existingKnowledgeIds!.has(card.knowledgeId);
+    if (isDeleted) {
+      return (
+        <div
+          aria-label="รายการค่าย/คลังข้อสอบที่ถูกลบแล้ว"
+          className="w-[262px] sm:w-[288px] max-w-[82vw] text-left rounded-[22px] border border-slate-200/90 bg-slate-50/90 p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)]"
+        >
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-slate-500">
+            <Trash2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>เนื้อหาจากแหล่งเรียนรู้นี้ถูกลบแล้ว</span>
+          </div>
+          <p className="mt-1.5 text-[12px] text-slate-400 leading-snug">
+            เจ้าของรายการหรือผู้ดูแลได้ลบรายการนี้ออกจากคลังแล้ว
+          </p>
+        </div>
+      );
+    }
+
+    const isExam = card.category === 'exam' || card.subType === 'exam';
+    const categoryLabel =
+      card.category === 'camp'
+        ? 'คลังค่าย'
+        : card.category === 'exam'
+          ? 'คลังข้อสอบ'
+          : card.subType === 'exam'
+            ? 'คลังข้อสอบ · ชุมชน'
+            : 'คลังค่าย · ชุมชน';
+    const authorName =
+      liveAccount?.profile.displayName ||
+      card.displayName ||
+      (card.handle.toLowerCase() === 'camp' ? 'คลังค่าย & ข้อสอบ' : card.handle);
+    const authorHandle = liveAccount?.handle || card.handle;
+    const canOpen = Boolean(onOpenKnowledge || (liveAccount && onOpenProfile));
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (onOpenKnowledge) {
+            onOpenKnowledge(card.knowledgeId);
+          } else if (liveAccount && onOpenProfile) {
+            onOpenProfile(liveAccount);
+          }
+        }}
+        disabled={!canOpen}
+        className={`w-[262px] sm:w-[288px] max-w-[82vw] text-left rounded-[22px] border ${
+          isExam
+            ? 'border-[#ddd6fe] bg-gradient-to-br from-[#faf5ff] via-white to-[#f3e8ff]/60'
+            : 'border-[#bfdbfe] bg-gradient-to-br from-[#f0f7ff] via-white to-[#e0f2fe]/65'
+        } p-3.5 shadow-[0_8px_22px_rgba(34,102,184,0.1)] hover:scale-[1.01] transition-transform cursor-pointer`}
+      >
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <span
+            className={`inline-flex items-center gap-1.5 text-[11.5px] font-bold ${
+              isExam ? 'text-[#6d28d9]' : 'text-[#1d4ed8]'
+            }`}
+          >
+            {isExam ? (
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{categoryLabel}</span>
+          </span>
+          {onOpenKnowledge && (
+            <ChevronRight
+              className={`w-4 h-4 shrink-0 ${isExam ? 'text-[#7c3aed]' : 'text-[#2563eb]'}`}
+            />
+          )}
+        </div>
+        <div className="flex items-center gap-2 mb-1.5">
+          <div className="w-7 h-7 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
+            {liveAccount?.profile.avatarDataUrl ? (
+              <img
+                src={liveAccount.profile.avatarDataUrl}
+                alt={authorName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <User className="w-3.5 h-3.5 text-[#5a9fff]" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-[#1e293b] flex items-center gap-1 min-w-0 leading-tight">
+              <span className="truncate">{authorName}</span>
+              <VerifiedBadge
+                account={liveAccount}
+                handle={authorHandle}
+                className="w-[13px] h-[13px]"
+              />
+            </p>
+            <p className="text-[11px] text-[#64748b] truncate leading-tight">
+              @{authorHandle}
+            </p>
+          </div>
+        </div>
+        <p className="text-[14px] font-bold text-[#1e293b] leading-snug line-clamp-2 break-words">
+          {card.title}
+        </p>
+        {card.description && (
+          <p className="mt-1 text-[12.5px] text-[#334155] leading-snug line-clamp-3 whitespace-pre-wrap break-words">
+            {card.description}
+          </p>
+        )}
+        {(card.studyTrack || card.applyPeriod) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+            {card.studyTrack && (
+              <span className="inline-flex items-center rounded-full bg-white/90 border border-slate-200/80 text-[#334155] px-2 py-0.5 truncate max-w-[160px]">
+                {card.studyTrack}
+              </span>
+            )}
+            {card.applyPeriod && (
+              <span className="inline-flex items-center rounded-full bg-white/90 border border-slate-200/80 text-[#475569] px-2 py-0.5 truncate max-w-[160px]">
+                รับสมัคร: {card.applyPeriod}
+              </span>
+            )}
+          </div>
+        )}
+      </button>
     );
   }
 
@@ -889,6 +1020,39 @@ export function DmInboxCardPreview({
         <Newspaper className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
         <span className={`truncate ${unread ? 'font-semibold text-[#1e3a8a]' : 'text-[#1e40af]'}`}>
           {prefix}ข่าว: {card.title}
+        </span>
+      </div>
+    );
+  }
+
+  if (card.kind === 'knowledge') {
+    const isExam = card.category === 'exam' || card.subType === 'exam';
+    const labelPrefix = isExam ? 'คลังข้อสอบ' : 'ค่าย';
+    return (
+      <div
+        className={`mt-1 inline-flex items-center gap-1.5 max-w-full rounded-xl px-2 py-1 text-[12px] border ${
+          isExam
+            ? 'bg-[#f5f3ff] border-[#ddd6fe]'
+            : 'bg-[#eff6ff] border-[#bfdbfe]'
+        }`}
+      >
+        {isExam ? (
+          <BookOpen className="w-3.5 h-3.5 text-[#6d28d9] shrink-0" />
+        ) : (
+          <Sparkles className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
+        )}
+        <span
+          className={`truncate ${
+            isExam
+              ? unread
+                ? 'font-semibold text-[#4c1d95]'
+                : 'text-[#5b21b6]'
+              : unread
+                ? 'font-semibold text-[#1e3a8a]'
+                : 'text-[#1e40af]'
+          }`}
+        >
+          {prefix}{labelPrefix}: {card.title}
         </span>
       </div>
     );

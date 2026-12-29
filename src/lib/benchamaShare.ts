@@ -428,16 +428,19 @@ export function getShareParamFromLocation(): {
 export function getSharedContentParamFromLocation(): {
   postId: string | null;
   taskId: string | null;
+  knowledgeId: string | null;
 } {
   if (typeof window === 'undefined') {
-    return { postId: null, taskId: null };
+    return { postId: null, taskId: null, knowledgeId: null };
   }
   const params = new URLSearchParams(window.location.search);
   const rawPost = (params.get('q') ?? params.get('post'))?.trim() ?? '';
   const rawTask = (params.get('t') ?? params.get('task'))?.trim() ?? '';
+  const rawKnowledge = (params.get('k') ?? params.get('knowledge'))?.trim() ?? '';
   return {
     postId: rawPost ? rawPost.slice(0, 120) : null,
     taskId: rawTask ? rawTask.slice(0, 120) : null,
+    knowledgeId: rawKnowledge ? rawKnowledge.slice(0, 120) : null,
   };
 }
 
@@ -451,6 +454,12 @@ export function buildTaskShareUrl(taskId: string): string {
   const t = encodeURIComponent(taskId);
   if (typeof window === 'undefined') return `?t=${t}`;
   return `${window.location.origin}${window.location.pathname}?t=${t}`;
+}
+
+export function buildKnowledgeShareUrl(knowledgeId: string): string {
+  const k = encodeURIComponent(knowledgeId);
+  if (typeof window === 'undefined') return `?k=${k}`;
+  return `${window.location.origin}${window.location.pathname}?k=${k}`;
 }
 
 export function decodeInlineCardPayload(payload: string): PublicCardSnapshot | null {

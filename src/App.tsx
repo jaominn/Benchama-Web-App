@@ -3,6 +3,7 @@ import { AuthCard, type AuthMode } from './components/AuthCard';
 import { BenchamaHeader } from './components/BenchamaHeader';
 import { CreateProfileCard } from './components/CreateProfileCard';
 import { HomeView } from './components/HomeView';
+import { KnowledgeDetailPage } from './components/KnowledgeDetailPage';
 import { PublicCardView } from './components/PublicCardView';
 import { ProfilePreviewProvider } from './components/ProfilePreviewContext';
 import { SharedContentDetailView } from './components/SharedContentDetailView';
@@ -54,8 +55,10 @@ import {
 } from './lib/benchamaSocial';
 import {
   initKnowledgeCloudSync,
+  listKnowledgeItems,
   replaceKnowledgeFromCloud,
 } from './lib/benchamaKnowledge';
+import { DATA_EVENTS } from './lib/benchamaEvents';
 import { replaceAnnouncementsFromCloud } from './lib/benchamaAnnouncements';
 import { fetchFacebookNews } from './lib/benchamaNews';
 import {
@@ -104,14 +107,21 @@ function AppContent() {
     handle?: string | null;
   }>(() => getShareParamFromLocation());
   const [sharedContent, setSharedContent] = useState<{
-    kind: 'post' | 'task';
+    kind: 'post' | 'task' | 'knowledge';
     id: string;
   } | null>(() => {
     const params = getSharedContentParamFromLocation();
     if (params.postId) return { kind: 'post', id: params.postId };
     if (params.taskId) return { kind: 'task', id: params.taskId };
+    if (params.knowledgeId) return { kind: 'knowledge', id: params.knowledgeId };
     return null;
   });
+  const [knowledgeVersion, setKnowledgeVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setKnowledgeVersion((v) => v + 1);
+    window.addEventListener(DATA_EVENTS.knowledge, bump);
+    return () => window.removeEventListener(DATA_EVENTS.knowledge, bump);
+  }, []);
   const [screen, setScreen] = useState<Screen>(initial.screen);
   const [showStartupSplash, setShowStartupSplash] = useState<boolean>(
     () => !sharedLink.code && !sharedLink.inlinePayload && !sharedLink.handle && !sharedContent
@@ -425,19 +435,53 @@ function AppContent() {
   }
 
   if (sharedContent) {
-    const view = (
-      <SharedContentDetailView
-        kind={sharedContent.kind}
-        contentId={sharedContent.id}
-        viewerAccount={account}
-        countShareOnLoad
-        standalonePage
-        onClose={handleExitSharedContent}
-        onOpenRelated={(nextKind, nextId) =>
-          setSharedContent({ kind: nextKind, id: nextId })
-        }
-      />
-    );
+    let view: React.ReactNode;
+    if (sharedContent.kind === 'knowledge') {
+      void knowledgeVersion;
+      const targetKnowledge =
+        listKnowledgeItems().find((k) => k.id === sharedContent.id) ?? null;
+      view = targetKnowledge ? (
+        <KnowledgeDetailPage
+          item={targetKnowledge}
+          account={account}
+          standalonePage
+          onClose={handleExitSharedContent}
+          onDeleted={handleExitSharedContent}
+        />
+      ) : (
+        <div className="benchama-backdrop min-h-dvh w-full flex flex-col items-center justify-center px-6 text-center">
+          <div className="benchama-card p-6 max-w-[380px] w-full space-y-3">
+            <p className="text-[16px] font-bold text-[#1e293b]">
+              ไม่พบรายการค่ายหรือคลังข้อสอบนี้
+            </p>
+            <p className="text-[13.5px] text-[#64748b]">
+              รายการนี้อาจถูกลบออกแล้ว หรือกำลังโหลดข้อมูลจากระบบ
+            </p>
+            <button
+              type="button"
+              onClick={handleExitSharedContent}
+              className="benchama-primary-btn h-11 px-6 text-[14px] font-semibold cursor-pointer"
+            >
+              กลับสู่หน้าหลัก
+            </button>
+          </div>
+        </div>
+      );
+    } else {
+      view = (
+        <SharedContentDetailView
+          kind={sharedContent.kind}
+          contentId={sharedContent.id}
+          viewerAccount={account}
+          countShareOnLoad
+          standalonePage
+          onClose={handleExitSharedContent}
+          onOpenRelated={(nextKind, nextId) =>
+            setSharedContent({ kind: nextKind, id: nextId })
+          }
+        />
+      );
+    }
     return (
       <LanguageProvider lang={activeAppLanguage}>
         {account ? (

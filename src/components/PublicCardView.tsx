@@ -22,6 +22,7 @@ import {
   resolveCardStyle,
   resolveCardTexture,
 } from '../lib/benchamaTheme';
+import { getStarCountOverride } from '../lib/benchamaStars';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -209,7 +210,8 @@ export function PublicCardView({
           textureId={resolveCardTexture(snapshot.cardTexture)}
           cardStyle={resolveCardStyle(snapshot.cardStyle)}
           starCount={
-            typeof snapshot.starCount === 'number' ? snapshot.starCount : undefined
+            getStarCountOverride(snapshot.handle) ??
+            (typeof snapshot.starCount === 'number' ? snapshot.starCount : undefined)
           }
         />
 

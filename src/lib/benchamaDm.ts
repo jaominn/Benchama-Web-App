@@ -149,6 +149,21 @@ export interface DmNewsCard {
   isVideo: boolean;
 }
 
+export interface DmKnowledgeCard {
+  kind: 'knowledge';
+  targetAccountId: string;
+  displayName: string;
+  handle: string;
+  knowledgeId: string;
+  category: 'camp' | 'exam' | 'community';
+  subType: 'camp' | 'exam';
+  title: string;
+  description: string;
+  studyTrack: string;
+  applyPeriod: string;
+  createdAt: string;
+}
+
 export type DmSharedCard =
   | DmAttendanceCard
   | DmProfileCard
@@ -157,7 +172,8 @@ export type DmSharedCard =
   | DmPostCard
   | DmTaskCard
   | DmMentionCard
-  | DmNewsCard;
+  | DmNewsCard
+  | DmKnowledgeCard;
 
 export type DmSendStatus = 'sending' | 'sent' | 'failed';
 
@@ -1192,6 +1208,36 @@ export function buildTaskDmCard(params: {
   };
 }
 
+export function buildKnowledgeDmCard(params: {
+  knowledgeId: string;
+  authorAccountId: string;
+  authorName: string;
+  authorHandle: string;
+  category: 'camp' | 'exam' | 'community';
+  subType: 'camp' | 'exam';
+  title: string;
+  description: string;
+  studyTrack?: string;
+  applyPeriod?: string;
+  createdAt: string;
+}): DmKnowledgeCard {
+  const safeHandle = (params.authorHandle || 'camp').slice(0, 40);
+  return {
+    kind: 'knowledge',
+    targetAccountId: params.authorAccountId || 'camp',
+    displayName: (params.authorName || safeHandle).slice(0, 60),
+    handle: safeHandle,
+    knowledgeId: params.knowledgeId,
+    category: params.category,
+    subType: params.subType,
+    title: params.title.slice(0, 200),
+    description: params.description.slice(0, 300),
+    studyTrack: (params.studyTrack || '').slice(0, 120),
+    applyPeriod: (params.applyPeriod || '').slice(0, 120),
+    createdAt: params.createdAt,
+  };
+}
+
 export function buildDmReplyRef(msg: DirectMessage, senderName: string): DmReplyRef {
   return {
     id: msg.id,
@@ -1469,6 +1515,10 @@ export function getDmPreviewText(msg: DirectMessage): string {
     }
     if (c.kind === 'news') {
       return `แชร์ข่าว: ${c.title.slice(0, 60) || c.sourceLabel}`;
+    }
+    if (c.kind === 'knowledge') {
+      const kindWord = c.category === 'exam' || c.subType === 'exam' ? 'คลังข้อสอบ' : 'ค่าย';
+      return `แชร์${kindWord}: ${c.title.slice(0, 60) || 'ข้อมูลเรียนรู้'}`;
     }
   }
   if (msg.text.trim()) return msg.text.trim();
