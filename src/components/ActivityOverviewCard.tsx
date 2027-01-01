@@ -12,6 +12,7 @@ import {
 } from './AppIcons';
 import {
   formatBaseRoomSyncCode,
+  formatClassLabel,
   isModeratorDeleteAccount,
   resolveDataVisibility,
   type BenchamaAccount,
@@ -252,7 +253,9 @@ export function ActivityHistoryModal({
             </h2>
             <p className="text-[13px] text-[#5f7690] truncate">
               @{account.handle}
-              {account.profile.classroom ? ` · ${account.profile.classroom}` : ''}
+              {formatClassLabel(account.profile, account.handle)
+                ? ` · ${formatClassLabel(account.profile, account.handle)}`
+                : ''}
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0">

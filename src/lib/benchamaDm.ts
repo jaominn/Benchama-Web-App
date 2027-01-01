@@ -793,12 +793,34 @@ export function replaceDirectMessagesFromCloud(messages: DirectMessage[]): void 
   emitDmUpdated();
 }
 
+const cachedLastReadByAccount = new Map<string, { raw: string; map: Record<string, number> }>();
+const cachedInboxPrefsByAccount = new Map<string, { raw: string; prefs: DmInboxPrefs }>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (!e.key) {
+      cachedLastReadByAccount.clear();
+      cachedInboxPrefsByAccount.clear();
+      return;
+    }
+    if (e.key.startsWith(DM_READS_PREFIX)) {
+      cachedLastReadByAccount.delete(e.key.slice(DM_READS_PREFIX.length));
+    } else if (e.key.startsWith(DM_INBOX_PREFS_PREFIX)) {
+      cachedInboxPrefsByAccount.delete(e.key.slice(DM_INBOX_PREFS_PREFIX.length));
+    }
+  });
+}
+
 export function readLastReadMap(accountId: string): Record<string, number> {
   try {
     const raw = localStorage.getItem(`${DM_READS_PREFIX}${accountId}`);
     if (!raw) return {};
+    const cached = cachedLastReadByAccount.get(accountId);
+    if (cached && cached.raw === raw) return cached.map;
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+    const map = parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+    cachedLastReadByAccount.set(accountId, { raw, map });
+    return map;
   } catch {
     return {};
   }
@@ -809,6 +831,8 @@ export function getDmInboxPrefs(accountId: string): DmInboxPrefs {
   try {
     const raw = localStorage.getItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`);
     if (!raw) return { pinnedPeers: [], hiddenThreads: {}, archivedPeers: [] };
+    const cached = cachedInboxPrefsByAccount.get(accountId);
+    if (cached && cached.raw === raw) return cached.prefs;
     const parsed = JSON.parse(raw) as Partial<DmInboxPrefs>;
     const pinnedPeers = Array.isArray(parsed.pinnedPeers)
       ? parsed.pinnedPeers.filter((id): id is string => typeof id === 'string').slice(0, DM_MAX_PINNED_PEERS)
@@ -826,15 +850,19 @@ export function getDmInboxPrefs(accountId: string): DmInboxPrefs {
         }
       }
     }
-    return { pinnedPeers, hiddenThreads, archivedPeers };
+    const prefs = { pinnedPeers, hiddenThreads, archivedPeers };
+    cachedInboxPrefsByAccount.set(accountId, { raw, prefs });
+    return prefs;
   } catch {
     return { pinnedPeers: [], hiddenThreads: {}, archivedPeers: [] };
   }
 }
 
 function saveDmInboxPrefs(accountId: string, prefs: DmInboxPrefs): void {
+  const raw = JSON.stringify(prefs);
+  cachedInboxPrefsByAccount.set(accountId, { raw, prefs });
   try {
-    localStorage.setItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`, JSON.stringify(prefs));
+    localStorage.setItem(`${DM_INBOX_PREFS_PREFIX}${accountId}`, raw);
   } catch {
     // Ignore storage errors
   }
@@ -939,11 +967,13 @@ export function markDmThreadRead(accountId: string, peerAccountId: string): void
     (max, m) => (m.threadId === threadId && m.createdAtMs > max ? m.createdAtMs : max),
     0
   );
-  const map = readLastReadMap(accountId);
-  const nowMs = Math.max(Date.now(), maxThreadMs, map[threadId] ?? 0);
-  map[threadId] = nowMs;
+  const nextMap = { ...readLastReadMap(accountId) };
+  const nowMs = Math.max(Date.now(), maxThreadMs, nextMap[threadId] ?? 0);
+  nextMap[threadId] = nowMs;
+  const raw = JSON.stringify(nextMap);
+  cachedLastReadByAccount.set(accountId, { raw, map: nextMap });
   try {
-    localStorage.setItem(`${DM_READS_PREFIX}${accountId}`, JSON.stringify(map));
+    localStorage.setItem(`${DM_READS_PREFIX}${accountId}`, raw);
   } catch {
     // Ignore storage errors
   }

@@ -19,6 +19,18 @@ export const STAR_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 const STARS_STORAGE_KEY = 'benchamaid_profile_stars_v1';
 
+let cachedStarsRaw: string | null = null;
+let cachedStarsList: ProfileStarEvent[] = [];
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === STARS_STORAGE_KEY || e.key === null) {
+      cachedStarsRaw = null;
+      cachedStarsList = [];
+    }
+  });
+}
+
 function emitStarsUpdated(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DATA_EVENTS.profileStars));
@@ -28,10 +40,19 @@ function emitStarsUpdated(): void {
 export function listAllProfileStars(): ProfileStarEvent[] {
   try {
     const raw = localStorage.getItem(STARS_STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return cachedStarsList.length > 0 ? cachedStarsList : [];
+    }
+    if (raw === cachedStarsRaw) {
+      return cachedStarsList;
+    }
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) {
+      cachedStarsRaw = raw;
+      cachedStarsList = [];
+      return cachedStarsList;
+    }
+    const list = parsed.filter(
       (item): item is ProfileStarEvent =>
         Boolean(
           item &&
@@ -42,14 +63,21 @@ export function listAllProfileStars(): ProfileStarEvent[] {
             typeof (item as ProfileStarEvent).createdAtMs === 'number'
         )
     );
+    cachedStarsRaw = raw;
+    cachedStarsList = list;
+    return list;
   } catch {
-    return [];
+    return cachedStarsList;
   }
 }
 
 function saveAllProfileStars(list: ProfileStarEvent[]): void {
+  const raw = JSON.stringify(list);
+  if (raw === cachedStarsRaw) return;
+  cachedStarsRaw = raw;
+  cachedStarsList = list;
   try {
-    localStorage.setItem(STARS_STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(STARS_STORAGE_KEY, raw);
   } catch {
     // Ignore storage quota errors
   }
@@ -68,7 +96,16 @@ export function replaceProfileStarsFromCloud(cloudStars: ProfileStarEvent[]): vo
       map.set(ev.id, ev);
     }
   }
-  saveAllProfileStars(Array.from(map.values()));
+  const next = Array.from(map.values());
+  const raw = JSON.stringify(next);
+  if (raw === cachedStarsRaw) return;
+  cachedStarsRaw = raw;
+  cachedStarsList = next;
+  try {
+    localStorage.setItem(STARS_STORAGE_KEY, raw);
+  } catch {
+    // Ignore storage quota errors
+  }
   emitStarsUpdated();
 }
 
@@ -77,28 +114,57 @@ export function formatStarCount(count: number): string {
   return String(safe);
 }
 
-const STAR_COUNT_OVERRIDES_BY_HANDLE: Record<string, number> = {
-  min: 7,
+// Non-locking baselines: sets an account's star count as of `sinceMs`,
+// and every new star event recorded after `sinceMs` continues incrementing normally.
+const STAR_BASELINES_BY_HANDLE: Record<string, { count: number; sinceMs: number }> = {
+  min: { count: 7, sinceMs: 1798535016319 }, // 2026-12-29T09:03:36.319Z
 };
 
-export function getStarCountOverride(handle?: string | null): number | null {
+function getStarBaseline(handle?: string | null): { count: number; sinceMs: number } | null {
   if (!handle) return null;
   const normalized = handle.trim().toLowerCase().replace(/^@+/, '');
-  return Object.prototype.hasOwnProperty.call(STAR_COUNT_OVERRIDES_BY_HANDLE, normalized)
-    ? STAR_COUNT_OVERRIDES_BY_HANDLE[normalized]
+  return Object.prototype.hasOwnProperty.call(STAR_BASELINES_BY_HANDLE, normalized)
+    ? STAR_BASELINES_BY_HANDLE[normalized]
     : null;
+}
+
+export function resolveSnapshotStarCount(
+  handle?: string | null,
+  snapshotStarCount?: number,
+  savedAtIso?: string | null
+): number | undefined {
+  const baseline = getStarBaseline(handle);
+  if (!baseline) {
+    return typeof snapshotStarCount === 'number' ? snapshotStarCount : undefined;
+  }
+  const savedMs = savedAtIso ? Date.parse(savedAtIso) : NaN;
+  if (!Number.isFinite(savedMs) || savedMs < baseline.sinceMs) {
+    return Math.max(baseline.count, typeof snapshotStarCount === 'number' ? snapshotStarCount : 0);
+  }
+  return typeof snapshotStarCount === 'number' ? snapshotStarCount : baseline.count;
 }
 
 export function getProfileStarCount(targetAccountId: string): number {
   if (!targetAccountId) return 0;
-  const directOverride = getStarCountOverride(targetAccountId);
-  if (directOverride !== null) return directOverride;
-  const targetAcc = listAllAccounts().find((a) => a.id === targetAccountId);
-  const handleOverride = getStarCountOverride(targetAcc?.handle);
-  if (handleOverride !== null) return handleOverride;
+  let baseline = getStarBaseline(targetAccountId);
+  if (!baseline) {
+    const targetAcc = listAllAccounts().find((a) => a.id === targetAccountId);
+    baseline = getStarBaseline(targetAcc?.handle);
+  }
+  const stars = listAllProfileStars();
+  if (baseline) {
+    let added = 0;
+    for (let i = 0; i < stars.length; i += 1) {
+      const ev = stars[i];
+      if (ev.targetAccountId === targetAccountId && ev.createdAtMs > baseline.sinceMs) {
+        added += 1;
+      }
+    }
+    return baseline.count + added;
+  }
   let total = 0;
-  for (const ev of listAllProfileStars()) {
-    if (ev.targetAccountId === targetAccountId) {
+  for (let i = 0; i < stars.length; i += 1) {
+    if (stars[i].targetAccountId === targetAccountId) {
       total += 1;
     }
   }

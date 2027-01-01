@@ -564,7 +564,7 @@ export function HomeView({
             className="fixed left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-2rem)] max-w-[390px] pointer-events-auto"
             style={{ top: 'calc(env(safe-area-inset-top, 0px) + 1.2rem)' }}
           >
-            <div className="animate-benchama-modal rounded-[24px] bg-white/95 backdrop-blur-xl shadow-[0_16px_42px_rgba(15,23,42,0.18),0_2px_10px_rgba(20,119,255,0.12)] ring-1 ring-slate-200/70 p-2.5 flex items-center gap-3">
+            <div className="animate-benchama-modal rounded-[24px] bg-white/98 shadow-[0_16px_42px_rgba(15,23,42,0.18),0_2px_10px_rgba(20,119,255,0.12)] ring-1 ring-slate-200/70 p-2.5 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => {

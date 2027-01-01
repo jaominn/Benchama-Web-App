@@ -55,39 +55,43 @@ export const APP_THEMES: Array<{
   id: AppThemeId;
   label: string;
   swatch: string;
+  topColor: string;
   swatchCss?: string;
   accent: string;
   badgeOnly?: boolean;
 }> = [
-  { id: 'sky', label: 'ฟ้าใส', swatch: '#74bcff', accent: '#1477ff' },
+  { id: 'sky', label: 'ฟ้าใส', swatch: '#74bcff', topColor: '#62b3ff', accent: '#1477ff' },
   {
     id: 'white',
     label: 'ขาวล้วน',
     swatch: '#ffffff',
+    topColor: '#f2f4f7',
     swatchCss: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #e2e8f0 100%)',
     accent: '#1477ff',
   },
-  { id: 'mint', label: 'มิ้นต์', swatch: '#79dfb9', accent: '#0d966e' },
-  { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', accent: '#6d4aff' },
-  { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', accent: '#de4c7d' },
-  { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', accent: '#c98100' },
+  { id: 'mint', label: 'มิ้นต์', swatch: '#79dfb9', topColor: '#79dfb9', accent: '#0d966e' },
+  { id: 'lavender', label: 'ลาเวนเดอร์', swatch: '#b7a9ff', topColor: '#b1a1ff', accent: '#6d4aff' },
+  { id: 'peach', label: 'ชมพูพีช', swatch: '#ffaec6', topColor: '#ffa6c0', accent: '#de4c7d' },
+  { id: 'butter', label: 'ทองละมุน', swatch: '#ffd978', topColor: '#ffd46b', accent: '#c98100' },
   {
     id: 'benchamagold',
     label: 'เบญจมฯ โกลด์',
     swatch: '#e0a926',
+    topColor: '#e5b130',
     swatchCss: 'linear-gradient(135deg, #b45309 0%, #eab308 50%, #fef08a 100%)',
     accent: '#a16207',
   },
-  { id: 'royal', label: 'เบญจมฯ บลู', swatch: '#3b82f6', accent: '#1d4ed8' },
+  { id: 'royal', label: 'เบญจมฯ บลู', swatch: '#3b82f6', topColor: '#3b82f6', accent: '#1d4ed8' },
   {
     id: 'benchamaroyal',
     label: 'เบญจมฯ รอยัล',
     swatch: '#4f46e5',
+    topColor: '#4f63e7',
     swatchCss: 'linear-gradient(135deg, #1e1b4b 0%, #4338ca 42%, #818cf8 74%, #fde68a 100%)',
     accent: '#312e81',
   },
-  { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', accent: '#0f172a' },
-  { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', accent: '#b45309' },
+  { id: 'obsidian', label: 'ออบซิเดียน', swatch: '#334155', topColor: '#1e293b', accent: '#0f172a' },
+  { id: 'nebula', label: 'เนบิวลาโกลด์', swatch: '#f59e0b', topColor: '#f59e0b', accent: '#b45309' },
 ];
 
 export const APP_BG_TEXTURES: Array<{
@@ -313,17 +317,29 @@ export function resolveCardStyle(style?: string | null): CardStyleId {
     : DEFAULT_THEME_PREFS.cardStyle;
 }
 
+const LAST_APP_THEME_STORAGE_KEY = 'benchamaid_last_app_theme_v1';
+
 export function applyAppThemeToDocument(themeId: AppThemeId): void {
+  const themeMeta = APP_THEMES.find((t) => t.id === themeId) ?? APP_THEMES[0];
+  const topColor = themeMeta.topColor;
   document.documentElement.dataset.appTheme = themeId;
-  const themeSwatch = APP_THEMES.find((t) => t.id === themeId)?.swatch ?? '#74bcff';
-  document.documentElement.style.backgroundColor = themeSwatch;
+  document.documentElement.style.backgroundColor = topColor;
   if (document.body) {
-    document.body.style.backgroundColor = themeSwatch;
+    document.body.style.backgroundColor = topColor;
   }
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute('content', themeSwatch);
+  try {
+    localStorage.setItem(LAST_APP_THEME_STORAGE_KEY, themeId);
+  } catch {
+    // Ignore storage quota errors
   }
+
+  // Replace meta[name="theme-color"] instead of mutating in-place so iOS Safari / PWA repaints immediately
+  const existingMetas = document.querySelectorAll('meta[name="theme-color"]');
+  existingMetas.forEach((el) => el.remove());
+  const nextMeta = document.createElement('meta');
+  nextMeta.name = 'theme-color';
+  nextMeta.content = topColor;
+  document.head.appendChild(nextMeta);
 }
 
 export function applyAppBgTextureToDocument(textureId: AppBgTextureId): void {

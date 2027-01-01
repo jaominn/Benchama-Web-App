@@ -153,19 +153,54 @@ function emit(ev: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ev));
 }
 
+let cachedDeletedRaw: string | null = null;
+let cachedDeletedSet: Set<string> = new Set();
+let cachedKnowledgeRaw: string | null = null;
+let cachedKnowledgeList: KnowledgeItem[] = [];
+let cachedCollectionsRaw: string | null = null;
+let cachedCollectionsMap: Record<string, CollectionEntry[]> = {};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === DELETED_IDS_KEY || e.key === null) {
+      cachedDeletedRaw = null;
+      cachedDeletedSet = new Set();
+    }
+    if (e.key === KNOWLEDGE_KEY || e.key === null) {
+      cachedKnowledgeRaw = null;
+      cachedKnowledgeList = [];
+    }
+    if (e.key === COLLECTIONS_KEY || e.key === null) {
+      cachedCollectionsRaw = null;
+      cachedCollectionsMap = {};
+    }
+  });
+}
+
 function readDeletedIds(): Set<string> {
   try {
     const raw = localStorage.getItem(DELETED_IDS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+    if (!raw) return cachedDeletedSet;
+    if (raw === cachedDeletedRaw) return cachedDeletedSet;
+    const parsed = JSON.parse(raw);
+    const set = new Set<string>(
+      Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+    );
+    cachedDeletedRaw = raw;
+    cachedDeletedSet = set;
+    return set;
   } catch {
-    return new Set();
+    return cachedDeletedSet;
   }
 }
 
 function writeDeletedIds(set: Set<string>): void {
+  const arr = Array.from(set).slice(-300);
+  const raw = JSON.stringify(arr);
+  cachedDeletedRaw = raw;
+  cachedDeletedSet = new Set(arr);
   try {
-    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(set).slice(-300)));
+    localStorage.setItem(DELETED_IDS_KEY, raw);
   } catch {
     // Ignore storage errors
   }
@@ -175,18 +210,28 @@ export function listKnowledgeItems(): KnowledgeItem[] {
   try {
     const raw = localStorage.getItem(KNOWLEDGE_KEY);
     if (raw === null) {
-      return [];
+      return cachedKnowledgeList.length > 0 ? cachedKnowledgeList : [];
+    }
+    if (raw === cachedKnowledgeRaw) {
+      return cachedKnowledgeList;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? (parsed as KnowledgeItem[]) : [];
+    cachedKnowledgeRaw = raw;
+    cachedKnowledgeList = list;
+    return list;
   } catch {
-    return [];
+    return cachedKnowledgeList;
   }
 }
 
 function saveKnowledgeItems(items: KnowledgeItem[]): void {
+  const raw = JSON.stringify(items);
+  if (raw === cachedKnowledgeRaw) return;
+  cachedKnowledgeRaw = raw;
+  cachedKnowledgeList = items;
   try {
-    localStorage.setItem(KNOWLEDGE_KEY, JSON.stringify(items));
+    localStorage.setItem(KNOWLEDGE_KEY, raw);
   } catch {
     // Ignore storage errors
   }
@@ -296,9 +341,18 @@ export interface CollectionEntry {
 function readCollectionsMap(): Record<string, CollectionEntry[]> {
   try {
     const raw = localStorage.getItem(COLLECTIONS_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return cachedCollectionsMap;
+    if (raw === cachedCollectionsRaw) return cachedCollectionsMap;
+    const parsed = JSON.parse(raw);
+    const map =
+      parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, CollectionEntry[]>)
+        : {};
+    cachedCollectionsRaw = raw;
+    cachedCollectionsMap = map;
+    return map;
   } catch {
-    return {};
+    return cachedCollectionsMap;
   }
 }
 
@@ -322,13 +376,23 @@ export function toggleCollection(
   kind: CollectionEntry['kind'],
   refId: string
 ): boolean {
-  const map = readCollectionsMap();
-  const current = Array.isArray(map[accountId]) ? map[accountId] : [];
+  const prevMap = readCollectionsMap();
+  const current = Array.isArray(prevMap[accountId]) ? prevMap[accountId] : [];
   const exists = current.some((e) => e.kind === kind && e.refId === refId);
-  map[accountId] = exists
-    ? current.filter((e) => !(e.kind === kind && e.refId === refId))
-    : [{ kind, refId, savedAt: new Date().toISOString() }, ...current];
-  localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(map));
+  const nextMap: Record<string, CollectionEntry[]> = {
+    ...prevMap,
+    [accountId]: exists
+      ? current.filter((e) => !(e.kind === kind && e.refId === refId))
+      : [{ kind, refId, savedAt: new Date().toISOString() }, ...current],
+  };
+  const raw = JSON.stringify(nextMap);
+  cachedCollectionsRaw = raw;
+  cachedCollectionsMap = nextMap;
+  try {
+    localStorage.setItem(COLLECTIONS_KEY, raw);
+  } catch {
+    // Ignore storage errors
+  }
   emit(DATA_EVENTS.collections);
   return !exists;
 }

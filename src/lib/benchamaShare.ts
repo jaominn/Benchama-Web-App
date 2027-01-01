@@ -215,7 +215,7 @@ export function buildPublicCardSnapshot(
     displayName: account.profile.displayName || account.handle,
     gradeLevel: account.profile.gradeLevel ?? '',
     room: account.profile.room ?? '',
-    classroom: account.profile.classroom ?? '',
+    classroom: formatClassLabel(account.profile, account.handle),
     birthday: '',
     studentId: '',
     showStudentIdOnCard: false,

@@ -8,7 +8,34 @@
       name="description"
       content="ระบบเข้าสู่ระบบ สมัครบัญชี และสร้างโปรไฟล์ BenchamaID สำหรับโรงเรียนเบญจมราชูทิศ จังหวัดจันทบุรี"
     />
-    <meta name="theme-color" content="#74bcff" />
+    <meta name="theme-color" content="#62b3ff" />
+    <script>
+      (function () {
+        try {
+          var map = {
+            sky: '#62b3ff',
+            white: '#f2f4f7',
+            mint: '#79dfb9',
+            lavender: '#b1a1ff',
+            peach: '#ffa6c0',
+            butter: '#ffd46b',
+            benchamagold: '#e5b130',
+            royal: '#3b82f6',
+            benchamaroyal: '#4f63e7',
+            obsidian: '#1e293b',
+            nebula: '#f59e0b'
+          };
+          var saved = localStorage.getItem('benchamaid_last_app_theme_v1');
+          var color = (saved && map[saved]) || '#62b3ff';
+          if (saved && map[saved]) {
+            document.documentElement.dataset.appTheme = saved;
+          }
+          document.documentElement.style.backgroundColor = color;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', color);
+        } catch (e) {}
+      })();
+    </script>
     <meta name="application-name" content="BenchamaID" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

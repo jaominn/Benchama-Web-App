@@ -241,7 +241,14 @@ export function NotificationsProvider({
   }, [account.id]);
 
   useEffect(() => {
-    const bump = () => setVersion((v) => v + 1);
+    let timer: number | null = null;
+    const bump = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setVersion((v) => v + 1);
+      }, 120);
+    };
     const unsubAcc = subscribeAccountsUpdated(bump);
     window.addEventListener(DATA_EVENTS.directMessages, bump);
     window.addEventListener(DATA_EVENTS.posts, bump);
@@ -249,6 +256,7 @@ export function NotificationsProvider({
     window.addEventListener(DATA_EVENTS.profileStars, bump);
     window.addEventListener(DATA_EVENTS.follows, bump);
     return () => {
+      if (timer !== null) window.clearTimeout(timer);
       unsubAcc();
       window.removeEventListener(DATA_EVENTS.directMessages, bump);
       window.removeEventListener(DATA_EVENTS.posts, bump);
@@ -711,7 +719,7 @@ export function NotificationsProvider({
       setSelectedIds([]);
       setActionMenuId(null);
       setActiveFilter('all');
-    }, 280);
+    }, 200);
   }, []);
 
   const closeOverlayImmediate = useCallback(() => {
@@ -988,20 +996,17 @@ export function NotificationsProvider({
               </div>
             </header>
 
-            {/* Scrollable feed */}
+            {/* Scrollable feed (no mask-image inside animated slide layer for 60fps scrolling) */}
             <div
-              className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain px-5 sm:px-6 md:px-8 pt-5"
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain px-5 sm:px-6 md:px-8 pt-4"
               style={{
                 paddingBottom: isManage
                   ? 'calc(env(safe-area-inset-bottom, 0px) + 6.5rem)'
                   : 'calc(env(safe-area-inset-bottom, 0px) + 2rem)',
-                WebkitMaskImage:
-                  'linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.55) 6px, #000 14px, #000 100%)',
-                maskImage:
-                  'linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.55) 6px, #000 14px, #000 100%)',
+                WebkitOverflowScrolling: 'touch',
               }}
             >
-              <div className="w-full max-w-[440px] md:max-w-[700px] lg:max-w-[760px] mx-auto space-y-3 benchama-stagger">
+              <div className="w-full max-w-[440px] md:max-w-[700px] lg:max-w-[760px] mx-auto space-y-3">
                 {!prefs.enabled ? (
                   <div className="animate-benchama-card px-6 py-16 text-center">
                     <div className="w-16 h-16 rounded-full bg-white/75 text-[#94a3b8] flex items-center justify-center mx-auto mb-4 shadow-sm">
@@ -1107,7 +1112,7 @@ export function NotificationsProvider({
                           </div>
 
                           <div
-                            className={`benchama-card animate-benchama-card relative divide-y divide-slate-100 ${
+                            className={`benchama-card benchama-cv relative divide-y divide-slate-100 ${
                               groupHasOpenMenu ? 'z-40' : ''
                             }`}
                           >
@@ -1132,7 +1137,7 @@ export function NotificationsProvider({
                               return (
                                 <div
                                   key={item.id}
-                                  className={`relative px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-2.5 transition-colors duration-200 ${
+                                  className={`relative px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-2.5 transition-colors duration-150 ${
                                     isFirst ? 'rounded-t-[var(--radius-card)]' : ''
                                   } ${
                                     isLast ? 'rounded-b-[var(--radius-card)]' : ''
@@ -1158,14 +1163,14 @@ export function NotificationsProvider({
                                     {/* Animated sliding selection checkbox */}
                                     <span
                                       aria-hidden="true"
-                                      className={`overflow-hidden flex items-center shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
+                                      className={`overflow-hidden flex items-center shrink-0 transition-[width,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                                         isManage
                                           ? 'w-9 opacity-100 mr-1'
                                           : 'w-0 opacity-0 mr-0'
                                       }`}
                                     >
                                       <span
-                                        className={`mt-3 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                        className={`mt-3 w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 ${
                                           isSelected
                                             ? 'bg-[var(--app-accent)] text-white scale-100 shadow-sm'
                                             : 'bg-[#f1f5f9] border-2 border-[#cbd5e1] scale-95'
@@ -1183,6 +1188,8 @@ export function NotificationsProvider({
                                           <img
                                             src={item.actorAvatar}
                                             alt=""
+                                            loading="lazy"
+                                            decoding="async"
                                             className="w-full h-full object-cover"
                                           />
                                         ) : (
@@ -1319,14 +1326,14 @@ export function NotificationsProvider({
 
             {/* Smoothly animated floating bulk action bar */}
             <div
-              className={`fixed inset-x-0 bottom-0 z-30 px-5 sm:px-6 flex justify-center pointer-events-none transition-all duration-350 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
+              className={`fixed inset-x-0 bottom-0 z-30 px-5 sm:px-6 flex justify-center pointer-events-none transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 isManage
                   ? 'translate-y-0 opacity-100'
                   : 'translate-y-12 opacity-0'
               }`}
               style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}
             >
-              <div className="pointer-events-auto w-full max-w-[420px] flex items-center gap-2 bg-white/95 backdrop-blur-md rounded-full p-2 shadow-[0_14px_38px_rgba(15,23,42,0.16)] ring-1 ring-white/80">
+              <div className="pointer-events-auto w-full max-w-[420px] flex items-center gap-2 bg-white/98 rounded-full p-2 shadow-[0_14px_38px_rgba(15,23,42,0.16)] ring-1 ring-slate-200/70">
                 <button
                   type="button"
                   disabled={!isManage || filteredItems.length === 0}

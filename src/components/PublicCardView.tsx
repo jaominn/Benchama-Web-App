@@ -22,7 +22,7 @@ import {
   resolveCardStyle,
   resolveCardTexture,
 } from '../lib/benchamaTheme';
-import { getStarCountOverride } from '../lib/benchamaStars';
+import { resolveSnapshotStarCount } from '../lib/benchamaStars';
 import { StudentIdCard3D } from './StudentIdCard3D';
 import { VerifiedBadge } from './VerifiedBadge';
 
@@ -209,13 +209,13 @@ export function PublicCardView({
           foilId={resolveCardFoil(snapshot.cardFoil)}
           textureId={resolveCardTexture(snapshot.cardTexture)}
           cardStyle={resolveCardStyle(snapshot.cardStyle)}
-          starCount={
-            getStarCountOverride(snapshot.handle) ??
-            (typeof snapshot.starCount === 'number' ? snapshot.starCount : undefined)
-          }
+          starCount={resolveSnapshotStarCount(
+            snapshot.handle,
+            typeof snapshot.starCount === 'number' ? snapshot.starCount : undefined
+          )}
         />
 
-        <section className="rounded-[28px] bg-white/92 backdrop-blur-md shadow-[0_14px_36px_rgba(15,23,42,0.12)] px-6 py-5 space-y-2.5">
+        <section className="rounded-[28px] bg-white/95 shadow-[0_14px_36px_rgba(15,23,42,0.12)] px-6 py-5 space-y-2.5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h1 className="text-[20px] font-bold text-[#222831] flex items-center gap-1.5 min-w-0">

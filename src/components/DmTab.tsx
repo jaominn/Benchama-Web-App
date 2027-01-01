@@ -2238,7 +2238,7 @@ function DmChatOverlay({
 
             {/* Disabled notice for official system accounts OR active voice recording capsule OR floating frosted-glass capsule */}
             {isOfficialSystemAccount(peer.handle) ? (
-              <div className="h-[48px] px-4 rounded-full bg-white/88 backdrop-blur-xl border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
+              <div className="h-[48px] px-4 rounded-full bg-white/96 border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
                 <VerifiedBadge handle={peer.handle} className="w-4 h-4" />
                 <span>บัญชีนี้เป็นบัญชีทางการ ไม่สามารถส่งข้อความได้</span>
               </div>
@@ -2259,7 +2259,7 @@ function DmChatOverlay({
                 </button>
               </div>
             ) : blockedByTarget ? (
-              <div className="h-[48px] px-4 rounded-full bg-white/92 backdrop-blur-xl border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
+              <div className="h-[48px] px-4 rounded-full bg-white/96 border border-slate-200/80 shadow-[0_12px_32px_rgba(15,23,42,0.14)] flex items-center justify-center gap-2 text-[13.5px] font-semibold text-[#64748b]">
                 <span>ไม่สามารถส่งข้อความถึงผู้ใช้นี้ได้</span>
               </div>
             ) : isRecording ? (
@@ -2289,7 +2289,7 @@ function DmChatOverlay({
               </div>
             ) : (
               <div
-                className={`flex items-end gap-1.5 rounded-[28px] pl-1.5 pr-2 py-1.5 backdrop-blur-2xl transition-all ${
+                className={`flex items-end gap-1.5 rounded-[28px] pl-1.5 pr-2 py-1.5 backdrop-blur-md transition-colors ${
                   isDarkTheme
                     ? 'bg-slate-900/50 border border-white/22 shadow-[0_16px_40px_rgba(0,0,0,0.38)]'
                     : 'bg-white/78 border border-white/95 shadow-[0_14px_36px_-4px_rgba(15,23,42,0.16)]'

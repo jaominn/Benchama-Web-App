@@ -37,19 +37,46 @@ function emit(eventName: string): void {
   }
 }
 
+let cachedFollowsRaw: string | null = null;
+let cachedFollowsList: FollowEdge[] = [];
+let cachedBlocksRaw: string | null = null;
+let cachedBlocksList: BlockEdge[] = [];
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === FOLLOWS_KEY || e.key === null) {
+      cachedFollowsRaw = null;
+      cachedFollowsList = [];
+    }
+    if (e.key === BLOCKS_KEY || e.key === null) {
+      cachedBlocksRaw = null;
+      cachedBlocksList = [];
+    }
+  });
+}
+
 export function listFollows(): FollowEdge[] {
   try {
     const raw = localStorage.getItem(FOLLOWS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!raw) return cachedFollowsList.length > 0 ? cachedFollowsList : [];
+    if (raw === cachedFollowsRaw) return cachedFollowsList;
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? (parsed as FollowEdge[]) : [];
+    cachedFollowsRaw = raw;
+    cachedFollowsList = list;
+    return list;
   } catch {
-    return [];
+    return cachedFollowsList;
   }
 }
 
 function writeFollows(list: FollowEdge[]): void {
+  const raw = JSON.stringify(list);
+  if (raw === cachedFollowsRaw) return;
+  cachedFollowsRaw = raw;
+  cachedFollowsList = list;
   try {
-    localStorage.setItem(FOLLOWS_KEY, JSON.stringify(list));
+    localStorage.setItem(FOLLOWS_KEY, raw);
   } catch {
     // Ignore storage quota errors
   }
@@ -59,16 +86,25 @@ function writeFollows(list: FollowEdge[]): void {
 export function listBlocks(): BlockEdge[] {
   try {
     const raw = localStorage.getItem(BLOCKS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!raw) return cachedBlocksList.length > 0 ? cachedBlocksList : [];
+    if (raw === cachedBlocksRaw) return cachedBlocksList;
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? (parsed as BlockEdge[]) : [];
+    cachedBlocksRaw = raw;
+    cachedBlocksList = list;
+    return list;
   } catch {
-    return [];
+    return cachedBlocksList;
   }
 }
 
 function writeBlocks(list: BlockEdge[]): void {
+  const raw = JSON.stringify(list);
+  if (raw === cachedBlocksRaw) return;
+  cachedBlocksRaw = raw;
+  cachedBlocksList = list;
   try {
-    localStorage.setItem(BLOCKS_KEY, JSON.stringify(list));
+    localStorage.setItem(BLOCKS_KEY, raw);
   } catch {
     // Ignore storage quota errors
   }

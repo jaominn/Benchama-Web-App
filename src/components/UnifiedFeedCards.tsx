@@ -16,7 +16,7 @@ import {
   User,
   Users,
 } from './AppIcons';
-import type { BenchamaAccount } from '../lib/benchamaAuth';
+import { formatClassLabel, type BenchamaAccount } from '../lib/benchamaAuth';
 import {
   formatThaiDateFromKey,
   formatThaiDateTimeShort,
@@ -108,6 +108,7 @@ function UnifiedCardHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const displayName = author?.profile.displayName || author?.handle || fallbackName;
   const handle = author?.handle || fallbackHandle;
+  const classLabel = author ? formatClassLabel(author.profile, author.handle) : '';
   const hasMenu = (canEdit && Boolean(onEdit)) || (canDelete && Boolean(onDelete));
 
   const authorInner = (
@@ -131,9 +132,9 @@ function UnifiedCardHeader({
             handle={handle}
             className="w-[15px] h-[15px] shrink-0"
           />
-          {author?.profile.classroom && (
+          {classLabel && (
             <span className="text-[12.5px] font-normal text-[#607286] shrink-0">
-              · {author.profile.classroom}
+              · {classLabel}
             </span>
           )}
         </p>

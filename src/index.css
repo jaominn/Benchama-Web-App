@@ -402,7 +402,8 @@
 
 @layer base {
   html {
-    background-color: var(--app-bg-1, #74bcff);
+    background-color: var(--app-bg-1, #62b3ff);
+    height: 100%;
     overflow-x: clip;
   }
 
@@ -419,9 +420,15 @@
   }
 
   body {
-    background-color: var(--app-bg-1, #74bcff);
+    background-color: var(--app-bg-1, #62b3ff);
+    height: 100%;
     min-height: 100dvh;
     overflow-x: clip;
+  }
+
+  #root {
+    min-height: 100%;
+    min-height: 100dvh;
   }
 
   @supports (-webkit-touch-callout: none) {
@@ -500,8 +507,8 @@
     linear-gradient(to right, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px),
     linear-gradient(to bottom, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 10%, transparent)) 1px, transparent 1px);
   background-size: 44px 44px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.62) 32px, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.62) 32px, rgba(0, 0, 0, 0.34) 55%, rgba(0, 0, 0, 0.08) 100%);
   animation: benchama-bg-grid-drift 12s linear infinite;
 }
 
@@ -510,8 +517,8 @@
     radial-gradient(circle at 20% 28%, rgba(255, 255, 255, 0.56) 0 4px, rgba(255, 255, 255, 0.14) 5px, transparent 7px),
     radial-gradient(circle at 68% 64%, var(--app-texture-ink, color-mix(in srgb, var(--app-accent) 16%, transparent)) 0 6px, color-mix(in srgb, var(--app-accent) 6%, transparent) 8px, transparent 10px);
   background-size: 96px 96px, 124px 124px;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.66) 32px, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.66) 32px, rgba(0, 0, 0, 0.36) 58%, rgba(0, 0, 0, 0.08) 100%);
   animation: benchama-bg-bubbles-drift 18s linear infinite;
 }
 
@@ -537,8 +544,8 @@
       transparent 1.5px,
       transparent 34px
     );
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.7) 32px, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.7) 32px, rgba(0, 0, 0, 0.36) 60%, rgba(0, 0, 0, 0.08) 100%);
   animation: benchama-bg-waves-drift 20s ease-in-out infinite alternate;
 }
 
@@ -550,8 +557,8 @@
     transparent 1.25px,
     transparent 20px
   );
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.65) 32px, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0px, rgba(0, 0, 0, 0.65) 32px, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0.08) 100%);
   animation: benchama-bg-diagonal-drift 12s linear infinite;
 }
 
@@ -839,50 +846,50 @@
 }
 
 .animate-benchama-card {
-  animation: benchama-fade-up 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-fade-up 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .benchama-stagger > *:nth-child(1) { animation-delay: 0ms; }
-.benchama-stagger > *:nth-child(2) { animation-delay: 35ms; }
-.benchama-stagger > *:nth-child(3) { animation-delay: 70ms; }
-.benchama-stagger > *:nth-child(4) { animation-delay: 105ms; }
-.benchama-stagger > *:nth-child(5) { animation-delay: 140ms; }
-.benchama-stagger > *:nth-child(6) { animation-delay: 175ms; }
-.benchama-stagger > *:nth-child(n+7) { animation-delay: 200ms; }
+.benchama-stagger > *:nth-child(2) { animation-delay: 20ms; }
+.benchama-stagger > *:nth-child(3) { animation-delay: 40ms; }
+.benchama-stagger > *:nth-child(4) { animation-delay: 60ms; }
+.benchama-stagger > *:nth-child(5) { animation-delay: 75ms; }
+.benchama-stagger > *:nth-child(6) { animation-delay: 90ms; }
+.benchama-stagger > *:nth-child(n+7) { animation-delay: 100ms; }
 
 .animate-benchama-page {
-  animation: benchama-page-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-page-enter 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-benchama-tab-panel {
-  animation: benchama-tab-panel-enter 280ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-tab-panel-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-benchama-slide-right {
-  animation: benchama-slide-right-enter 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  animation: benchama-slide-right-enter 240ms cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
   will-change: transform;
 }
 
 .animate-benchama-slide-right-exit {
-  animation: benchama-slide-right-exit 255ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  animation: benchama-slide-right-exit 200ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
   will-change: transform;
   pointer-events: none;
 }
 
 .animate-benchama-slide-left {
-  animation: benchama-slide-left-enter 300ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  animation: benchama-slide-left-enter 220ms cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
 }
 
 .animate-benchama-sheet {
-  animation: benchama-sheet-enter 340ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-sheet-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-benchama-modal {
-  animation: benchama-modal-enter 300ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-modal-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-benchama-backdrop {
-  animation: benchama-backdrop-enter 200ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: benchama-backdrop-enter 160ms ease-out backwards;
 }
 
 .animate-benchama-fade-in {
@@ -938,16 +945,19 @@
   background-color: #4b5b6c;
 }
 
-/* Floating bottom navigation dock */
+/* Floating bottom navigation dock (solid crisp glass without heavy per-frame readback blur) */
 .benchama-dock {
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, 0.97);
   border-radius: 9999px;
   box-shadow:
     0 2px 8px rgba(15, 23, 42, 0.04),
     0 10px 26px -4px var(--app-card-shadow),
     0 20px 44px -8px rgba(15, 23, 42, 0.08);
+  transform: translateZ(0);
+}
+
+[data-app-scroll="true"] {
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Sprite crop from user-provided /assets/aistudio/__________801_20261224133110_0d83d5d8.png (538x78) rendered as currentColor mask so all 4 icons share the exact same color */
@@ -1784,25 +1794,24 @@
   position: fixed;
   border-radius: 9999px;
   pointer-events: none;
-  filter: blur(60px);
   will-change: transform;
 }
 
 .benchama-share-orb--a {
-  width: 340px;
-  height: 340px;
-  top: -80px;
-  left: -90px;
-  background: rgba(255, 255, 255, 0.56);
+  width: 460px;
+  height: 460px;
+  top: -140px;
+  left: -150px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.22) 38%, transparent 72%);
   animation: benchama-orb-float-a 11s ease-in-out infinite;
 }
 
 .benchama-share-orb--b {
-  width: 380px;
-  height: 380px;
-  bottom: -100px;
-  right: -100px;
-  background: rgba(255, 255, 255, 0.48);
+  width: 500px;
+  height: 500px;
+  bottom: -160px;
+  right: -160px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.18) 38%, transparent 72%);
   animation: benchama-orb-float-b 13s ease-in-out infinite;
 }
 
@@ -1885,32 +1894,31 @@
   content: "";
   position: absolute;
   border-radius: 9999px;
-  filter: blur(56px);
-  opacity: 0.44;
+  opacity: 0.46;
   will-change: transform;
   animation: benchama-bg-aurora-move 16s ease-in-out infinite;
 }
 
 .benchama-bg-texture--aurora::before {
-  width: 62vw;
-  height: 62vw;
-  max-width: 520px;
-  max-height: 520px;
-  top: -12%;
-  left: -14%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, var(--app-bg-1) 48%, transparent 74%);
+  width: 78vw;
+  height: 78vw;
+  max-width: 660px;
+  max-height: 660px;
+  top: -18%;
+  left: -18%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, var(--app-bg-1) 36%, transparent 72%);
 }
 
 .benchama-bg-texture--aurora::after {
-  width: 68vw;
-  height: 68vw;
-  max-width: 560px;
-  max-height: 560px;
-  bottom: -16%;
-  right: -14%;
+  width: 84vw;
+  height: 84vw;
+  max-width: 700px;
+  max-height: 700px;
+  bottom: -22%;
+  right: -18%;
   animation-duration: 20s;
   animation-direction: reverse;
-  background: radial-gradient(circle, var(--app-accent-soft) 0%, var(--app-bg-2) 44%, transparent 74%);
+  background: radial-gradient(circle, var(--app-accent-soft) 0%, var(--app-bg-2) 34%, transparent 72%);
 }
 
 .benchama-bg-texture--grid {

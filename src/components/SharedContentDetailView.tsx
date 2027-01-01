@@ -35,6 +35,7 @@ import {
 } from './AppIcons';
 import {
   formatBaseRoomSyncCode,
+  formatClassLabel,
   isModeratorDeleteAccount,
   listAllAccounts,
   resizeImageFileToDataUrl,
@@ -712,9 +713,9 @@ export function SharedContentDetailView({
                                 handle={author?.handle}
                                 className="w-[15px] h-[15px]"
                               />
-                              {author?.profile.classroom && (
+                              {author && formatClassLabel(author.profile, author.handle) && (
                                 <span className="text-[12.5px] font-normal text-[#607286] shrink-0">
-                                  · {author.profile.classroom}
+                                  · {formatClassLabel(author.profile, author.handle)}
                                 </span>
                               )}
                             </p>
@@ -1493,7 +1494,7 @@ export function SharedContentDetailView({
                 <div
                   role="menu"
                   aria-label="เลือกสิ่งที่ต้องการแนบ"
-                  className="animate-benchama-modal origin-bottom-right absolute right-0 bottom-full mb-2.5 z-30 w-[198px] rounded-[24px] bg-white/95 backdrop-blur-2xl border border-white/90 shadow-[0_16px_40px_rgba(15,23,42,0.16)] p-1.5 space-y-1"
+                  className="animate-benchama-modal origin-bottom-right absolute right-0 bottom-full mb-2.5 z-30 w-[198px] rounded-[24px] bg-white/98 border border-slate-200/70 shadow-[0_16px_40px_rgba(15,23,42,0.16)] p-1.5 space-y-1"
                 >
                   <button
                     type="button"
@@ -1587,7 +1588,7 @@ export function SharedContentDetailView({
 
             {/* Active Reply context bar floating above capsule */}
             {replyingTo && (
-              <div className="mb-2 flex items-center justify-between gap-2.5 rounded-[20px] bg-white/88 backdrop-blur-2xl border border-white/90 shadow-[0_8px_24px_rgba(15,23,42,0.1)] px-3.5 py-2 animate-benchama-card">
+              <div className="mb-2 flex items-center justify-between gap-2.5 rounded-[20px] bg-white/96 border border-slate-200/70 shadow-[0_8px_24px_rgba(15,23,42,0.1)] px-3.5 py-2 animate-benchama-card">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                   <span className="w-7 h-7 rounded-full bg-[var(--app-accent-tint)] text-[var(--app-accent)] flex items-center justify-center shrink-0">
                     <Reply className="w-3.5 h-3.5" strokeWidth={2.4} />
@@ -1700,7 +1701,7 @@ export function SharedContentDetailView({
 
             <form
               onSubmit={handleSendComment}
-              className="flex items-end gap-1.5 rounded-full pl-1.5 pr-1.5 py-1.5 bg-white/78 backdrop-blur-2xl border border-white/85 shadow-[0_12px_34px_rgba(15,23,42,0.14)]"
+              className="flex items-end gap-1.5 rounded-full pl-1.5 pr-1.5 py-1.5 bg-white/94 border border-white/90 shadow-[0_12px_34px_rgba(15,23,42,0.14)]"
             >
               {/* Viewer Profile Avatar on the Left */}
               <div className="w-9 h-9 rounded-full bg-[#eef5ff] border border-[#c8dfff] flex items-center justify-center overflow-hidden shrink-0">
