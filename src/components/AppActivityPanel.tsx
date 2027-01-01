@@ -132,17 +132,15 @@ export function AppActivityPanel({
 
   return (
     <div className="max-w-[640px] mx-auto space-y-4">
-      <div className="benchama-edge-fade-x -mx-2 px-2">
-        <SpringSegmentedTabs
-          layout="scroll"
-          size="md"
-          tone="solid"
-          ariaLabel="กรองกิจกรรมในแอป"
-          value={tab}
-          onChange={setTab}
-          items={tabs}
-        />
-      </div>
+      <SpringSegmentedTabs
+        layout="scroll"
+        size="md"
+        tone="solid"
+        ariaLabel="กรองกิจกรรมในแอป"
+        value={tab}
+        onChange={setTab}
+        items={tabs}
+      />
 
       <div key={tab} className="animate-benchama-tab-panel space-y-3">
       {tab === 'collections' && (

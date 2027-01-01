@@ -78,6 +78,7 @@ import {
   APP_BG_TEXTURES,
   APP_LANGUAGES,
   APP_THEMES,
+  applyAppThemeToDocument,
   CARD_FOILS,
   CARD_STYLES,
   CARD_TEXTURES,
@@ -480,6 +481,9 @@ export function BenchamaIdTab({
       onPreviewAppBgTexture(null);
       onPreviewAppLanguage(null);
       if (revertDrafts) {
+        if (!isAdminManaging) {
+          applyAppThemeToDocument(resolveAppTheme(account.profile.appTheme));
+        }
         syncDraftFromAccount();
         resetSecurityDrafts();
       }
@@ -675,6 +679,9 @@ export function BenchamaIdTab({
     onPreviewAppBgTexture(null);
     onPreviewAppLanguage(null);
     onAccountUpdate(res.account);
+    if (!isAdminManaging) {
+      applyAppThemeToDocument(resolveAppTheme(res.account.profile.appTheme));
+    }
     setSavedNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
     setToastNotice(appLanguage === 'en' ? 'Saved' : 'เรียบร้อยแล้ว');
     closeLayer2(false);
@@ -2406,6 +2413,9 @@ export function BenchamaIdTab({
                       onClick={() => {
                         setAppTheme(theme.id);
                         onPreviewAppTheme(theme.id);
+                        if (!isAdminManaging) {
+                          applyAppThemeToDocument(theme.id);
+                        }
                         setSavedNotice(null);
                       }}
                       aria-label={theme.label}

@@ -456,7 +456,8 @@
 /* Signature Benchamarachuthit themed backdrop */
 .benchama-backdrop {
   isolation: isolate;
-  background: linear-gradient(
+  background-color: var(--app-bg-1);
+  background-image: linear-gradient(
     180deg,
     var(--app-bg-1) 0%,
     var(--app-bg-2) 20%,
@@ -464,11 +465,11 @@
     var(--app-bg-4) 72%,
     var(--app-bg-4) 100%
   );
-  transition: background 280ms ease;
 }
 
 :root[data-app-theme="white"] .benchama-backdrop {
-  background: #f2f4f7;
+  background-color: #f2f4f7;
+  background-image: none;
 }
 
 :root[data-app-bg-texture]:not([data-app-bg-texture="none"]) .benchama-backdrop::before {

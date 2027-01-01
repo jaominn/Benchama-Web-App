@@ -318,6 +318,111 @@ export function resolveCardStyle(style?: string | null): CardStyleId {
 }
 
 const LAST_APP_THEME_STORAGE_KEY = 'benchamaid_last_app_theme_v1';
+const TOP_STATUS_TINT_ID = 'benchama-top-status-tint';
+
+let themeFlushRaf1: number | null = null;
+let themeFlushRaf2: number | null = null;
+let themeFlushTimer1: number | null = null;
+let themeFlushTimer2: number | null = null;
+
+function ensureTopStatusTintBar(color: string): HTMLDivElement | null {
+  if (typeof document === 'undefined' || !document.body) return null;
+  let bar = document.getElementById(TOP_STATUS_TINT_ID) as HTMLDivElement | null;
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = TOP_STATUS_TINT_ID;
+    bar.setAttribute('aria-hidden', 'true');
+    bar.style.position = 'fixed';
+    bar.style.top = '0';
+    bar.style.left = '0';
+    bar.style.right = '0';
+    bar.style.height = '1px';
+    bar.style.pointerEvents = 'none';
+    bar.style.zIndex = '91';
+    bar.style.transform = 'translateZ(0)';
+    document.body.appendChild(bar);
+  }
+  bar.style.backgroundColor = color;
+  return bar;
+}
+
+function commitThemeColorMeta(topColor: string): HTMLMetaElement | null {
+  if (typeof document === 'undefined' || !document.head) return null;
+  const existingMetas = Array.from(
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+  );
+  const freshMeta = document.createElement('meta');
+  freshMeta.name = 'theme-color';
+  freshMeta.setAttribute('content', topColor);
+
+  // Insert BEFORE removing old meta tags so <head> is never missing theme-color
+  const anchor = existingMetas[0] ?? document.head.firstChild;
+  if (anchor && anchor.parentNode === document.head) {
+    document.head.insertBefore(freshMeta, anchor);
+  } else {
+    document.head.appendChild(freshMeta);
+  }
+  for (const oldMeta of existingMetas) {
+    oldMeta.remove();
+  }
+  return freshMeta;
+}
+
+function scheduleWebKitStatusBarFlush(topColor: string): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (themeFlushRaf1 !== null) window.cancelAnimationFrame(themeFlushRaf1);
+  if (themeFlushRaf2 !== null) window.cancelAnimationFrame(themeFlushRaf2);
+  if (themeFlushTimer1 !== null) window.clearTimeout(themeFlushTimer1);
+  if (themeFlushTimer2 !== null) window.clearTimeout(themeFlushTimer2);
+
+  const nudge = () => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', topColor);
+      // Toggling media="all" -> removed triggers WebKit HTMLMetaElement::attributeChanged -> didChangeThemeColor IPC with zero visual flash
+      meta.setAttribute('media', 'all');
+      void document.documentElement.offsetHeight;
+    }
+    const bar = ensureTopStatusTintBar(topColor);
+    if (bar) {
+      bar.style.transform = 'translate3d(0, 0, 0.01px)';
+    }
+    if (window.scrollY === 0) {
+      window.scrollTo(0, 0);
+    }
+    themeFlushRaf2 = window.requestAnimationFrame(() => {
+      themeFlushRaf2 = null;
+      const latestMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (latestMeta) {
+        latestMeta.removeAttribute('media');
+        latestMeta.setAttribute('content', topColor);
+      }
+      if (bar) {
+        bar.style.transform = 'translateZ(0)';
+      }
+    });
+  };
+
+  themeFlushRaf1 = window.requestAnimationFrame(() => {
+    themeFlushRaf1 = null;
+    nudge();
+  });
+
+  // Follow-up flushes during and right after 280ms overlay slide transitions so iOS PWA UIProcess repaints immediately
+  themeFlushTimer1 = window.setTimeout(() => {
+    themeFlushTimer1 = null;
+    commitThemeColorMeta(topColor);
+    ensureTopStatusTintBar(topColor);
+    nudge();
+  }, 120);
+
+  themeFlushTimer2 = window.setTimeout(() => {
+    themeFlushTimer2 = null;
+    commitThemeColorMeta(topColor);
+    ensureTopStatusTintBar(topColor);
+    void document.documentElement.offsetHeight;
+  }, 320);
+}
 
 export function applyAppThemeToDocument(themeId: AppThemeId): void {
   const themeMeta = APP_THEMES.find((t) => t.id === themeId) ?? APP_THEMES[0];
@@ -327,19 +432,16 @@ export function applyAppThemeToDocument(themeId: AppThemeId): void {
   if (document.body) {
     document.body.style.backgroundColor = topColor;
   }
+  ensureTopStatusTintBar(topColor);
   try {
     localStorage.setItem(LAST_APP_THEME_STORAGE_KEY, themeId);
   } catch {
     // Ignore storage quota errors
   }
 
-  // Replace meta[name="theme-color"] instead of mutating in-place so iOS Safari / PWA repaints immediately
-  const existingMetas = document.querySelectorAll('meta[name="theme-color"]');
-  existingMetas.forEach((el) => el.remove());
-  const nextMeta = document.createElement('meta');
-  nextMeta.name = 'theme-color';
-  nextMeta.content = topColor;
-  document.head.appendChild(nextMeta);
+  commitThemeColorMeta(topColor);
+  void document.documentElement.offsetHeight;
+  scheduleWebKitStatusBarFlush(topColor);
 }
 
 export function applyAppBgTextureToDocument(textureId: AppBgTextureId): void {
